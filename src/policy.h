@@ -10,7 +10,17 @@ struct ShiftInput {
     bool shiftUnderway;  // engaged != wanted, or at the limiter
 };
 
-inline bool shouldHoldGear(const ShiftInput& in) {
+struct ShiftConfig {
+    float minRpm;
+    float maxRpm;
+    float throttleFloor;
+    bool holdFirstGear;
+};
+
+constexpr ShiftConfig kDefaultConfig{0.32f, 0.85f, 0.08f, false};
+
+inline bool shouldHoldGear(const ShiftInput& in,
+                           const ShiftConfig& config = kDefaultConfig) {
     if (in.shiftUnderway)
         return false;
 
@@ -18,8 +28,13 @@ inline bool shouldHoldGear(const ShiftInput& in) {
     if (in.engagedGear < in.firstGear)
         return false;
 
+    // The game engages the clutch from first gear at a standstill; holding
+    // first is opt-in because it can prevent the car from pulling away.
+    if (!config.holdFirstGear && in.engagedGear == in.firstGear)
+        return false;
+
     // Off throttle means coasting; let the stock gearbox work.
-    if (!(in.throttle >= 0.08f))
+    if (!(in.throttle >= config.throttleFloor))
         return false;
 
     // Reject NaN/invalid RPM.
@@ -30,7 +45,8 @@ inline bool shouldHoldGear(const ShiftInput& in) {
     if (throttle > 1.0f)
         throttle = 1.0f;
 
-    const float target = 0.32f + (0.85f - 0.32f) * throttle;
+    const float target =
+        config.minRpm + (config.maxRpm - config.minRpm) * throttle;
     return in.rpmShare < target;
 }
 

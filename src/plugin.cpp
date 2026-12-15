@@ -6,7 +6,10 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <fstream>
+#include <string>
 
 namespace {
 
@@ -36,6 +39,22 @@ std::atomic<float> g_rightTrigger{0.0f};
 std::atomic<bool> g_inVehicle{false};
 std::atomic<bool> g_notify{false};
 
+std::atomic<float> g_minRpm{sportshifts::kDefaultConfig.minRpm};
+std::atomic<float> g_maxRpm{sportshifts::kDefaultConfig.maxRpm};
+std::atomic<float> g_throttleFloor{sportshifts::kDefaultConfig.throttleFloor};
+std::atomic<bool> g_holdFirstGear{sportshifts::kDefaultConfig.holdFirstGear};
+
+std::atomic<bool> g_menuOpen{false};
+std::atomic<int> g_menuIndex{0};
+std::atomic<bool> g_configDirty{false};
+std::atomic<bool> g_configLoaded{false};
+
+std::atomic<int> g_telemetryGear{0};
+std::atomic<float> g_telemetryRpm{0.0f};
+std::atomic<float> g_telemetryThrottle{0.0f};
+
+char g_iniPath[MAX_PATH] = {};
+
 struct Candidate {
     void* gearbox;
     uint32_t score;
@@ -61,6 +80,142 @@ void storeValue(void* base, int offset, T value) {
     std::memcpy(static_cast<unsigned char*>(base) + offset,
                 &value,
                 sizeof(T));
+}
+
+float clampValue(float value, float low, float high) {
+    if (value < low)
+        return low;
+    if (value > high)
+        return high;
+    return value;
+}
+
+float readFloat(const std::string& text, float fallback) {
+    char* end = nullptr;
+    const float value = std::strtof(text.c_str(), &end);
+    return end != text.c_str() ? value : fallback;
+}
+
+bool readBool(const std::string& text, bool fallback) {
+    return text == "1" || text == "true" || text == "yes" || text == "on"
+               ? true
+               : (text == "0" || text == "false" || text == "no" || text == "off"
+                      ? false
+                      : fallback);
+}
+
+void resetConfig() {
+    g_minRpm.store(sportshifts::kDefaultConfig.minRpm);
+    g_maxRpm.store(sportshifts::kDefaultConfig.maxRpm);
+    g_throttleFloor.store(sportshifts::kDefaultConfig.throttleFloor);
+    g_holdFirstGear.store(sportshifts::kDefaultConfig.holdFirstGear);
+    g_configDirty.store(true);
+}
+
+void loadConfig() {
+    if (g_iniPath[0] == '\0')
+        return;
+
+    std::ifstream file(g_iniPath);
+    if (!file)
+        return;
+
+    float minRpm = sportshifts::kDefaultConfig.minRpm;
+    float maxRpm = sportshifts::kDefaultConfig.maxRpm;
+    float throttleFloor = sportshifts::kDefaultConfig.throttleFloor;
+    bool holdFirst = sportshifts::kDefaultConfig.holdFirstGear;
+
+    std::string line;
+    while (std::getline(file, line)) {
+        const std::string::size_type equals = line.find('=');
+        if (equals == std::string::npos)
+            continue;
+
+        const std::string key = line.substr(0, equals);
+        const std::string value = line.substr(equals + 1);
+
+        if (key == "min_rpm")
+            minRpm = readFloat(value, minRpm);
+        else if (key == "max_rpm")
+            maxRpm = readFloat(value, maxRpm);
+        else if (key == "throttle_floor")
+            throttleFloor = readFloat(value, throttleFloor);
+        else if (key == "hold_first_gear")
+            holdFirst = readBool(value, holdFirst);
+    }
+
+    minRpm = clampValue(minRpm, 0.10f, 0.90f);
+    maxRpm = clampValue(maxRpm, 0.20f, 0.95f);
+    if (maxRpm < minRpm + 0.05f)
+        maxRpm = minRpm + 0.05f;
+    if (maxRpm > 0.95f) {
+        maxRpm = 0.95f;
+        minRpm = maxRpm - 0.05f;
+    }
+    throttleFloor = clampValue(throttleFloor, 0.0f, 0.50f);
+
+    g_minRpm.store(minRpm);
+    g_maxRpm.store(maxRpm);
+    g_throttleFloor.store(throttleFloor);
+    g_holdFirstGear.store(holdFirst);
+}
+
+void saveConfig() {
+    if (g_iniPath[0] == '\0')
+        return;
+
+    std::ofstream file(g_iniPath, std::ios::trunc);
+    if (!file)
+        return;
+
+    file << "min_rpm=" << g_minRpm.load() << "\n";
+    file << "max_rpm=" << g_maxRpm.load() << "\n";
+    file << "throttle_floor=" << g_throttleFloor.load() << "\n";
+    file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
+}
+
+void toggleSport() {
+    const int next = g_mode.load(std::memory_order_relaxed) == 0 ? 1 : 0;
+    g_mode.store(next, std::memory_order_relaxed);
+    g_notify.store(true, std::memory_order_relaxed);
+}
+
+void adjustMenuItem(int direction) {
+    const int item = g_menuIndex.load(std::memory_order_relaxed);
+    switch (item) {
+    case 0:
+        toggleSport();
+        break;
+    case 1: {
+        const float maxRpm = g_maxRpm.load();
+        g_minRpm.store(clampValue(g_minRpm.load() + direction * 0.01f,
+                                  0.10f, maxRpm - 0.05f));
+        g_configDirty.store(true);
+        break;
+    }
+    case 2: {
+        const float minRpm = g_minRpm.load();
+        g_maxRpm.store(clampValue(g_maxRpm.load() + direction * 0.01f,
+                                  minRpm + 0.05f, 0.95f));
+        g_configDirty.store(true);
+        break;
+    }
+    case 3:
+        g_throttleFloor.store(clampValue(g_throttleFloor.load() + direction * 0.01f,
+                                         0.0f, 0.50f));
+        g_configDirty.store(true);
+        break;
+    case 4:
+        g_holdFirstGear.store(!g_holdFirstGear.load());
+        g_configDirty.store(true);
+        break;
+    case 5:
+        if (direction != 0)
+            resetConfig();
+        break;
+    default:
+        break;
+    }
 }
 
 // The player's gearbox is the one whose update throttle follows the pad's RT.
@@ -171,11 +326,21 @@ void hookGearbox(void* gearbox, float throttle, float idle,
             in.throttle = throttle;
             in.shiftUnderway = cut;
 
-            // Do not touch first gear or a car that is still at idle: that is
-            // where the game engages the clutch from a standstill.
-            const bool movingForward = engaged > first && engineSpeed > idle * 1.2f;
+            sportshifts::ShiftConfig config;
+            config.minRpm = g_minRpm.load(std::memory_order_relaxed);
+            config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
+            config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
+            config.holdFirstGear = g_holdFirstGear.load(std::memory_order_relaxed);
+
+            g_telemetryGear.store(engaged, std::memory_order_relaxed);
+            g_telemetryRpm.store(in.rpmShare, std::memory_order_relaxed);
+            g_telemetryThrottle.store(throttle, std::memory_order_relaxed);
+
+            // A car that is still at idle is engaging its clutch from a
+            // standstill; leave that alone regardless of the gear setting.
+            const bool movingForward = engineSpeed > idle * 1.2f;
             if (movingForward &&
-                sportshifts::shouldHoldGear(in) &&
+                sportshifts::shouldHoldGear(in, config) &&
                 highest >= engaged) {
                 savedHighest = highest;
                 storeValue<int>(gearbox, kHighestOffset, engaged);
@@ -276,19 +441,133 @@ void onUnload() {
     removeHook();
 }
 
+constexpr int kMenuItemCount = 6;
+
+void drawMenu() {
+    const float x = 0.03f;
+    const float y = 0.18f;
+    const float w = 0.44f;
+    const float h = 0.34f;
+
+    drawRect(x, y, w, h, 0x101418EE);
+    drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
+
+    const char* labels[kMenuItemCount] = {
+        "Sport mode", "Min shift RPM", "Max shift RPM",
+        "Throttle floor", "Hold first gear", "Reset defaults"
+    };
+
+    const int selected = g_menuIndex.load(std::memory_order_relaxed);
+    for (int i = 0; i < kMenuItemCount; ++i) {
+        const float lineY = y + 0.056f + static_cast<float>(i) * 0.036f;
+        if (i == selected)
+            drawRect(x + 0.008f, lineY - 0.004f, w - 0.016f, 0.030f, 0xFFFFFF38);
+
+        char value[32] = {};
+        switch (i) {
+        case 0:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_mode.load(std::memory_order_relaxed) == 1 ? "Sport" : "Normal");
+            break;
+        case 1:
+            std::snprintf(value, sizeof(value), "%.2f", g_minRpm.load(std::memory_order_relaxed));
+            break;
+        case 2:
+            std::snprintf(value, sizeof(value), "%.2f", g_maxRpm.load(std::memory_order_relaxed));
+            break;
+        case 3:
+            std::snprintf(value, sizeof(value), "%.2f", g_throttleFloor.load(std::memory_order_relaxed));
+            break;
+        case 4:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_holdFirstGear.load(std::memory_order_relaxed) ? "Yes" : "No");
+            break;
+        case 5:
+            std::snprintf(value, sizeof(value), "Enter");
+            break;
+        default:
+            break;
+        }
+
+        drawText(labels[i], x + 0.020f, lineY, 0.018f, 0xFFFFFFFF, 0);
+        drawText(value, x + w - 0.020f, lineY, 0.018f, 0xFFE8C56A, 2);
+    }
+
+    const int gear = g_telemetryGear.load(std::memory_order_relaxed);
+    if (gear > 0) {
+        char telemetry[96];
+        std::snprintf(telemetry, sizeof(telemetry),
+                      "gear %d   rpm %.2f   throttle %.2f",
+                      gear,
+                      g_telemetryRpm.load(std::memory_order_relaxed),
+                      g_telemetryThrottle.load(std::memory_order_relaxed));
+        drawText(telemetry, x + 0.014f, y + h - 0.052f, 0.015f, 0xFFC8C8C8, 0);
+    }
+
+    drawText("Up/Down select   Left/Right change   Enter toggle   F11 close",
+             x + 0.014f, y + h - 0.024f, 0.013f, 0xFFB0B0B0, 0);
+}
+
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
     if (isUpNow || wasDownBefore)
         return;
-    if (key != VK_F12)
-        return;
 
-    const int next = g_mode.load(std::memory_order_relaxed) == 0 ? 1 : 0;
-    g_mode.store(next, std::memory_order_relaxed);
-    g_notify.store(true, std::memory_order_relaxed);
+    if (key == VK_F11) {
+        g_menuOpen.store(!g_menuOpen.load(std::memory_order_relaxed),
+                         std::memory_order_relaxed);
+        return;
+    }
+
+    if (!g_menuOpen.load(std::memory_order_relaxed)) {
+        if (key == VK_F12)
+            toggleSport();
+        return;
+    }
+
+    const int selected = g_menuIndex.load(std::memory_order_relaxed);
+    switch (key) {
+    case VK_UP:
+        g_menuIndex.store((selected + kMenuItemCount - 1) % kMenuItemCount,
+                          std::memory_order_relaxed);
+        break;
+    case VK_DOWN:
+        g_menuIndex.store((selected + 1) % kMenuItemCount,
+                          std::memory_order_relaxed);
+        break;
+    case VK_LEFT:
+        adjustMenuItem(-1);
+        break;
+    case VK_RIGHT:
+        adjustMenuItem(1);
+        break;
+    case VK_RETURN:
+        if (selected == 0 || selected == 4)
+            adjustMenuItem(1);
+        else if (selected == 5)
+            resetConfig();
+        break;
+    case VK_BACK:
+    case VK_ESCAPE:
+        g_menuOpen.store(false, std::memory_order_relaxed);
+        break;
+    case VK_F12:
+        toggleSport();
+        break;
+    default:
+        break;
+    }
 }
 
 void scriptMain() {
     for (;;) {
+        if (!g_configLoaded.load(std::memory_order_relaxed)) {
+            loadConfig();
+            g_configLoaded.store(true, std::memory_order_relaxed);
+        }
+
+        if (g_configDirty.exchange(false, std::memory_order_relaxed))
+            saveConfig();
+
         const int mode = g_mode.load(std::memory_order_relaxed);
 
         if (mode == 1 && !g_hookEnabled && !g_installFailed) {
@@ -322,6 +601,18 @@ void scriptMain() {
                                  : "SportShifts: Normal");
         }
 
+        if (g_menuOpen.load(std::memory_order_relaxed)) {
+            blockGameKey(VK_UP);
+            blockGameKey(VK_DOWN);
+            blockGameKey(VK_LEFT);
+            blockGameKey(VK_RIGHT);
+            blockGameKey(VK_RETURN);
+            blockGameKey(VK_BACK);
+            blockGameKey(VK_ESCAPE);
+            blockGameKey(VK_F11);
+            drawMenu();
+        }
+
         WAIT(0);
     }
 }
@@ -331,6 +622,11 @@ void scriptMain() {
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
         DisableThreadLibraryCalls(module);
+        GetModuleFileNameA(module, g_iniPath, MAX_PATH);
+        char* slash = std::strrchr(g_iniPath, '\\');
+        if (slash != nullptr)
+            std::snprintf(slash + 1, MAX_PATH - static_cast<int>(slash + 1 - g_iniPath),
+                          "SportShifts.ini");
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
         unloadHandlerRegister(module, onUnload);

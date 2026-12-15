@@ -34,5 +34,13 @@ int main() {
     CHECK(!sportshifts::shouldHoldGear(input(3, 1, 0.86f, 2.0f, false)));
     CHECK(!sportshifts::shouldHoldGear(input(3, 1, NAN, 0.80f, false)));
 
+    sportshifts::ShiftConfig custom{0.40f, 0.90f, 0.20f, false};
+    CHECK(!sportshifts::shouldHoldGear(input(2, 1, 0.50f, 0.10f, false), custom));
+    CHECK(sportshifts::shouldHoldGear(input(2, 1, 0.50f, 0.80f, false), custom));
+    CHECK(!sportshifts::shouldHoldGear(input(1, 1, 0.50f, 0.80f, false), custom));
+
+    sportshifts::ShiftConfig firstGear{0.32f, 0.85f, 0.08f, true};
+    CHECK(sportshifts::shouldHoldGear(input(1, 1, 0.50f, 0.80f, false), firstGear));
+
     return failures == 0 ? 0 : 1;
 }

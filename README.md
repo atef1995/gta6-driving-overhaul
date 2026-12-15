@@ -31,7 +31,23 @@ VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
 Start the game. Press **F12** to switch between Normal and Sport. A
-notification shows the new mode.
+notification shows the new mode. Press **F11** for the settings menu:
+
+- Up/Down selects a row.
+- Left/Right changes the value.
+- Enter toggles Sport mode, Hold first gear, or runs Reset defaults.
+- Backspace or F11 closes.
+
+Menu values:
+
+- **Sport mode** — Normal leaves the gearbox stock; Sport holds the gear.
+- **Min shift RPM** — target at zero throttle (default 0.32).
+- **Max shift RPM** — target at full throttle (default 0.85).
+- **Throttle floor** — below this the gearbox is left alone (default 0.08).
+- **Hold first gear** — off by default; on can stop the car pulling away.
+
+Values save to `SportShifts.ini` next to `SportShifts.asi` when changed and
+load at the next start.
 
 ## Build
 
