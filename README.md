@@ -1,0 +1,84 @@
+# SportShifts
+
+A GTA VI `.asi` plugin for ViceHook that stops the automatic gearbox upshifting
+too early at part throttle, with an F12 Normal/Sport toggle.
+
+Normal leaves the game's gearbox alone. Sport holds an upshift until a
+throttle-scaled RPM target is reached:
+
+```
+target = 0.32 + (0.85 - 0.32) * throttle
+```
+
+At 80% throttle that is about 74% of the tachometer. Coasting, reverse,
+downshifts and full throttle keep stock behaviour.
+
+## Requirements
+
+- GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp
+  `1794606036`) running under a VIctory-family layer (VIctory, larp, VODKA,
+  darner).
+- ViceHook 0.10.0 or newer.
+- An analog controller. The plugin identifies the player's gearbox by matching
+  the gearbox update's throttle to the pad's right trigger. A keyboard-only
+  player has no analog trigger, so Sport may never engage.
+- Offline single-player only.
+
+## Install
+
+Copy `SportShifts.asi` next to `ViceHook.dll` in the layer's mods folder. For
+VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
+set).
+
+Start the game. Press **F12** to switch between Normal and Sport. A
+notification shows the new mode.
+
+## Build
+
+Requires Visual Studio 2022 (x64 C++ workload) and CMake 3.21+.
+
+```bash
+git clone --depth 1 https://github.com/0x000NULL/vicehook.git "$TMPDIR/vicehook-src"
+cp -r "$TMPDIR/vicehook-src/template/SDK" ./SDK
+git clone --depth 1 --branch v1.3.4 https://github.com/TsudaKageyu/minhook.git vendor/minhook
+
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+The plugin is `build/Release/SportShifts.asi`. The test target covers only the
+gear-hold policy; it cannot prove the game hook works.
+
+## Log and troubleshooting
+
+ViceHook writes `ViceHook.log` beside `ViceHook.dll`. Lines beginning
+`SportShifts:` show whether the hook installed:
+
+- `SportShifts: gearbox hook installed` — ready.
+- `SportShifts: unsupported game build` / `gearbox prologue mismatch` — refused;
+  the offsets are for build `1.0.2.1` only. Do not force it.
+- `SportShifts: MH_* failed` — MinHook could not install the detour.
+
+If the car still shifts early, check that an analog trigger is connected and
+that the plugin is in Sport mode (F12). The plugin needs a few part-throttle
+frames to identify the player's gearbox after loading.
+
+## Limits
+
+- The game build is locked. A game update changes the function RVA/prologue and
+  the plugin will refuse to install rather than patch a guessed address.
+- Do not combine with Manual-6 or any other mod that controls the gearbox or
+  clutch.
+- Hot reload is supported through ViceHook's unload handler; do not downgrade
+  ViceHook below 0.10.0.
+- Automatic Sport mode only. Manual shifting is not included; use Manual-6 for
+  that.
+
+## Licence and credits
+
+GPL-3.0-or-later. The gearbox function RVA, struct offsets and player-gearbox
+identification method are taken from the reverse-engineering notes of
+[jackonick/Manual-6](https://github.com/jackonick/Manual-6) (GPL-3.0-or-later).
+No Manual-6 code is included; only constants and the documented mechanism.
+ViceHook is MIT; MinHook is BSD-2-Clause.
