@@ -5,6 +5,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstring>
 
 namespace {
@@ -41,6 +42,7 @@ struct Candidate {
 Candidate g_candidates[kMaxCandidates];
 int g_candidateCount = 0;
 void* g_playerGearbox = nullptr;
+uint64_t g_lastHoldLog = 0;
 
 template <typename T>
 T loadValue(const void* base, int offset) {
@@ -163,10 +165,25 @@ void hookGearbox(void* gearbox, float throttle, float idle,
             in.throttle = throttle;
             in.shiftUnderway = cut;
 
-            if (sportshifts::shouldHoldGear(in) && highest >= engaged) {
+            // Do not touch first gear or a car that is still at idle: that is
+            // where the game engages the clutch from a standstill.
+            const bool movingForward = engaged > first && engineSpeed > idle * 1.2f;
+            if (movingForward &&
+                sportshifts::shouldHoldGear(in) &&
+                highest >= engaged) {
                 savedHighest = highest;
                 storeValue<int>(gearbox, kHighestOffset, engaged);
                 patched = true;
+
+                const uint64_t now = GetTickCount64();
+                if (now - g_lastHoldLog >= 1000) {
+                    g_lastHoldLog = now;
+                    char message[160];
+                    std::snprintf(message, sizeof(message),
+                                  "SportShifts: hold gear=%d rpm=%.2f throttle=%.2f",
+                                  engaged, in.rpmShare, throttle);
+                    logLine(message);
+                }
             }
         }
     }
@@ -212,6 +229,13 @@ bool installHook() {
         return false;
     }
 
+    if (g_original == nullptr) {
+        MH_RemoveHook(target);
+        MH_Uninitialize();
+        logLine("SportShifts: MH_CreateHook gave no trampoline");
+        return false;
+    }
+
     if (MH_EnableHook(target) != MH_OK) {
         MH_RemoveHook(target);
         MH_Uninitialize();
@@ -219,9 +243,13 @@ bool installHook() {
         return false;
     }
 
+    char message[160];
+    std::snprintf(message, sizeof(message),
+                  "SportShifts: gearbox hook installed (original %p)", g_original);
+    logLine(message);
+
     g_target = target;
     g_hookEnabled = true;
-    logLine("SportShifts: gearbox hook installed");
     return true;
 }
 
@@ -253,15 +281,20 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
 
 void scriptMain() {
     for (;;) {
-        if (!g_hookEnabled && !g_installFailed) {
+        const int mode = g_mode.load(std::memory_order_relaxed);
+
+        if (mode == 1 && !g_hookEnabled && !g_installFailed) {
             if (getGameBase() == nullptr) {
                 WAIT(100);
                 continue;
             }
             if (!installHook()) {
                 g_installFailed = true;
-                showNotification("SportShifts: unsupported game build");
+                g_mode.store(0, std::memory_order_relaxed);
+                showNotification("SportShifts: hook failed; see ViceHook.log");
             }
+        } else if (mode == 0 && g_hookEnabled) {
+            removeHook();
         }
 
         VhPad pad{};
