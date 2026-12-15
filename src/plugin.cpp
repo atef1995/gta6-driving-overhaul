@@ -23,7 +23,8 @@ constexpr int kMaxCandidates = 256;
 
 using GearboxUpdate = void (*)(void*, float, float, float, float,
                                uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t, uint64_t, uint64_t, uint64_t);
+                               uint64_t, uint64_t, uint64_t, uint64_t,
+                               uint64_t);
 
 GearboxUpdate g_original = nullptr;
 void* g_target = nullptr;
@@ -143,7 +144,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                  float redline, float engineSpeed,
                  uint64_t arg6, uint64_t arg7, uint64_t arg8,
                  uint64_t arg9, uint64_t arg10, uint64_t arg11,
-                 uint64_t arg12, uint64_t arg13) {
+                 uint64_t arg12, uint64_t arg13, uint64_t arg14) {
     int savedHighest = 0;
     bool patched = false;
 
@@ -195,7 +196,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
 
     if (g_original != nullptr) {
         g_original(gearbox, throttle, idle, redline, engineSpeed,
-                   arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13);
+                   arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14);
     }
 
     // Put the game's own limit back before the drivetrain update reads it.
