@@ -1,7 +1,8 @@
 # SportShifts
 
 A GTA VI `.asi` plugin for ViceHook that stops the automatic gearbox upshifting
-too early at part throttle, with an F12 Normal/Sport toggle.
+too early at part throttle, adds configurable traction and stability assists,
+and provides an F11 driving HUD.
 
 Normal leaves the game's gearbox alone. Sport holds an upshift until a
 throttle-scaled RPM target is reached:
@@ -42,8 +43,9 @@ Press **F11** for the settings menu:
 
 - Up/Down selects a row.
 - Left/Right changes the value.
-- Enter toggles Sport mode, Hold first gear, Show HUD, runs Reset defaults, or
-  starts binding the selected shift button.
+- Enter toggles Sport mode, Hold first gear, Show HUD, Traction control,
+  Stability control, runs Reset defaults, or starts binding the selected shift
+  button.
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
@@ -62,6 +64,25 @@ Menu values:
 - **Hold first gear** — off by default; on can stop the car pulling away.
 - **Upshift button / Downshift button** — press Enter, then the button you want.
 - **Show HUD** — show or hide the driving overlay.
+- **Traction control** — Default, Normal, Sport or Off.
+- **Stability control** — Default, Normal, Sport or Off.
+
+### Traction and stability modes
+
+Both assists are independent of the gearbox mode.
+
+- **Default** leaves the game's own handling alone. SportShifts writes nothing.
+- **Normal** is the strongest assist. Traction control cuts engine torque on
+  wheel slip and limits launch power below 12 m/s; stability control damps
+  lateral slide above about 4 degrees.
+- **Sport** is a lighter version: less torque cut, higher slip threshold.
+- **Off** applies no assist. Traction control also explicitly restores stock
+  engine torque (1.0) so a previous cut cannot stick.
+
+Normal and Sport are a scripted assist layer, not the game's factory traction
+control. Off means SportShifts is not helping; it does not prove that GTA VI has
+no hidden assist of its own. Stability control applies a centre-of-mass lateral
+damping force, not per-wheel brakes.
 
 The binding accepts any key ViceHook reports, including standard pad buttons
 (A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput
@@ -85,8 +106,9 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The plugin is `build/Release/SportShifts.asi`. The test target covers only the
-gear-hold policy; it cannot prove the game hook works.
+The plugin is `build/Release/SportShifts.asi`. The test targets cover the
+gear-hold policy and the pure traction/stability rules; they cannot prove the
+game hook or the assists work in-game.
 
 ## Log and troubleshooting
 
@@ -110,8 +132,11 @@ frames to identify the player's gearbox after loading.
   clutch.
 - Hot reload is supported through ViceHook's unload handler; do not downgrade
   ViceHook below 0.10.0.
-- Automatic Sport mode only. Manual shifting is not included; use Manual-6 for
-  that.
+- Traction control uses the engine torque multiplier; another trainer that
+  writes the same value will fight it. Stability control uses a lateral force,
+  so a grip/downforce mod will change its feel.
+- The unnamed wheel-traction native is calibrated against build `1.0.2.1`. If it
+  is unavailable the plugin falls back to the low-speed launch limit.
 
 ## Licence and credits
 

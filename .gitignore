@@ -3,3 +3,6 @@ build/
 .vs/
 SDK/lib/*.lib
 vendor/
+
+# Local HUD capture used for visual checks
+hud-preview.png
