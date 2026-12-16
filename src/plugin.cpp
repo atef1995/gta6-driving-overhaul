@@ -1076,11 +1076,21 @@ void scriptMain() {
                 const Vector3 lateral{velocity.x - forward.x * forwardSpeed,
                                       velocity.y - forward.y * forwardSpeed,
                                       0.0f};
-                const float strength = 9.0f * assist.stabilityForce;
-                const Vector3 force{-lateral.x * strength,
-                                    -lateral.y * strength, 0.0f};
-                ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(
-                    vehicle, 1, force, false, false, true, false);
+                const float lateralSpeed = std::sqrt(lateral.x * lateral.x +
+                                                     lateral.y * lateral.y);
+                // Acceleration in m/s^2. The previous version multiplied the
+                // raw lateral velocity by 9, which could exceed 250 m/s^2 and
+                // threw the car into the air. Keep the correction gentle.
+                if (lateralSpeed > 0.1f) {
+                    const float accel =
+                        std::fmin(4.0f, lateralSpeed * 0.8f) *
+                        assist.stabilityForce;
+                    const Vector3 force{-lateral.x / lateralSpeed * accel,
+                                        -lateral.y / lateralSpeed * accel,
+                                        0.0f};
+                    ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(
+                        vehicle, 1, force, false, false, true, false);
+                }
             }
 
             if (!(g_lastAssistVehicle == vehicle)) {

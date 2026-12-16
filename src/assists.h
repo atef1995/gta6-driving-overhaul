@@ -68,15 +68,14 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
         const bool tractionKnown = std::isfinite(in.wheelTraction) &&
                                    in.wheelTraction >= 0.0f &&
                                    in.wheelTraction <= 1.25f;
-        if (tractionKnown) {
-            const float threshold = tc == AssistMode::Normal ? 0.45f : 0.30f;
-            if (in.wheelTraction < threshold)
-                out.powerScale = tc == AssistMode::Normal ? 0.55f : 0.80f;
+        if (tractionKnown && in.wheelTraction <
+                                 (tc == AssistMode::Normal ? 0.45f : 0.30f)) {
+            out.powerScale = tc == AssistMode::Normal ? 0.25f : 0.60f;
         } else {
-            const float speedLimit = tc == AssistMode::Normal ? 8.0f : 4.0f;
-            const float throttleFloor = tc == AssistMode::Normal ? 0.55f : 0.70f;
-            if (in.speedMps < speedLimit && throttle > throttleFloor)
-                out.powerScale = tc == AssistMode::Normal ? 0.70f : 0.90f;
+            const float launchSpeed = tc == AssistMode::Normal ? 12.0f : 6.0f;
+            const float launchFloor = tc == AssistMode::Normal ? 0.45f : 0.65f;
+            if (in.speedMps < launchSpeed && throttle > launchFloor)
+                out.powerScale = tc == AssistMode::Normal ? 0.40f : 0.75f;
         }
     }
 
