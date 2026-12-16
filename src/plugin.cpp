@@ -796,14 +796,14 @@ void drawHud() {
 
     drawRect(barX - 0.002f, barY - 0.002f, barW + 0.004f, 0.014f, 0xFF0B1219);
     for (int i = 0; i < segments; ++i) {
-        uint32_t on = accent;
-        uint32_t off = 0xFF1C2733;
-        if (i >= segments - 4) {
-            on = flashing ? (flashOn ? 0xFFFF2020 : 0xFF5A1414) : 0xFFFF3B30;
-            off = 0xFF3A1111;
-        } else if (i >= segments - 8) {
-            on = 0xFFFFB000;
-            off = 0xFF3A2A0C;
+        uint32_t on = 0xFF32D74B;
+        uint32_t off = 0xFF102A18;
+        if (i >= segments - 6) {
+            on = flashing ? (flashOn ? 0xFFFF0000 : 0xFF4A0A0A) : 0xFFFF1A1A;
+            off = 0xFF351010;
+        } else if (i >= segments - 12) {
+            on = 0xFFFF8C00;
+            off = 0xFF2E2208;
         }
         const uint32_t colour = i < lit ? on : off;
         drawRect(barX + static_cast<float>(i) * (segmentW + gap),
