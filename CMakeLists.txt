@@ -35,3 +35,7 @@ enable_testing()
 add_executable(policy_tests tests/policy_test.cpp)
 target_include_directories(policy_tests PRIVATE src)
 add_test(NAME policy_tests COMMAND policy_tests)
+
+add_executable(assists_tests tests/assists_test.cpp)
+target_include_directories(assists_tests PRIVATE src)
+add_test(NAME assists_tests COMMAND assists_tests)
