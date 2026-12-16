@@ -1,4 +1,4 @@
-# SportShifts
+# Driving Overhaul
 
 A GTA VI `.asi` plugin for ViceHook that stops the automatic gearbox upshifting
 too early at part throttle, adds configurable traction and stability assists,
@@ -27,7 +27,7 @@ downshifts and full throttle keep stock behaviour.
 
 ## Install
 
-Copy `SportShifts.asi` next to `ViceHook.dll` in the layer's mods folder. For
+Copy `DrivingOverhaul.asi` next to `ViceHook.dll` in the layer's mods folder. For
 VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
@@ -71,7 +71,7 @@ Menu values:
 
 Both assists are independent of the gearbox mode.
 
-- **Default** leaves the game's own handling alone. SportShifts writes nothing.
+- **Default** leaves the game's own handling alone. Driving Overhaul writes nothing.
 - **Normal** is the strongest assist. Traction control cuts engine torque on
   wheel slip and limits launch power below 12 m/s; stability control damps
   lateral slide above about 4 degrees.
@@ -80,7 +80,7 @@ Both assists are independent of the gearbox mode.
   engine torque (1.0) so a previous cut cannot stick.
 
 Normal and Sport are a scripted assist layer, not the game's factory traction
-control. Off means SportShifts is not helping; it does not prove that GTA VI has
+control. Off means Driving Overhaul is not helping; it does not prove that GTA VI has
 no hidden assist of its own. Stability control applies a centre-of-mass lateral
 damping force, not per-wheel brakes.
 
@@ -89,7 +89,7 @@ The binding accepts any key ViceHook reports, including standard pad buttons
 buttons; if the menu does not show them when pressed, map L4/R4 to keyboard
 keys in the controller's own software, then bind those keys here.
 
-Values save to `SportShifts.ini` next to `SportShifts.asi` when changed and
+Values save to `DrivingOverhaul.ini` next to `DrivingOverhaul.asi` when changed and
 load at the next start.
 
 ## Build
@@ -106,19 +106,19 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The plugin is `build/Release/SportShifts.asi`. The test targets cover the
+The plugin is `build/Release/DrivingOverhaul.asi`. The test targets cover the
 gear-hold policy and the pure traction/stability rules; they cannot prove the
 game hook or the assists work in-game.
 
 ## Log and troubleshooting
 
 ViceHook writes `ViceHook.log` beside `ViceHook.dll`. Lines beginning
-`SportShifts:` show whether the hook installed:
+`Driving Overhaul:` show whether the hook installed:
 
-- `SportShifts: gearbox hook installed` — ready.
-- `SportShifts: unsupported game build` / `gearbox prologue mismatch` — refused;
+- `Driving Overhaul: gearbox hook installed` — ready.
+- `Driving Overhaul: unsupported game build` / `gearbox prologue mismatch` — refused;
   the offsets are for build `1.0.2.1` only. Do not force it.
-- `SportShifts: MH_* failed` — MinHook could not install the detour.
+- `Driving Overhaul: MH_* failed` — MinHook could not install the detour.
 
 If the car still shifts early, check that an analog trigger is connected and
 that the plugin is in Sport mode (F12). The plugin needs a few part-throttle

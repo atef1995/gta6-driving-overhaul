@@ -55,10 +55,10 @@ std::atomic<int> g_upshiftKey{VK_PRIOR};
 std::atomic<int> g_downshiftKey{VK_NEXT};
 std::atomic<int> g_bindingItem{-1};
 
-std::atomic<float> g_minRpm{sportshifts::kDefaultConfig.minRpm};
-std::atomic<float> g_maxRpm{sportshifts::kDefaultConfig.maxRpm};
-std::atomic<float> g_throttleFloor{sportshifts::kDefaultConfig.throttleFloor};
-std::atomic<bool> g_holdFirstGear{sportshifts::kDefaultConfig.holdFirstGear};
+std::atomic<float> g_minRpm{drivingoverhaul::kDefaultConfig.minRpm};
+std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};
+std::atomic<float> g_throttleFloor{drivingoverhaul::kDefaultConfig.throttleFloor};
+std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear};
 
 std::atomic<bool> g_menuOpen{false};
 std::atomic<int> g_menuIndex{0};
@@ -74,8 +74,8 @@ std::atomic<float> g_telemetrySpeed{0.0f};
 std::atomic<bool> g_showHud{true};
 std::atomic<bool> g_hudNotify{false};
 
-std::atomic<int> g_tcMode{static_cast<int>(sportshifts::AssistMode::Normal)};
-std::atomic<int> g_scMode{static_cast<int>(sportshifts::AssistMode::Normal)};
+std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
+std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 Entity g_lastAssistVehicle{};
 
 char g_iniPath[MAX_PATH] = {};
@@ -182,15 +182,15 @@ const char* keyLabel(int key, char* buffer, std::size_t size) {
 }
 
 void resetConfig() {
-    g_minRpm.store(sportshifts::kDefaultConfig.minRpm);
-    g_maxRpm.store(sportshifts::kDefaultConfig.maxRpm);
-    g_throttleFloor.store(sportshifts::kDefaultConfig.throttleFloor);
-    g_holdFirstGear.store(sportshifts::kDefaultConfig.holdFirstGear);
+    g_minRpm.store(drivingoverhaul::kDefaultConfig.minRpm);
+    g_maxRpm.store(drivingoverhaul::kDefaultConfig.maxRpm);
+    g_throttleFloor.store(drivingoverhaul::kDefaultConfig.throttleFloor);
+    g_holdFirstGear.store(drivingoverhaul::kDefaultConfig.holdFirstGear);
     g_upshiftKey.store(VK_PRIOR);
     g_downshiftKey.store(VK_NEXT);
     g_showHud.store(true);
-    g_tcMode.store(static_cast<int>(sportshifts::AssistMode::Normal));
-    g_scMode.store(static_cast<int>(sportshifts::AssistMode::Normal));
+    g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
+    g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_configDirty.store(true);
 }
 
@@ -202,15 +202,15 @@ void loadConfig() {
     if (!file)
         return;
 
-    float minRpm = sportshifts::kDefaultConfig.minRpm;
-    float maxRpm = sportshifts::kDefaultConfig.maxRpm;
-    float throttleFloor = sportshifts::kDefaultConfig.throttleFloor;
-    bool holdFirst = sportshifts::kDefaultConfig.holdFirstGear;
+    float minRpm = drivingoverhaul::kDefaultConfig.minRpm;
+    float maxRpm = drivingoverhaul::kDefaultConfig.maxRpm;
+    float throttleFloor = drivingoverhaul::kDefaultConfig.throttleFloor;
+    bool holdFirst = drivingoverhaul::kDefaultConfig.holdFirstGear;
     int upshiftKey = VK_PRIOR;
     int downshiftKey = VK_NEXT;
     bool showHud = true;
-    int tcMode = static_cast<int>(sportshifts::AssistMode::Normal);
-    int scMode = static_cast<int>(sportshifts::AssistMode::Normal);
+    int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
+    int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
 
     std::string line;
     while (std::getline(file, line)) {
@@ -530,14 +530,14 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                 storeValue<int>(gearbox, kLowestOffset, newLowest);
                 patchedLimits = true;
             } else if (mode == kModeSport) {
-                sportshifts::ShiftInput in;
+                drivingoverhaul::ShiftInput in;
                 in.engagedGear = engaged;
                 in.firstGear = first;
                 in.rpmShare = rpmShare;
                 in.throttle = throttle;
                 in.shiftUnderway = cut;
 
-                sportshifts::ShiftConfig config;
+                drivingoverhaul::ShiftConfig config;
                 config.minRpm = g_minRpm.load(std::memory_order_relaxed);
                 config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
                 config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
@@ -547,7 +547,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                 // standstill; leave that alone regardless of the gear setting.
                 const bool movingForward = engineSpeed > idle * 1.2f;
                 if (movingForward &&
-                    sportshifts::shouldHoldGear(in, config) &&
+                    drivingoverhaul::shouldHoldGear(in, config) &&
                     highest >= engaged) {
                     savedHighest = highest;
                     storeValue<int>(gearbox, kHighestOffset, engaged);
@@ -558,7 +558,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                         g_lastHoldLog = now;
                         char message[160];
                         std::snprintf(message, sizeof(message),
-                                      "SportShifts: hold gear=%d rpm=%.2f throttle=%.2f",
+                                      "Driving Overhaul: hold gear=%d rpm=%.2f throttle=%.2f",
                                       engaged, rpmShare, throttle);
                         logLine(message);
                     }
@@ -583,7 +583,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
 
 bool installHook() {
     if (getGameVersion() != kGameTimestamp) {
-        logLine("SportShifts: unsupported game build; hook not installed");
+        logLine("Driving Overhaul: unsupported game build; hook not installed");
         return false;
     }
 
@@ -597,12 +597,12 @@ bool installHook() {
     };
 
     if (std::memcmp(target, prologue, sizeof(prologue)) != 0) {
-        logLine("SportShifts: gearbox prologue mismatch; hook not installed");
+        logLine("Driving Overhaul: gearbox prologue mismatch; hook not installed");
         return false;
     }
 
     if (MH_Initialize() != MH_OK) {
-        logLine("SportShifts: MH_Initialize failed");
+        logLine("Driving Overhaul: MH_Initialize failed");
         return false;
     }
 
@@ -610,27 +610,27 @@ bool installHook() {
                       reinterpret_cast<LPVOID>(&hookGearbox),
                       reinterpret_cast<LPVOID*>(&g_original)) != MH_OK) {
         MH_Uninitialize();
-        logLine("SportShifts: MH_CreateHook failed");
+        logLine("Driving Overhaul: MH_CreateHook failed");
         return false;
     }
 
     if (g_original == nullptr) {
         MH_RemoveHook(target);
         MH_Uninitialize();
-        logLine("SportShifts: MH_CreateHook gave no trampoline");
+        logLine("Driving Overhaul: MH_CreateHook gave no trampoline");
         return false;
     }
 
     if (MH_EnableHook(target) != MH_OK) {
         MH_RemoveHook(target);
         MH_Uninitialize();
-        logLine("SportShifts: MH_EnableHook failed");
+        logLine("Driving Overhaul: MH_EnableHook failed");
         return false;
     }
 
     char message[160];
     std::snprintf(message, sizeof(message),
-                  "SportShifts: gearbox hook installed (original %p)", g_original);
+                  "Driving Overhaul: gearbox hook installed (original %p)", g_original);
     logLine(message);
 
     g_target = target;
@@ -646,7 +646,7 @@ void removeHook() {
     MH_DisableHook(g_target);
     MH_RemoveHook(g_target);
     MH_Uninitialize();
-    logLine("SportShifts: gearbox hook removed");
+    logLine("Driving Overhaul: gearbox hook removed");
 }
 
 void onUnload() {
@@ -662,7 +662,7 @@ void drawMenu() {
     const float h = 0.50f;
 
     drawRect(x, y, w, h, 0x101418EE);
-    drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
+    drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
 
     const char* labels[kMenuItemCount] = {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
@@ -717,13 +717,13 @@ void drawMenu() {
             break;
         case 8:
             std::snprintf(value, sizeof(value), "%s",
-                          sportshifts::assistModeName(
-                              sportshifts::assistModeFromInt(g_tcMode.load())));
+                          drivingoverhaul::assistModeName(
+                              drivingoverhaul::assistModeFromInt(g_tcMode.load())));
             break;
         case 9:
             std::snprintf(value, sizeof(value), "%s",
-                          sportshifts::assistModeName(
-                              sportshifts::assistModeFromInt(g_scMode.load())));
+                          drivingoverhaul::assistModeName(
+                              drivingoverhaul::assistModeFromInt(g_scMode.load())));
             break;
         case 10:
             std::snprintf(value, sizeof(value), "Enter");
@@ -991,7 +991,7 @@ void scriptMain() {
             if (!installHook()) {
                 g_installFailed = true;
                 g_mode.store(kModeNormal, std::memory_order_relaxed);
-                showNotification("SportShifts: hook failed; see ViceHook.log");
+                showNotification("Driving Overhaul: hook failed; see ViceHook.log");
             }
         }
 
@@ -1032,13 +1032,13 @@ void scriptMain() {
         }
         g_telemetrySpeed.store(speed, std::memory_order_relaxed);
 
-        const sportshifts::AssistMode tcMode =
-            sportshifts::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));
-        const sportshifts::AssistMode scMode =
-            sportshifts::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
+        const drivingoverhaul::AssistMode tcMode =
+            drivingoverhaul::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));
+        const drivingoverhaul::AssistMode scMode =
+            drivingoverhaul::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
 
         static int lastTcMode = -1;
-        if (tcMode != sportshifts::assistModeFromInt(lastTcMode)) {
+        if (tcMode != drivingoverhaul::assistModeFromInt(lastTcMode)) {
             if (g_lastAssistVehicle.valid())
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                     g_lastAssistVehicle, 1.0f);
@@ -1046,7 +1046,7 @@ void scriptMain() {
         }
 
         if (seated && vehicle.valid()) {
-            sportshifts::AssistInput assistInput{};
+            drivingoverhaul::AssistInput assistInput{};
             assistInput.throttle =
                 g_telemetryThrottle.load(std::memory_order_relaxed);
             assistInput.speedMps = speed;
@@ -1054,14 +1054,14 @@ void scriptMain() {
             assistInput.wheelTraction = wheelTraction(vehicle);
             assistInput.onGround = onGround;
 
-            const sportshifts::AssistOutput assist =
-                sportshifts::computeAssists(tcMode, scMode, assistInput);
+            const drivingoverhaul::AssistOutput assist =
+                drivingoverhaul::computeAssists(tcMode, scMode, assistInput);
 
             // Default leaves the game's own power state alone. Off is an
             // explicit reset to stock power. Normal/Sport apply the cut.
-            if (tcMode == sportshifts::AssistMode::Normal ||
-                tcMode == sportshifts::AssistMode::Sport ||
-                tcMode == sportshifts::AssistMode::Off) {
+            if (tcMode == drivingoverhaul::AssistMode::Normal ||
+                tcMode == drivingoverhaul::AssistMode::Sport ||
+                tcMode == drivingoverhaul::AssistMode::Off) {
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                     vehicle, assist.powerScale);
             }
@@ -1107,18 +1107,18 @@ void scriptMain() {
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
             const int current = g_mode.load(std::memory_order_relaxed);
             showNotification(current == kModeManual
-                                 ? "SportShifts: Manual (PageUp/PageDown)"
-                                 : (current == kModeSport ? "SportShifts: Sport"
-                                                          : "SportShifts: Normal"));
+                                 ? "Driving Overhaul: Manual (PageUp/PageDown)"
+                                 : (current == kModeSport ? "Driving Overhaul: Sport"
+                                                          : "Driving Overhaul: Normal"));
         }
 
         if (g_hudNotify.exchange(false, std::memory_order_relaxed))
             showNotification(g_showHud.load(std::memory_order_relaxed)
-                                 ? "SportShifts: HUD on"
-                                 : "SportShifts: HUD off");
+                                 ? "Driving Overhaul: HUD on"
+                                 : "Driving Overhaul: HUD off");
 
         if (g_manualRefused.exchange(false, std::memory_order_relaxed))
-            showNotification("SportShifts: downshift refused (over-rev)");
+            showNotification("Driving Overhaul: downshift refused (over-rev)");
 
         if (g_menuOpen.load(std::memory_order_relaxed)) {
             blockGameKey(VK_UP);
@@ -1147,7 +1147,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         char* slash = std::strrchr(g_iniPath, '\\');
         if (slash != nullptr)
             std::snprintf(slash + 1, MAX_PATH - static_cast<int>(slash + 1 - g_iniPath),
-                          "SportShifts.ini");
+                          "DrivingOverhaul.ini");
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
         unloadHandlerRegister(module, onUnload);

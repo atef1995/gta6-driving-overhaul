@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.21)
-project(SportShifts C CXX)
+project(DrivingOverhaul C CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -16,20 +16,20 @@ target_include_directories(minhook PUBLIC
 target_compile_options(minhook PRIVATE /W3)
 target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 
-add_library(SportShifts SHARED src/plugin.cpp)
-set_target_properties(SportShifts PROPERTIES
+add_library(DrivingOverhaul SHARED src/plugin.cpp)
+set_target_properties(DrivingOverhaul PROPERTIES
     SUFFIX ".asi"
-    OUTPUT_NAME "SportShifts")
-target_include_directories(SportShifts PRIVATE
+    OUTPUT_NAME "DrivingOverhaul")
+target_include_directories(DrivingOverhaul PRIVATE
     SDK/inc
     src)
-target_link_libraries(SportShifts PRIVATE
+target_link_libraries(DrivingOverhaul PRIVATE
     "${CMAKE_SOURCE_DIR}/SDK/lib/ViceHook.lib"
     minhook)
-target_compile_definitions(SportShifts PRIVATE
+target_compile_definitions(DrivingOverhaul PRIVATE
     NOMINMAX
     WIN32_LEAN_AND_MEAN)
-target_compile_options(SportShifts PRIVATE /W4 /WX /utf-8)
+target_compile_options(DrivingOverhaul PRIVATE /W4 /WX /utf-8)
 
 enable_testing()
 add_executable(policy_tests tests/policy_test.cpp)

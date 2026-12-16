@@ -2,7 +2,7 @@
 
 #include <cmath>
 
-namespace sportshifts {
+namespace drivingoverhaul {
 
 enum class AssistMode {
     Default = 0,
@@ -91,4 +91,4 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
     return out;
 }
 
-}  // namespace sportshifts
+}  // namespace drivingoverhaul

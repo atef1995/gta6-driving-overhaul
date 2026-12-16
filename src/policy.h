@@ -1,6 +1,6 @@
 #pragma once
 
-namespace sportshifts {
+namespace drivingoverhaul {
 
 struct ShiftInput {
     int engagedGear;
@@ -50,4 +50,4 @@ inline bool shouldHoldGear(const ShiftInput& in,
     return in.rpmShare < target;
 }
 
-}  // namespace sportshifts
+}  // namespace drivingoverhaul

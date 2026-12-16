@@ -13,10 +13,10 @@ static int failures = 0;
         }                                                                  \
     } while (0)
 
-static sportshifts::AssistInput input(float throttle, float speed,
+static drivingoverhaul::AssistInput input(float throttle, float speed,
                                       float slip, float traction,
                                       bool onGround) {
-    sportshifts::AssistInput in;
+    drivingoverhaul::AssistInput in;
     in.throttle = throttle;
     in.speedMps = speed;
     in.slipDegrees = slip;
@@ -26,8 +26,8 @@ static sportshifts::AssistInput input(float throttle, float speed,
 }
 
 int main() {
-    using sportshifts::AssistMode;
-    using sportshifts::computeAssists;
+    using drivingoverhaul::AssistMode;
+    using drivingoverhaul::computeAssists;
 
     auto off = computeAssists(AssistMode::Off, AssistMode::Off,
                               input(0.9f, 2.0f, 20.0f, 0.10f, true));
