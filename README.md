@@ -42,10 +42,14 @@ Press **F11** for the settings menu:
 
 - Up/Down selects a row.
 - Left/Right changes the value.
-- Enter toggles Sport mode, Hold first gear, runs Reset defaults, or starts
-  binding the selected shift button.
+- Enter toggles Sport mode, Hold first gear, Show HUD, runs Reset defaults, or
+  starts binding the selected shift button.
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
+
+Press **\\** (backslash) to hide or show the driving HUD. The HUD shows the
+current mode, gear, speed, RPM segments and throttle; it only appears while
+seated in a vehicle.
 
 Menu values:
 
@@ -55,6 +59,7 @@ Menu values:
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).
 - **Hold first gear** — off by default; on can stop the car pulling away.
 - **Upshift button / Downshift button** — press Enter, then the button you want.
+- **Show HUD** — show or hide the driving overlay.
 
 The binding accepts any key ViceHook reports, including standard pad buttons
 (A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput

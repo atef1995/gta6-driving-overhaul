@@ -65,8 +65,13 @@ std::atomic<bool> g_configDirty{false};
 std::atomic<bool> g_configLoaded{false};
 
 std::atomic<int> g_telemetryGear{0};
+std::atomic<int> g_telemetryFirst{1};
 std::atomic<float> g_telemetryRpm{0.0f};
 std::atomic<float> g_telemetryThrottle{0.0f};
+std::atomic<float> g_telemetrySpeed{0.0f};
+
+std::atomic<bool> g_showHud{true};
+std::atomic<bool> g_hudNotify{false};
 
 char g_iniPath[MAX_PATH] = {};
 
@@ -178,6 +183,7 @@ void resetConfig() {
     g_holdFirstGear.store(sportshifts::kDefaultConfig.holdFirstGear);
     g_upshiftKey.store(VK_PRIOR);
     g_downshiftKey.store(VK_NEXT);
+    g_showHud.store(true);
     g_configDirty.store(true);
 }
 
@@ -195,6 +201,7 @@ void loadConfig() {
     bool holdFirst = sportshifts::kDefaultConfig.holdFirstGear;
     int upshiftKey = VK_PRIOR;
     int downshiftKey = VK_NEXT;
+    bool showHud = true;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -217,6 +224,8 @@ void loadConfig() {
             upshiftKey = readInt(value, upshiftKey);
         else if (key == "downshift_key")
             downshiftKey = readInt(value, downshiftKey);
+        else if (key == "show_hud")
+            showHud = readBool(value, showHud);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -235,6 +244,7 @@ void loadConfig() {
     g_holdFirstGear.store(holdFirst);
     g_upshiftKey.store(upshiftKey);
     g_downshiftKey.store(downshiftKey);
+    g_showHud.store(showHud);
 }
 
 void saveConfig() {
@@ -251,6 +261,7 @@ void saveConfig() {
     file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
     file << "upshift_key=" << g_upshiftKey.load() << "\n";
     file << "downshift_key=" << g_downshiftKey.load() << "\n";
+    file << "show_hud=" << (g_showHud.load() ? 1 : 0) << "\n";
 }
 
 void cycleMode() {
@@ -259,6 +270,13 @@ void cycleMode() {
     g_manualGear.store(-1, std::memory_order_relaxed);
     g_manualRefused.store(false, std::memory_order_relaxed);
     g_notify.store(true, std::memory_order_relaxed);
+}
+
+void toggleHud() {
+    g_showHud.store(!g_showHud.load(std::memory_order_relaxed),
+                    std::memory_order_relaxed);
+    g_hudNotify.store(true, std::memory_order_relaxed);
+    g_configDirty.store(true, std::memory_order_relaxed);
 }
 
 void adjustMenuItem(int direction) {
@@ -294,6 +312,10 @@ void adjustMenuItem(int direction) {
     case 6:
         break;
     case 7:
+        g_showHud.store(!g_showHud.load());
+        g_configDirty.store(true);
+        break;
+    case 8:
         if (direction != 0)
             resetConfig();
         break;
@@ -437,6 +459,7 @@ void hookGearbox(void* gearbox, float throttle, float idle,
             const float rpmShare = redline > 0.0f ? engineSpeed / redline : NAN;
 
             g_telemetryGear.store(engaged, std::memory_order_relaxed);
+            g_telemetryFirst.store(first, std::memory_order_relaxed);
             g_telemetryRpm.store(rpmShare, std::memory_order_relaxed);
             g_telemetryThrottle.store(throttle, std::memory_order_relaxed);
 
@@ -603,28 +626,29 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 8;
+constexpr int kMenuItemCount = 9;
 
 void drawMenu() {
     const float x = 0.03f;
-    const float y = 0.16f;
+    const float y = 0.14f;
     const float w = 0.46f;
-    const float h = 0.42f;
+    const float h = 0.44f;
 
     drawRect(x, y, w, h, 0x101418EE);
     drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
 
     const char* labels[kMenuItemCount] = {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
-        "Hold first gear", "Upshift button", "Downshift button", "Reset defaults"
+        "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
+        "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
     const int binding = g_bindingItem.load(std::memory_order_relaxed);
     for (int i = 0; i < kMenuItemCount; ++i) {
-        const float lineY = y + 0.052f + static_cast<float>(i) * 0.032f;
+        const float lineY = y + 0.050f + static_cast<float>(i) * 0.030f;
         if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.004f, w - 0.016f, 0.028f, 0xFFFFFF38);
+            drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f, 0xFFFFFF38);
 
         char value[32] = {};
         char labelBuffer[32] = {};
@@ -661,6 +685,10 @@ void drawMenu() {
                                        labelBuffer, sizeof(labelBuffer)));
             break;
         case 7:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_showHud.load(std::memory_order_relaxed) ? "Yes" : "No");
+            break;
+        case 8:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -684,6 +712,92 @@ void drawMenu() {
 
     drawText("Up/Down select   Left/Right change   Enter bind/toggle   F11 close",
              x + 0.014f, y + h - 0.024f, 0.012f, 0xFFB0B0B0, 0);
+}
+
+void drawHud() {
+    if (!g_showHud.load(std::memory_order_relaxed) ||
+        !g_inVehicle.load(std::memory_order_relaxed))
+        return;
+
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    const float rpm = clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float throttle = clampValue(
+        g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
+    const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
+    const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
+
+    const uint32_t accent = mode == kModeManual
+                                ? 0xFF4CC2FF
+                                : (mode == kModeSport ? 0xFFFF9F43 : 0xFF9AA4B2);
+    const char* modeName = mode == kModeManual
+                               ? "MANUAL"
+                               : (mode == kModeSport ? "SPORT" : "NORMAL");
+
+    const float x = 0.755f;
+    const float y = 0.790f;
+    const float w = 0.225f;
+    const float h = 0.185f;
+
+    drawRect(x - 0.003f, y - 0.003f, w + 0.006f, h + 0.006f, 0x00000088);
+    drawRect(x, y, w, h, 0x0B0F14E8);
+    drawRect(x, y, w, 0.003f, accent);
+
+    drawText(modeName, x + 0.012f, y + 0.010f, 0.013f, accent, 0);
+
+    char gearText[8] = {};
+    if (engaged < first)
+        std::snprintf(gearText, sizeof(gearText), "R");
+    else
+        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
+
+    drawText(gearText, x + 0.012f, y + 0.027f, 0.060f, 0xFFFFFFFF, 0);
+    drawText("GEAR", x + 0.012f, y + 0.086f, 0.009f, 0xFF7C8794, 0);
+
+    char speedText[16] = {};
+    std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
+    drawText(speedText, x + w - 0.012f, y + 0.030f, 0.028f, 0xFFFFFFFF, 2);
+    drawText(metric ? "KM/H" : "MPH", x + w - 0.012f, y + 0.064f,
+             0.009f, 0xFF7C8794, 2);
+
+    const int segments = 22;
+    const float barX = x + 0.012f;
+    const float barY = y + 0.108f;
+    const float barW = w - 0.024f;
+    const float gap = 0.0015f;
+    float segmentW = (barW - gap * static_cast<float>(segments - 1)) /
+                     static_cast<float>(segments);
+    if (segmentW < 0.001f)
+        segmentW = 0.001f;
+
+    int lit = static_cast<int>(rpm * static_cast<float>(segments) + 0.5f);
+    if (lit < 0)
+        lit = 0;
+    if (lit > segments)
+        lit = segments;
+
+    for (int i = 0; i < segments; ++i) {
+        uint32_t colour = accent;
+        if (i >= segments - 4)
+            colour = 0xFFFF5C5C;
+        else if (i >= segments - 8)
+            colour = 0xFFFFB347;
+        if (i >= lit)
+            colour = (colour & 0xFFFFFF00u) | 0x30u;
+        drawRect(barX + static_cast<float>(i) * (segmentW + gap),
+                 barY, segmentW, 0.010f, colour);
+    }
+
+    drawText("THR", barX, barY + 0.018f, 0.009f, 0xFF7C8794, 0);
+    const float throttleX = barX + 0.026f;
+    const float throttleW = w - 0.050f;
+    drawRect(throttleX, barY + 0.020f, throttleW, 0.005f, 0xFFFFFF18);
+    drawRect(throttleX, barY + 0.020f, throttleW * throttle, 0.005f, 0xFF4CC2FF);
 }
 
 void adjustManualGear(int direction) {
@@ -724,6 +838,10 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     }
 
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
+        if (key == VK_OEM_5) {
+            toggleHud();
+            return;
+        }
         if (key == static_cast<DWORD>(g_upshiftKey.load(std::memory_order_relaxed))) {
             adjustManualGear(1);
             return;
@@ -768,6 +886,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         else if (selected == 5 || selected == 6)
             g_bindingItem.store(selected, std::memory_order_relaxed);
         else if (selected == 7)
+            toggleHud();
+        else if (selected == 8)
             resetConfig();
         break;
     case VK_BACK:
@@ -819,6 +939,13 @@ void scriptMain() {
                             !PED::IS_PED_ON_FOOT(player);
         g_inVehicle.store(seated, std::memory_order_relaxed);
 
+        float speed = 0.0f;
+        if (seated) {
+            const Entity vehicle = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
+            speed = ENTITY::GET_ENTITY_SPEED(vehicle);
+        }
+        g_telemetrySpeed.store(speed, std::memory_order_relaxed);
+
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
             const int current = g_mode.load(std::memory_order_relaxed);
             showNotification(current == kModeManual
@@ -826,6 +953,11 @@ void scriptMain() {
                                  : (current == kModeSport ? "SportShifts: Sport"
                                                           : "SportShifts: Normal"));
         }
+
+        if (g_hudNotify.exchange(false, std::memory_order_relaxed))
+            showNotification(g_showHud.load(std::memory_order_relaxed)
+                                 ? "SportShifts: HUD on"
+                                 : "SportShifts: HUD off");
 
         if (g_manualRefused.exchange(false, std::memory_order_relaxed))
             showNotification("SportShifts: downshift refused (over-rev)");
@@ -841,6 +973,8 @@ void scriptMain() {
             blockGameKey(VK_F11);
             drawMenu();
         }
+
+        drawHud();
 
         WAIT(0);
     }
