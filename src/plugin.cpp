@@ -24,6 +24,15 @@ constexpr int kFirstOffset = 0xe8;
 constexpr uint32_t kNeeded = 20;
 constexpr int kMaxCandidates = 256;
 
+constexpr int kModeNormal = 0;
+constexpr int kModeSport = 1;
+constexpr int kModeManual = 2;
+
+constexpr int kGearsOffset = 0xd4;
+constexpr int kLowestOffset = 0xdc;
+constexpr int kReverseOffset = 0xe4;
+constexpr int kRatiosOffset = 0x28;
+
 using GearboxUpdate = void (*)(void*, float, float, float, float,
                                uint64_t, uint64_t, uint64_t, uint64_t,
                                uint64_t, uint64_t, uint64_t, uint64_t,
@@ -34,10 +43,13 @@ void* g_target = nullptr;
 bool g_hookEnabled = false;
 bool g_installFailed = false;
 
-std::atomic<int> g_mode{0};  // 0 Normal, 1 Sport
+std::atomic<int> g_mode{kModeNormal};
 std::atomic<float> g_rightTrigger{0.0f};
 std::atomic<bool> g_inVehicle{false};
 std::atomic<bool> g_notify{false};
+
+std::atomic<int> g_manualGear{-1};
+std::atomic<bool> g_manualRefused{false};
 
 std::atomic<float> g_minRpm{sportshifts::kDefaultConfig.minRpm};
 std::atomic<float> g_maxRpm{sportshifts::kDefaultConfig.maxRpm};
@@ -64,6 +76,7 @@ struct Candidate {
 Candidate g_candidates[kMaxCandidates];
 int g_candidateCount = 0;
 void* g_playerGearbox = nullptr;
+void* g_manualGearbox = nullptr;
 uint64_t g_lastHoldLog = 0;
 
 template <typename T>
@@ -174,9 +187,11 @@ void saveConfig() {
     file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
 }
 
-void toggleSport() {
-    const int next = g_mode.load(std::memory_order_relaxed) == 0 ? 1 : 0;
+void cycleMode() {
+    const int next = (g_mode.load(std::memory_order_relaxed) + 1) % 3;
     g_mode.store(next, std::memory_order_relaxed);
+    g_manualGear.store(-1, std::memory_order_relaxed);
+    g_manualRefused.store(false, std::memory_order_relaxed);
     g_notify.store(true, std::memory_order_relaxed);
 }
 
@@ -184,7 +199,7 @@ void adjustMenuItem(int direction) {
     const int item = g_menuIndex.load(std::memory_order_relaxed);
     switch (item) {
     case 0:
-        toggleSport();
+        cycleMode();
         break;
     case 1: {
         const float maxRpm = g_maxRpm.load();
@@ -295,18 +310,51 @@ bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
     return g_playerGearbox == gearbox;
 }
 
+bool validPointer(const void* pointer) {
+    const uintptr_t value = reinterpret_cast<uintptr_t>(pointer);
+    return value >= 0x10000 && (value >> 47) == 0;
+}
+
+bool readRatio(void* gearbox, int index, float& ratio) {
+    const void* table = loadValue<const void*>(gearbox, kRatiosOffset);
+    if (!validPointer(table) || index < 0)
+        return false;
+
+    const float* values = static_cast<const float*>(table);
+    std::memcpy(&ratio, values + index, sizeof(ratio));
+    return std::isfinite(ratio) && ratio > 0.0f;
+}
+
+bool safeDownshift(void* gearbox, int engaged, int target,
+                   float engineSpeed, float redline) {
+    float currentRatio = 0.0f;
+    float targetRatio = 0.0f;
+    if (!readRatio(gearbox, engaged, currentRatio) ||
+        !readRatio(gearbox, target, targetRatio))
+        return true;  // Unknown ratios: let the game's rev limiter decide.
+
+    if (redline <= 0.0f || currentRatio <= 0.0f)
+        return true;
+
+    const float after = engineSpeed * targetRatio / currentRatio;
+    return after <= 1.15f * redline;
+}
+
 void hookGearbox(void* gearbox, float throttle, float idle,
                  float redline, float engineSpeed,
                  uint64_t arg6, uint64_t arg7, uint64_t arg8,
                  uint64_t arg9, uint64_t arg10, uint64_t arg11,
                  uint64_t arg12, uint64_t arg13, uint64_t arg14) {
     int savedHighest = 0;
-    bool patched = false;
+    int savedLowest = 0;
+    bool patchedHighest = false;
+    bool patchedLimits = false;
 
     if (gearbox != nullptr) {
         const int engaged = loadValue<int>(gearbox, kEngagedOffset);
         const int wanted = loadValue<int>(gearbox, kWantedOffset);
         const int highest = loadValue<int>(gearbox, kHighestOffset);
+        const int lowest = loadValue<int>(gearbox, kLowestOffset);
         const int first = loadValue<int>(gearbox, kFirstOffset);
 
         const bool cut = engaged != wanted ||
@@ -315,45 +363,86 @@ void hookGearbox(void* gearbox, float throttle, float idle,
         const bool player = seeGearbox(
             gearbox, throttle, g_rightTrigger.load(std::memory_order_relaxed), cut);
 
-        if (player &&
-            g_mode.load(std::memory_order_relaxed) == 1 &&
-            g_inVehicle.load(std::memory_order_relaxed)) {
-
-            sportshifts::ShiftInput in;
-            in.engagedGear = engaged;
-            in.firstGear = first;
-            in.rpmShare = redline > 0.0f ? engineSpeed / redline : NAN;
-            in.throttle = throttle;
-            in.shiftUnderway = cut;
-
-            sportshifts::ShiftConfig config;
-            config.minRpm = g_minRpm.load(std::memory_order_relaxed);
-            config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
-            config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
-            config.holdFirstGear = g_holdFirstGear.load(std::memory_order_relaxed);
+        if (player && g_inVehicle.load(std::memory_order_relaxed)) {
+            const int mode = g_mode.load(std::memory_order_relaxed);
+            const float rpmShare = redline > 0.0f ? engineSpeed / redline : NAN;
 
             g_telemetryGear.store(engaged, std::memory_order_relaxed);
-            g_telemetryRpm.store(in.rpmShare, std::memory_order_relaxed);
+            g_telemetryRpm.store(rpmShare, std::memory_order_relaxed);
             g_telemetryThrottle.store(throttle, std::memory_order_relaxed);
 
-            // A car that is still at idle is engaging its clutch from a
-            // standstill; leave that alone regardless of the gear setting.
-            const bool movingForward = engineSpeed > idle * 1.2f;
-            if (movingForward &&
-                sportshifts::shouldHoldGear(in, config) &&
-                highest >= engaged) {
-                savedHighest = highest;
-                storeValue<int>(gearbox, kHighestOffset, engaged);
-                patched = true;
+            if (mode == kModeManual) {
+                const int gears = loadValue<int>(gearbox, kGearsOffset);
+                const int reverse = loadValue<int>(gearbox, kReverseOffset);
+                int top = gears > 0 ? gears - 1 : first;
+                if (top > highest)
+                    top = highest;
+                if (top < first)
+                    top = first;
 
-                const uint64_t now = GetTickCount64();
-                if (now - g_lastHoldLog >= 1000) {
-                    g_lastHoldLog = now;
-                    char message[160];
-                    std::snprintf(message, sizeof(message),
-                                  "SportShifts: hold gear=%d rpm=%.2f throttle=%.2f",
-                                  engaged, in.rpmShare, throttle);
-                    logLine(message);
+                int manual = g_manualGear.load(std::memory_order_relaxed);
+                if (g_manualGearbox != gearbox) {
+                    g_manualGearbox = gearbox;
+                    manual = engaged >= first ? engaged : first;
+                }
+                if (manual < first)
+                    manual = engaged >= first ? engaged : first;
+                if (manual > top)
+                    manual = top;
+                if (manual < first)
+                    manual = first;
+
+                if (manual < engaged && !cut &&
+                    !safeDownshift(gearbox, engaged, manual, engineSpeed, redline)) {
+                    manual = engaged;
+                    g_manualRefused.store(true, std::memory_order_relaxed);
+                }
+
+                g_manualGear.store(manual, std::memory_order_relaxed);
+
+                savedHighest = highest;
+                savedLowest = lowest;
+
+                int newLowest = manual;
+                if (manual == first && reverse >= 0 && reverse < first)
+                    newLowest = lowest < reverse ? lowest : reverse;
+
+                storeValue<int>(gearbox, kHighestOffset, manual);
+                storeValue<int>(gearbox, kLowestOffset, newLowest);
+                patchedLimits = true;
+            } else if (mode == kModeSport) {
+                sportshifts::ShiftInput in;
+                in.engagedGear = engaged;
+                in.firstGear = first;
+                in.rpmShare = rpmShare;
+                in.throttle = throttle;
+                in.shiftUnderway = cut;
+
+                sportshifts::ShiftConfig config;
+                config.minRpm = g_minRpm.load(std::memory_order_relaxed);
+                config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
+                config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
+                config.holdFirstGear = g_holdFirstGear.load(std::memory_order_relaxed);
+
+                // A car that is still at idle is engaging its clutch from a
+                // standstill; leave that alone regardless of the gear setting.
+                const bool movingForward = engineSpeed > idle * 1.2f;
+                if (movingForward &&
+                    sportshifts::shouldHoldGear(in, config) &&
+                    highest >= engaged) {
+                    savedHighest = highest;
+                    storeValue<int>(gearbox, kHighestOffset, engaged);
+                    patchedHighest = true;
+
+                    const uint64_t now = GetTickCount64();
+                    if (now - g_lastHoldLog >= 1000) {
+                        g_lastHoldLog = now;
+                        char message[160];
+                        std::snprintf(message, sizeof(message),
+                                      "SportShifts: hold gear=%d rpm=%.2f throttle=%.2f",
+                                      engaged, rpmShare, throttle);
+                        logLine(message);
+                    }
                 }
             }
         }
@@ -364,9 +453,13 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                    arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14);
     }
 
-    // Put the game's own limit back before the drivetrain update reads it.
-    if (patched)
+    // Put the game's own limits back before the drivetrain update reads them.
+    if (patchedLimits) {
         storeValue<int>(gearbox, kHighestOffset, savedHighest);
+        storeValue<int>(gearbox, kLowestOffset, savedLowest);
+    } else if (patchedHighest) {
+        storeValue<int>(gearbox, kHighestOffset, savedHighest);
+    }
 }
 
 bool installHook() {
@@ -453,7 +546,7 @@ void drawMenu() {
     drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
 
     const char* labels[kMenuItemCount] = {
-        "Sport mode", "Min shift RPM", "Max shift RPM",
+        "Drive mode", "Min shift RPM", "Max shift RPM",
         "Throttle floor", "Hold first gear", "Reset defaults"
     };
 
@@ -467,7 +560,11 @@ void drawMenu() {
         switch (i) {
         case 0:
             std::snprintf(value, sizeof(value), "%s",
-                          g_mode.load(std::memory_order_relaxed) == 1 ? "Sport" : "Normal");
+                          g_mode.load(std::memory_order_relaxed) == kModeManual
+                              ? "Manual"
+                              : (g_mode.load(std::memory_order_relaxed) == kModeSport
+                                     ? "Sport"
+                                     : "Normal"));
             break;
         case 1:
             std::snprintf(value, sizeof(value), "%.2f", g_minRpm.load(std::memory_order_relaxed));
@@ -508,9 +605,38 @@ void drawMenu() {
              x + 0.014f, y + h - 0.024f, 0.013f, 0xFFB0B0B0, 0);
 }
 
+void adjustManualGear(int direction) {
+    if (g_mode.load(std::memory_order_relaxed) != kModeManual ||
+        !g_inVehicle.load(std::memory_order_relaxed))
+        return;
+
+    int gear = g_manualGear.load(std::memory_order_relaxed);
+    if (gear < 0)
+        return;
+
+    gear += direction;
+    if (gear < 0)
+        gear = 0;
+    if (gear > 15)
+        gear = 15;
+    g_manualGear.store(gear, std::memory_order_relaxed);
+    g_manualRefused.store(false, std::memory_order_relaxed);
+}
+
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
     if (isUpNow || wasDownBefore)
         return;
+
+    if (!g_menuOpen.load(std::memory_order_relaxed)) {
+        if (key == VK_PRIOR) {
+            adjustManualGear(1);
+            return;
+        }
+        if (key == VK_NEXT) {
+            adjustManualGear(-1);
+            return;
+        }
+    }
 
     if (key == VK_F11) {
         g_menuOpen.store(!g_menuOpen.load(std::memory_order_relaxed),
@@ -520,7 +646,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
 
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
         if (key == VK_F12)
-            toggleSport();
+            cycleMode();
         return;
     }
 
@@ -551,7 +677,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         g_menuOpen.store(false, std::memory_order_relaxed);
         break;
     case VK_F12:
-        toggleSport();
+        cycleMode();
         break;
     default:
         break;
@@ -570,7 +696,7 @@ void scriptMain() {
 
         const int mode = g_mode.load(std::memory_order_relaxed);
 
-        if (mode == 1 && !g_hookEnabled && !g_installFailed) {
+        if (mode != kModeNormal && !g_hookEnabled && !g_installFailed) {
             if (getGameBase() == nullptr) {
                 WAIT(100);
                 continue;
@@ -580,7 +706,7 @@ void scriptMain() {
                 g_mode.store(0, std::memory_order_relaxed);
                 showNotification("SportShifts: hook failed; see ViceHook.log");
             }
-        } else if (mode == 0 && g_hookEnabled) {
+        } else if (mode == kModeNormal && g_hookEnabled) {
             removeHook();
         }
 
@@ -596,10 +722,15 @@ void scriptMain() {
         g_inVehicle.store(seated, std::memory_order_relaxed);
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
-            showNotification(g_mode.load(std::memory_order_relaxed) == 1
-                                 ? "SportShifts: Sport"
-                                 : "SportShifts: Normal");
+            const int current = g_mode.load(std::memory_order_relaxed);
+            showNotification(current == kModeManual
+                                 ? "SportShifts: Manual (PageUp/PageDown)"
+                                 : (current == kModeSport ? "SportShifts: Sport"
+                                                          : "SportShifts: Normal"));
         }
+
+        if (g_manualRefused.exchange(false, std::memory_order_relaxed))
+            showNotification("SportShifts: downshift refused (over-rev)");
 
         if (g_menuOpen.load(std::memory_order_relaxed)) {
             blockGameKey(VK_UP);

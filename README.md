@@ -30,8 +30,14 @@ Copy `SportShifts.asi` next to `ViceHook.dll` in the layer's mods folder. For
 VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
-Start the game. Press **F12** to switch between Normal and Sport. A
-notification shows the new mode. Press **F11** for the settings menu:
+Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
+- **Normal** leaves the gearbox stock.
+- **Sport** holds automatic upshifts to the throttle-scaled RPM target.
+- **Manual** holds the selected gear; **PageUp** upshifts and **PageDown**
+  downshifts. The game's own clutch and shift timing still work. A downshift
+  that would go past 115% of the redline is refused (a notification shows).
+
+Press **F11** for the settings menu:
 
 - Up/Down selects a row.
 - Left/Right changes the value.
@@ -40,7 +46,7 @@ notification shows the new mode. Press **F11** for the settings menu:
 
 Menu values:
 
-- **Sport mode** — Normal leaves the gearbox stock; Sport holds the gear.
+- **Drive mode** — Normal, Sport or Manual.
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).
