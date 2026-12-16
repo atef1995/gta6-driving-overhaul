@@ -6,3 +6,6 @@ vendor/
 
 # Local HUD capture used for visual checks
 hud-preview.png
+
+# Local release archives
+dist/
