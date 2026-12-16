@@ -794,16 +794,18 @@ void drawHud() {
     if (lit > segments)
         lit = segments;
 
-    drawRect(barX - 0.002f, barY - 0.002f, barW + 0.004f, 0.014f, 0x14FFFFFF);
+    drawRect(barX - 0.002f, barY - 0.002f, barW + 0.004f, 0.014f, 0xFF0B1219);
     for (int i = 0; i < segments; ++i) {
-        uint32_t colour = accent;
-        if (i >= segments - 4)
-            colour = flashing ? (flashOn ? 0xFFFF2020 : 0xFF5A1414)
-                              : 0xFFFF4D4D;
-        else if (i >= segments - 8)
-            colour = 0xFFFFB000;
-        if (i >= lit)
-            colour = (colour & 0xFFFFFF00u) | 0x32u;
+        uint32_t on = accent;
+        uint32_t off = 0xFF1C2733;
+        if (i >= segments - 4) {
+            on = flashing ? (flashOn ? 0xFFFF2020 : 0xFF5A1414) : 0xFFFF3B30;
+            off = 0xFF3A1111;
+        } else if (i >= segments - 8) {
+            on = 0xFFFFB000;
+            off = 0xFF3A2A0C;
+        }
+        const uint32_t colour = i < lit ? on : off;
         drawRect(barX + static_cast<float>(i) * (segmentW + gap),
                  barY, segmentW, 0.010f, colour);
     }
@@ -811,8 +813,8 @@ void drawHud() {
     drawText("THR", barX, barY + 0.019f, 0.009f, 0xFF93A1B2, 0);
     const float throttleX = barX + 0.027f;
     const float throttleW = w - 0.055f;
-    drawRect(throttleX, barY + 0.021f, throttleW, 0.006f, 0x2AFFFFFF);
-    drawRect(throttleX, barY + 0.021f, throttleW * throttle, 0.006f, 0xFF00B4FF);
+    drawRect(throttleX, barY + 0.021f, throttleW, 0.006f, 0xFF16212B);
+    drawRect(throttleX, barY + 0.021f, throttleW * throttle, 0.006f, 0xFF35D07F);
 }
 
 void adjustManualGear(int direction) {
@@ -927,20 +929,18 @@ void scriptMain() {
         if (g_configDirty.exchange(false, std::memory_order_relaxed))
             saveConfig();
 
-        const int mode = g_mode.load(std::memory_order_relaxed);
-
-        if (mode != kModeNormal && !g_hookEnabled && !g_installFailed) {
+        // The hook also feeds the HUD while in Normal; Normal only skips the
+        // gearbox writes.
+        if (!g_hookEnabled && !g_installFailed) {
             if (getGameBase() == nullptr) {
                 WAIT(100);
                 continue;
             }
             if (!installHook()) {
                 g_installFailed = true;
-                g_mode.store(0, std::memory_order_relaxed);
+                g_mode.store(kModeNormal, std::memory_order_relaxed);
                 showNotification("SportShifts: hook failed; see ViceHook.log");
             }
-        } else if (mode == kModeNormal && g_hookEnabled) {
-            removeHook();
         }
 
         VhPad pad{};

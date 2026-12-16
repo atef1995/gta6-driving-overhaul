@@ -47,10 +47,11 @@ Press **F11** for the settings menu:
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
-Press **\\** (backslash) to hide or show the driving HUD. The HUD shows the
-current mode, gear, speed, RPM segments and throttle; it only appears while
-seated in a vehicle. When the revs first hit 95% of the redline, the red zone
-of the RPM bar flashes; the rest of the HUD keeps its normal colors.
+Press **\\** (backslash) to hide or show the driving HUD. The HUD works in
+Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
+and throttle; it only appears while seated in a vehicle. When the revs first
+hit 95% of the redline, only the red zone of the RPM bar flashes; the rest of
+the HUD keeps its normal colors.
 
 Menu values:
 
