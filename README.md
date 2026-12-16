@@ -33,15 +33,18 @@ set).
 Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.
 - **Sport** holds automatic upshifts to the throttle-scaled RPM target.
-- **Manual** holds the selected gear; **PageUp** upshifts and **PageDown**
-  downshifts. The game's own clutch and shift timing still work. A downshift
-  that would go past 115% of the redline is refused (a notification shows).
+- **Manual** holds the selected gear; the upshift and downshift buttons are
+  configurable (PageUp/PageDown by default). The game's own clutch and shift
+  timing still work. A downshift that would go past 115% of the redline is
+  refused (a notification shows).
 
 Press **F11** for the settings menu:
 
 - Up/Down selects a row.
 - Left/Right changes the value.
-- Enter toggles Sport mode, Hold first gear, or runs Reset defaults.
+- Enter toggles Sport mode, Hold first gear, runs Reset defaults, or starts
+  binding the selected shift button.
+- While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
 Menu values:
@@ -51,6 +54,12 @@ Menu values:
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).
 - **Hold first gear** — off by default; on can stop the car pulling away.
+- **Upshift button / Downshift button** — press Enter, then the button you want.
+
+The binding accepts any key ViceHook reports, including standard pad buttons
+(A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput
+buttons; if the menu does not show them when pressed, map L4/R4 to keyboard
+keys in the controller's own software, then bind those keys here.
 
 Values save to `SportShifts.ini` next to `SportShifts.asi` when changed and
 load at the next start.

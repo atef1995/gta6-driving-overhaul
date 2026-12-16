@@ -50,6 +50,9 @@ std::atomic<bool> g_notify{false};
 
 std::atomic<int> g_manualGear{-1};
 std::atomic<bool> g_manualRefused{false};
+std::atomic<int> g_upshiftKey{VK_PRIOR};
+std::atomic<int> g_downshiftKey{VK_NEXT};
+std::atomic<int> g_bindingItem{-1};
 
 std::atomic<float> g_minRpm{sportshifts::kDefaultConfig.minRpm};
 std::atomic<float> g_maxRpm{sportshifts::kDefaultConfig.maxRpm};
@@ -117,11 +120,64 @@ bool readBool(const std::string& text, bool fallback) {
                       : fallback);
 }
 
+int readInt(const std::string& text, int fallback) {
+    char* end = nullptr;
+    const long value = std::strtol(text.c_str(), &end, 10);
+    return end != text.c_str() && value > 0 && value < 256
+               ? static_cast<int>(value)
+               : fallback;
+}
+
+const char* keyLabel(int key, char* buffer, std::size_t size) {
+    switch (key) {
+    case VK_PRIOR:
+        return "Page Up";
+    case VK_NEXT:
+        return "Page Down";
+    case VK_GAMEPAD_A:
+        return "Pad A";
+    case VK_GAMEPAD_B:
+        return "Pad B";
+    case VK_GAMEPAD_X:
+        return "Pad X";
+    case VK_GAMEPAD_Y:
+        return "Pad Y";
+    case VK_GAMEPAD_LEFT_SHOULDER:
+        return "Pad LB";
+    case VK_GAMEPAD_RIGHT_SHOULDER:
+        return "Pad RB";
+    case VK_GAMEPAD_DPAD_UP:
+        return "Pad Up";
+    case VK_GAMEPAD_DPAD_DOWN:
+        return "Pad Down";
+    case VK_GAMEPAD_DPAD_LEFT:
+        return "Pad Left";
+    case VK_GAMEPAD_DPAD_RIGHT:
+        return "Pad Right";
+    default:
+        break;
+    }
+
+    const UINT scan = MapVirtualKeyA(static_cast<UINT>(key), MAPVK_VK_TO_VSC);
+    if (scan != 0) {
+        char name[64] = {};
+        if (GetKeyNameTextA(static_cast<LONG>(scan) << 16, name, sizeof(name)) > 0)
+            std::snprintf(buffer, size, "%s", name);
+        else
+            std::snprintf(buffer, size, "Key 0x%02X", key);
+    } else {
+        std::snprintf(buffer, size, "Key 0x%02X", key);
+    }
+    return buffer;
+}
+
 void resetConfig() {
     g_minRpm.store(sportshifts::kDefaultConfig.minRpm);
     g_maxRpm.store(sportshifts::kDefaultConfig.maxRpm);
     g_throttleFloor.store(sportshifts::kDefaultConfig.throttleFloor);
     g_holdFirstGear.store(sportshifts::kDefaultConfig.holdFirstGear);
+    g_upshiftKey.store(VK_PRIOR);
+    g_downshiftKey.store(VK_NEXT);
     g_configDirty.store(true);
 }
 
@@ -137,6 +193,8 @@ void loadConfig() {
     float maxRpm = sportshifts::kDefaultConfig.maxRpm;
     float throttleFloor = sportshifts::kDefaultConfig.throttleFloor;
     bool holdFirst = sportshifts::kDefaultConfig.holdFirstGear;
+    int upshiftKey = VK_PRIOR;
+    int downshiftKey = VK_NEXT;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -155,6 +213,10 @@ void loadConfig() {
             throttleFloor = readFloat(value, throttleFloor);
         else if (key == "hold_first_gear")
             holdFirst = readBool(value, holdFirst);
+        else if (key == "upshift_key")
+            upshiftKey = readInt(value, upshiftKey);
+        else if (key == "downshift_key")
+            downshiftKey = readInt(value, downshiftKey);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -171,6 +233,8 @@ void loadConfig() {
     g_maxRpm.store(maxRpm);
     g_throttleFloor.store(throttleFloor);
     g_holdFirstGear.store(holdFirst);
+    g_upshiftKey.store(upshiftKey);
+    g_downshiftKey.store(downshiftKey);
 }
 
 void saveConfig() {
@@ -185,6 +249,8 @@ void saveConfig() {
     file << "max_rpm=" << g_maxRpm.load() << "\n";
     file << "throttle_floor=" << g_throttleFloor.load() << "\n";
     file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
+    file << "upshift_key=" << g_upshiftKey.load() << "\n";
+    file << "downshift_key=" << g_downshiftKey.load() << "\n";
 }
 
 void cycleMode() {
@@ -225,6 +291,9 @@ void adjustMenuItem(int direction) {
         g_configDirty.store(true);
         break;
     case 5:
+    case 6:
+        break;
+    case 7:
         if (direction != 0)
             resetConfig();
         break;
@@ -534,29 +603,31 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 6;
+constexpr int kMenuItemCount = 8;
 
 void drawMenu() {
     const float x = 0.03f;
-    const float y = 0.18f;
-    const float w = 0.44f;
-    const float h = 0.34f;
+    const float y = 0.16f;
+    const float w = 0.46f;
+    const float h = 0.42f;
 
     drawRect(x, y, w, h, 0x101418EE);
     drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
 
     const char* labels[kMenuItemCount] = {
-        "Drive mode", "Min shift RPM", "Max shift RPM",
-        "Throttle floor", "Hold first gear", "Reset defaults"
+        "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
+        "Hold first gear", "Upshift button", "Downshift button", "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
+    const int binding = g_bindingItem.load(std::memory_order_relaxed);
     for (int i = 0; i < kMenuItemCount; ++i) {
-        const float lineY = y + 0.056f + static_cast<float>(i) * 0.036f;
+        const float lineY = y + 0.052f + static_cast<float>(i) * 0.032f;
         if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.004f, w - 0.016f, 0.030f, 0xFFFFFF38);
+            drawRect(x + 0.008f, lineY - 0.004f, w - 0.016f, 0.028f, 0xFFFFFF38);
 
         char value[32] = {};
+        char labelBuffer[32] = {};
         switch (i) {
         case 0:
             std::snprintf(value, sizeof(value), "%s",
@@ -580,14 +651,24 @@ void drawMenu() {
                           g_holdFirstGear.load(std::memory_order_relaxed) ? "Yes" : "No");
             break;
         case 5:
+        case 6:
+            if (binding == i)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(i == 5 ? g_upshiftKey.load(std::memory_order_relaxed)
+                                              : g_downshiftKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 7:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
             break;
         }
 
-        drawText(labels[i], x + 0.020f, lineY, 0.018f, 0xFFFFFFFF, 0);
-        drawText(value, x + w - 0.020f, lineY, 0.018f, 0xFFE8C56A, 2);
+        drawText(labels[i], x + 0.020f, lineY, 0.017f, 0xFFFFFFFF, 0);
+        drawText(value, x + w - 0.020f, lineY, 0.017f, 0xFFE8C56A, 2);
     }
 
     const int gear = g_telemetryGear.load(std::memory_order_relaxed);
@@ -601,8 +682,8 @@ void drawMenu() {
         drawText(telemetry, x + 0.014f, y + h - 0.052f, 0.015f, 0xFFC8C8C8, 0);
     }
 
-    drawText("Up/Down select   Left/Right change   Enter toggle   F11 close",
-             x + 0.014f, y + h - 0.024f, 0.013f, 0xFFB0B0B0, 0);
+    drawText("Up/Down select   Left/Right change   Enter bind/toggle   F11 close",
+             x + 0.014f, y + h - 0.024f, 0.012f, 0xFFB0B0B0, 0);
 }
 
 void adjustManualGear(int direction) {
@@ -627,12 +708,27 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     if (isUpNow || wasDownBefore)
         return;
 
+    const int binding = g_bindingItem.load(std::memory_order_relaxed);
+    if (binding >= 0) {
+        if (key == VK_ESCAPE || key == VK_BACK) {
+            g_bindingItem.store(-1, std::memory_order_relaxed);
+            return;
+        }
+        if (binding == 5)
+            g_upshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
+        else
+            g_downshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
+        g_bindingItem.store(-1, std::memory_order_relaxed);
+        g_configDirty.store(true, std::memory_order_relaxed);
+        return;
+    }
+
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
-        if (key == VK_PRIOR) {
+        if (key == static_cast<DWORD>(g_upshiftKey.load(std::memory_order_relaxed))) {
             adjustManualGear(1);
             return;
         }
-        if (key == VK_NEXT) {
+        if (key == static_cast<DWORD>(g_downshiftKey.load(std::memory_order_relaxed))) {
             adjustManualGear(-1);
             return;
         }
@@ -669,7 +765,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     case VK_RETURN:
         if (selected == 0 || selected == 4)
             adjustMenuItem(1);
-        else if (selected == 5)
+        else if (selected == 5 || selected == 6)
+            g_bindingItem.store(selected, std::memory_order_relaxed);
+        else if (selected == 7)
             resetConfig();
         break;
     case VK_BACK:
