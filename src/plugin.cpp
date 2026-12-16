@@ -732,23 +732,35 @@ void drawHud() {
     const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
     const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
 
+    static uint64_t flashUntil = 0;
+    static bool wasAtLimit = false;
+    const uint64_t now = GetTickCount64();
+    const bool atLimit = rpm >= 0.95f;
+    if (atLimit && !wasAtLimit)
+        flashUntil = now + 500;
+    wasAtLimit = atLimit;
+
+    const bool flashOn = now < flashUntil && ((now / 70) % 2 == 0);
+
     const uint32_t accent = mode == kModeManual
-                                ? 0xFF4CC2FF
-                                : (mode == kModeSport ? 0xFFFF9F43 : 0xFF9AA4B2);
+                                ? 0xFF00B4FF
+                                : (mode == kModeSport ? 0xFFFF8A00 : 0xFFAFC0D6);
+    const uint32_t active = flashOn ? 0xFFFF3B30 : accent;
     const char* modeName = mode == kModeManual
                                ? "MANUAL"
                                : (mode == kModeSport ? "SPORT" : "NORMAL");
 
-    const float x = 0.755f;
-    const float y = 0.790f;
-    const float w = 0.225f;
-    const float h = 0.185f;
+    const float x = 0.750f;
+    const float y = 0.765f;
+    const float w = 0.235f;
+    const float h = 0.205f;
 
-    drawRect(x - 0.003f, y - 0.003f, w + 0.006f, h + 0.006f, 0x00000088);
-    drawRect(x, y, w, h, 0x0B0F14E8);
-    drawRect(x, y, w, 0.003f, accent);
+    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000A0);
+    drawRect(x, y, w, h, 0x05080CF2);
+    drawRect(x, y, w, 0.004f, active);
+    drawRect(x, y, 0.003f, h, (active & 0xFFFFFF00u) | 0x90u);
 
-    drawText(modeName, x + 0.012f, y + 0.010f, 0.013f, accent, 0);
+    drawText(modeName, x + 0.014f, y + 0.011f, 0.014f, active, 0);
 
     char gearText[8] = {};
     if (engaged < first)
@@ -756,20 +768,26 @@ void drawHud() {
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
 
-    drawText(gearText, x + 0.012f, y + 0.027f, 0.060f, 0xFFFFFFFF, 0);
-    drawText("GEAR", x + 0.012f, y + 0.086f, 0.009f, 0xFF7C8794, 0);
+    drawText("GEAR", x + 0.014f, y + 0.030f, 0.009f, 0xFF93A1B2, 0);
+    drawText(gearText, x + 0.014f, y + 0.040f, 0.056f,
+             flashOn ? 0xFFFF3B30 : 0xFFFFFFFF, 0);
+
+    if (flashOn)
+        drawText("LIMIT", x + w - 0.014f, y + 0.011f, 0.010f,
+                 0xFFFF3B30, 2);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawText(speedText, x + w - 0.012f, y + 0.030f, 0.028f, 0xFFFFFFFF, 2);
-    drawText(metric ? "KM/H" : "MPH", x + w - 0.012f, y + 0.064f,
-             0.009f, 0xFF7C8794, 2);
+    drawText(speedText, x + w - 0.014f, y + 0.043f, 0.026f,
+             0xFFFFFFFF, 2);
+    drawText(metric ? "KM/H" : "MPH", x + w - 0.014f, y + 0.070f,
+             0.009f, 0xFF93A1B2, 2);
 
-    const int segments = 22;
-    const float barX = x + 0.012f;
-    const float barY = y + 0.108f;
-    const float barW = w - 0.024f;
-    const float gap = 0.0015f;
+    const int segments = 24;
+    const float barX = x + 0.014f;
+    const float barY = y + 0.122f;
+    const float barW = w - 0.028f;
+    const float gap = 0.0014f;
     float segmentW = (barW - gap * static_cast<float>(segments - 1)) /
                      static_cast<float>(segments);
     if (segmentW < 0.001f)
@@ -781,23 +799,27 @@ void drawHud() {
     if (lit > segments)
         lit = segments;
 
+    drawRect(barX - 0.002f, barY - 0.002f, barW + 0.004f, 0.014f, 0x14FFFFFF);
     for (int i = 0; i < segments; ++i) {
         uint32_t colour = accent;
         if (i >= segments - 4)
-            colour = 0xFFFF5C5C;
+            colour = 0xFFFF4D4D;
         else if (i >= segments - 8)
-            colour = 0xFFFFB347;
+            colour = 0xFFFFB000;
+        if (flashOn && i < lit)
+            colour = 0xFFFF3B30;
         if (i >= lit)
-            colour = (colour & 0xFFFFFF00u) | 0x30u;
+            colour = (colour & 0xFFFFFF00u) | 0x32u;
         drawRect(barX + static_cast<float>(i) * (segmentW + gap),
                  barY, segmentW, 0.010f, colour);
     }
 
-    drawText("THR", barX, barY + 0.018f, 0.009f, 0xFF7C8794, 0);
-    const float throttleX = barX + 0.026f;
-    const float throttleW = w - 0.050f;
-    drawRect(throttleX, barY + 0.020f, throttleW, 0.005f, 0xFFFFFF18);
-    drawRect(throttleX, barY + 0.020f, throttleW * throttle, 0.005f, 0xFF4CC2FF);
+    drawText("THR", barX, barY + 0.019f, 0.009f, 0xFF93A1B2, 0);
+    const float throttleX = barX + 0.027f;
+    const float throttleW = w - 0.055f;
+    drawRect(throttleX, barY + 0.021f, throttleW, 0.006f, 0x2AFFFFFF);
+    drawRect(throttleX, barY + 0.021f, throttleW * throttle, 0.006f,
+             flashOn ? 0xFFFF3B30 : 0xFF00B4FF);
 }
 
 void adjustManualGear(int direction) {
