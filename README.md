@@ -49,8 +49,8 @@ Press **F11** for the settings menu:
 
 Press **\\** (backslash) to hide or show the driving HUD. The HUD shows the
 current mode, gear, speed, RPM segments and throttle; it only appears while
-seated in a vehicle. It flashes red and shows LIMIT when the revs reach 95% of
-the redline.
+seated in a vehicle. When the revs first hit 95% of the redline, the red zone
+of the RPM bar flashes; the rest of the HUD keeps its normal colors.
 
 Menu values:
 
