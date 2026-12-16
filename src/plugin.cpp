@@ -755,10 +755,10 @@ void drawHud() {
     const float w = 0.235f;
     const float h = 0.205f;
 
-    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000A0);
-    drawRect(x, y, w, h, 0x05080CF2);
+    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
+    drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0xFF2B2E33);
+    drawRect(x, y, w, h, 0xFF07080A);
     drawRect(x, y, w, 0.004f, accent);
-    drawRect(x, y, 0.003f, h, (accent & 0xFFFFFF00u) | 0x90u);
 
     drawText(modeName, x + 0.014f, y + 0.011f, 0.014f, accent, 0);
 
@@ -794,18 +794,16 @@ void drawHud() {
     if (lit > segments)
         lit = segments;
 
-    drawRect(barX - 0.002f, barY - 0.002f, barW + 0.004f, 0.014f, 0xFF0B1219);
+    drawRect(barX - 0.003f, barY - 0.003f, barW + 0.006f, 0.016f, 0xFF33363C);
+    drawRect(barX - 0.001f, barY - 0.001f, barW + 0.002f, 0.012f, 0xFF000000);
     for (int i = 0; i < segments; ++i) {
         uint32_t on = 0xFF32D74B;
-        uint32_t off = 0xFF102A18;
         if (i >= segments - 6) {
             on = flashing ? (flashOn ? 0xFFFF0000 : 0xFF4A0A0A) : 0xFFFF1A1A;
-            off = 0xFF351010;
         } else if (i >= segments - 12) {
             on = 0xFFFF8C00;
-            off = 0xFF2E2208;
         }
-        const uint32_t colour = i < lit ? on : off;
+        const uint32_t colour = i < lit ? on : 0xFF262626;
         drawRect(barX + static_cast<float>(i) * (segmentW + gap),
                  barY, segmentW, 0.010f, colour);
     }
@@ -813,8 +811,10 @@ void drawHud() {
     drawText("THR", barX, barY + 0.019f, 0.009f, 0xFF93A1B2, 0);
     const float throttleX = barX + 0.027f;
     const float throttleW = w - 0.055f;
-    drawRect(throttleX, barY + 0.021f, throttleW, 0.006f, 0xFF16212B);
-    drawRect(throttleX, barY + 0.021f, throttleW * throttle, 0.006f, 0xFF35D07F);
+    drawRect(throttleX, barY + 0.020f, throttleW, 0.008f, 0xFF33363C);
+    drawRect(throttleX + 0.001f, barY + 0.021f, throttleW - 0.002f, 0.006f, 0xFF000000);
+    drawRect(throttleX + 0.001f, barY + 0.021f, (throttleW - 0.002f) * throttle,
+             0.006f, 0xFF35D07F);
 }
 
 void adjustManualGear(int direction) {
