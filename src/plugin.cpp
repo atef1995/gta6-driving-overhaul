@@ -1,6 +1,7 @@
 #include "natives.h"  // includes main.h, types.h and nativecaller.h
 #include "MinHook.h"
 #include "policy.h"
+#include "assists.h"
 
 #include <atomic>
 #include <cmath>
@@ -72,6 +73,10 @@ std::atomic<float> g_telemetrySpeed{0.0f};
 
 std::atomic<bool> g_showHud{true};
 std::atomic<bool> g_hudNotify{false};
+
+std::atomic<int> g_tcMode{static_cast<int>(sportshifts::AssistMode::Normal)};
+std::atomic<int> g_scMode{static_cast<int>(sportshifts::AssistMode::Normal)};
+Entity g_lastAssistVehicle{};
 
 char g_iniPath[MAX_PATH] = {};
 
@@ -184,6 +189,8 @@ void resetConfig() {
     g_upshiftKey.store(VK_PRIOR);
     g_downshiftKey.store(VK_NEXT);
     g_showHud.store(true);
+    g_tcMode.store(static_cast<int>(sportshifts::AssistMode::Normal));
+    g_scMode.store(static_cast<int>(sportshifts::AssistMode::Normal));
     g_configDirty.store(true);
 }
 
@@ -202,6 +209,8 @@ void loadConfig() {
     int upshiftKey = VK_PRIOR;
     int downshiftKey = VK_NEXT;
     bool showHud = true;
+    int tcMode = static_cast<int>(sportshifts::AssistMode::Normal);
+    int scMode = static_cast<int>(sportshifts::AssistMode::Normal);
 
     std::string line;
     while (std::getline(file, line)) {
@@ -226,6 +235,10 @@ void loadConfig() {
             downshiftKey = readInt(value, downshiftKey);
         else if (key == "show_hud")
             showHud = readBool(value, showHud);
+        else if (key == "tc_mode")
+            tcMode = readInt(value, tcMode);
+        else if (key == "sc_mode")
+            scMode = readInt(value, scMode);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -237,6 +250,8 @@ void loadConfig() {
         minRpm = maxRpm - 0.05f;
     }
     throttleFloor = clampValue(throttleFloor, 0.0f, 0.50f);
+    tcMode = tcMode < 0 || tcMode > 3 ? 1 : tcMode;
+    scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
 
     g_minRpm.store(minRpm);
     g_maxRpm.store(maxRpm);
@@ -245,6 +260,8 @@ void loadConfig() {
     g_upshiftKey.store(upshiftKey);
     g_downshiftKey.store(downshiftKey);
     g_showHud.store(showHud);
+    g_tcMode.store(tcMode);
+    g_scMode.store(scMode);
 }
 
 void saveConfig() {
@@ -262,6 +279,8 @@ void saveConfig() {
     file << "upshift_key=" << g_upshiftKey.load() << "\n";
     file << "downshift_key=" << g_downshiftKey.load() << "\n";
     file << "show_hud=" << (g_showHud.load() ? 1 : 0) << "\n";
+    file << "tc_mode=" << g_tcMode.load() << "\n";
+    file << "sc_mode=" << g_scMode.load() << "\n";
 }
 
 void cycleMode() {
@@ -316,6 +335,14 @@ void adjustMenuItem(int direction) {
         g_configDirty.store(true);
         break;
     case 8:
+        g_tcMode.store((g_tcMode.load() + 1) % 4);
+        g_configDirty.store(true);
+        break;
+    case 9:
+        g_scMode.store((g_scMode.load() + 1) % 4);
+        g_configDirty.store(true);
+        break;
+    case 10:
         if (direction != 0)
             resetConfig();
         break;
@@ -626,13 +653,13 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 9;
+constexpr int kMenuItemCount = 11;
 
 void drawMenu() {
     const float x = 0.03f;
-    const float y = 0.14f;
+    const float y = 0.13f;
     const float w = 0.46f;
-    const float h = 0.44f;
+    const float h = 0.50f;
 
     drawRect(x, y, w, h, 0x101418EE);
     drawText("SportShifts", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
@@ -640,15 +667,15 @@ void drawMenu() {
     const char* labels[kMenuItemCount] = {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
-        "Reset defaults"
+        "Traction control", "Stability control", "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
     const int binding = g_bindingItem.load(std::memory_order_relaxed);
     for (int i = 0; i < kMenuItemCount; ++i) {
-        const float lineY = y + 0.050f + static_cast<float>(i) * 0.030f;
+        const float lineY = y + 0.050f + static_cast<float>(i) * 0.028f;
         if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f, 0xFFFFFF38);
+            drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.024f, 0xFFFFFF38);
 
         char value[32] = {};
         char labelBuffer[32] = {};
@@ -689,6 +716,16 @@ void drawMenu() {
                           g_showHud.load(std::memory_order_relaxed) ? "Yes" : "No");
             break;
         case 8:
+            std::snprintf(value, sizeof(value), "%s",
+                          sportshifts::assistModeName(
+                              sportshifts::assistModeFromInt(g_tcMode.load())));
+            break;
+        case 9:
+            std::snprintf(value, sizeof(value), "%s",
+                          sportshifts::assistModeName(
+                              sportshifts::assistModeFromInt(g_scMode.load())));
+            break;
+        case 10:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -904,7 +941,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             g_bindingItem.store(selected, std::memory_order_relaxed);
         else if (selected == 7)
             toggleHud();
-        else if (selected == 8)
+        else if (selected == 8 || selected == 9)
+            adjustMenuItem(1);
+        else if (selected == 10)
             resetConfig();
         break;
     case VK_BACK:
@@ -917,6 +956,19 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     default:
         break;
     }
+}
+
+// VISE 1.0.2.1 research: VEHICLE::_GET_VEHICLE_WHEEL_TRACTION. The SDK does
+// not name it; it takes an entity and returns a float. Its exact range is
+// calibrated in-game before the value is trusted (see assists.h).
+float wheelTraction(Entity vehicle) {
+    return vh::invoke<float>(0x44D7211106D733B8ull, vehicle);
+}
+
+// GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
+// a Vector3 by mistake; call the native by id with the entity instead.
+Vector3 speedVector(Entity vehicle) {
+    return vh::invoke<Vector3>(0x95BE623A0D24F67Eull, vehicle, FALSE);
 }
 
 void scriptMain() {
@@ -955,11 +1007,92 @@ void scriptMain() {
         g_inVehicle.store(seated, std::memory_order_relaxed);
 
         float speed = 0.0f;
+        float slip = 0.0f;
+        Entity vehicle{};
+        bool onGround = false;
         if (seated) {
-            const Entity vehicle = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
+            vehicle = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
             speed = ENTITY::GET_ENTITY_SPEED(vehicle);
+
+            const Vector3 velocity = speedVector(vehicle);
+            const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+            const float forwardSpeed = velocity.x * forward.x +
+                                       velocity.y * forward.y +
+                                       velocity.z * forward.z;
+            const float lateralX = velocity.x - forward.x * forwardSpeed;
+            const float lateralY = velocity.y - forward.y * forwardSpeed;
+            const float lateralSpeed =
+                std::sqrt(lateralX * lateralX + lateralY * lateralY);
+            slip = std::atan2(lateralSpeed,
+                              std::fmax(std::fabs(forwardSpeed), 1.0f)) *
+                   57.2958f;
+
+            onGround = !ENTITY::IS_ENTITY_IN_AIR(vehicle) &&
+                       ENTITY::GET_ENTITY_UPRIGHT_VALUE(vehicle) > 0.7f;
         }
         g_telemetrySpeed.store(speed, std::memory_order_relaxed);
+
+        const sportshifts::AssistMode tcMode =
+            sportshifts::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));
+        const sportshifts::AssistMode scMode =
+            sportshifts::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
+
+        static int lastTcMode = -1;
+        if (tcMode != sportshifts::assistModeFromInt(lastTcMode)) {
+            if (g_lastAssistVehicle.valid())
+                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
+                    g_lastAssistVehicle, 1.0f);
+            lastTcMode = static_cast<int>(tcMode);
+        }
+
+        if (seated && vehicle.valid()) {
+            sportshifts::AssistInput assistInput{};
+            assistInput.throttle =
+                g_telemetryThrottle.load(std::memory_order_relaxed);
+            assistInput.speedMps = speed;
+            assistInput.slipDegrees = slip;
+            assistInput.wheelTraction = wheelTraction(vehicle);
+            assistInput.onGround = onGround;
+
+            const sportshifts::AssistOutput assist =
+                sportshifts::computeAssists(tcMode, scMode, assistInput);
+
+            // Default leaves the game's own power state alone. Off is an
+            // explicit reset to stock power. Normal/Sport apply the cut.
+            if (tcMode == sportshifts::AssistMode::Normal ||
+                tcMode == sportshifts::AssistMode::Sport ||
+                tcMode == sportshifts::AssistMode::Off) {
+                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
+                    vehicle, assist.powerScale);
+            }
+
+            if (assist.stabilityForce > 0.0f) {
+                const Vector3 velocity = speedVector(vehicle);
+                const Vector3 forward =
+                    ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+                const float forwardSpeed = velocity.x * forward.x +
+                                           velocity.y * forward.y +
+                                           velocity.z * forward.z;
+                const Vector3 lateral{velocity.x - forward.x * forwardSpeed,
+                                      velocity.y - forward.y * forwardSpeed,
+                                      0.0f};
+                const float strength = 9.0f * assist.stabilityForce;
+                const Vector3 force{-lateral.x * strength,
+                                    -lateral.y * strength, 0.0f};
+                ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(
+                    vehicle, 1, force, false, false, true, false);
+            }
+
+            if (!(g_lastAssistVehicle == vehicle)) {
+                if (g_lastAssistVehicle.valid())
+                    VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
+                        g_lastAssistVehicle, 1.0f);
+                g_lastAssistVehicle = vehicle;
+            }
+        } else if (g_lastAssistVehicle.valid()) {
+            VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle, 1.0f);
+            g_lastAssistVehicle = Entity{};
+        }
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
             const int current = g_mode.load(std::memory_order_relaxed);
