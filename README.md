@@ -45,12 +45,12 @@ Press **F11** for the settings menu:
 - Up/Down selects a row.
 - Left/Right changes the value.
 - Enter toggles Sport mode, Hold first gear, Show HUD, Traction control,
-  Stability control, runs Reset defaults, or starts binding the selected shift
-  button.
+  Stability control, starts HUD or hood-camera key binding, runs Reset defaults,
+  or starts binding the selected shift button.
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
-Press **\\** (backslash) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera.
+Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera.
 
 The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
@@ -70,6 +70,7 @@ Menu values:
 - **Traction control** — Default, Normal, Sport or Off.
 - **Stability control** — Default, Normal, Sport or Off.
 - **Hood camera key** — press Enter, then the key you want (default F10).
+- **HUD key** — press Enter, then the key you want (default F9).
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
 - **Reset defaults** — restores all settings.
 

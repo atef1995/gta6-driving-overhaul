@@ -78,6 +78,7 @@ std::atomic<bool> g_hudNotify{false};
 
 std::atomic<bool> g_hoodCamRequest{false};
 std::atomic<int> g_hoodCamKey{VK_F10};
+std::atomic<int> g_hudKey{VK_F9};
 bool g_hoodCamActive = false;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
@@ -155,6 +156,24 @@ int readInt(const std::string& text, int fallback) {
                : fallback;
 }
 
+bool reservedActionKey(int key) {
+    switch (key) {
+    case VK_F11:
+    case VK_F12:
+    case VK_UP:
+    case VK_DOWN:
+    case VK_LEFT:
+    case VK_RIGHT:
+    case VK_RETURN:
+    case VK_ESCAPE:
+    case VK_BACK:
+    case VK_INSERT:
+        return true;
+    default:
+        return false;
+    }
+}
+
 const char* keyLabel(int key, char* buffer, std::size_t size) {
     switch (key) {
     case VK_PRIOR:
@@ -209,6 +228,7 @@ void resetConfig() {
     g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_hoodCamKey.store(VK_F10);
+    g_hudKey.store(VK_F9);
     g_devMode.store(false);
     g_hoodOffsetForward.store(0.05f);
     g_hoodOffsetSide.store(0.0f);
@@ -234,6 +254,7 @@ void loadConfig() {
     int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int hoodCamKey = VK_F10;
+    int hudKey = VK_F9;
     bool devMode = false;
     float hoodOffsetForward = 0.05f;
     float hoodOffsetSide = 0.0f;
@@ -268,6 +289,8 @@ void loadConfig() {
             scMode = readInt(value, scMode);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
+        else if (key == "hud_key")
+            hudKey = readInt(value, hudKey);
         else if (key == "dev_mode")
             devMode = readBool(value, devMode);
         else if (key == "hood_offset_forward")
@@ -291,6 +314,12 @@ void loadConfig() {
     scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
+    if (hudKey <= 0 || hudKey > 0xFF)
+        hudKey = VK_F9;
+    if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey)
+        hoodCamKey = VK_F10;
+    if (reservedActionKey(hudKey) || hoodCamKey == hudKey)
+        hudKey = VK_F9;
     hoodOffsetForward = clampValue(hoodOffsetForward, -1.0f, 3.0f);
     hoodOffsetSide = clampValue(hoodOffsetSide, -1.0f, 1.0f);
     hoodOffsetUp = clampValue(hoodOffsetUp, -0.5f, 1.5f);
@@ -305,6 +334,7 @@ void loadConfig() {
     g_tcMode.store(tcMode);
     g_scMode.store(scMode);
     g_hoodCamKey.store(hoodCamKey);
+    g_hudKey.store(hudKey);
     g_devMode.store(devMode);
     g_hoodOffsetForward.store(hoodOffsetForward);
     g_hoodOffsetSide.store(hoodOffsetSide);
@@ -329,6 +359,7 @@ void saveConfig() {
     file << "tc_mode=" << g_tcMode.load() << "\n";
     file << "sc_mode=" << g_scMode.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
+    file << "hud_key=" << g_hudKey.load() << "\n";
     file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
     file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
     file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
@@ -397,10 +428,12 @@ void adjustMenuItem(int direction) {
     case 10:
         break;
     case 11:
+        break;
+    case 12:
         g_devMode.store(!g_devMode.load());
         g_configDirty.store(true);
         break;
-    case 12:
+    case 13:
         if (direction != 0)
             resetConfig();
         break;
@@ -793,7 +826,7 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 13;
+constexpr int kMenuItemCount = 14;
 
 void drawMenu() {
     const float x = 0.03f;
@@ -808,7 +841,7 @@ void drawMenu() {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
         "Traction control", "Stability control", "Hood camera key",
-        "Dev mode", "Reset defaults"
+        "HUD key", "Dev mode", "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
@@ -875,10 +908,18 @@ void drawMenu() {
                                        labelBuffer, sizeof(labelBuffer)));
             break;
         case 11:
+            if (binding == 11)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_hudKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 12:
             std::snprintf(value, sizeof(value), "%s",
                           g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
             break;
-        case 12:
+        case 13:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -1071,12 +1112,21 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             g_bindingItem.store(-1, std::memory_order_relaxed);
             return;
         }
+        if (reservedActionKey(static_cast<int>(key)) ||
+            (binding == 10 && key == static_cast<DWORD>(g_hudKey.load())) ||
+            (binding == 11 && key == static_cast<DWORD>(g_hoodCamKey.load()))) {
+            showNotification("Driving Overhaul: that key is reserved");
+            g_bindingItem.store(-1, std::memory_order_relaxed);
+            return;
+        }
         if (binding == 5)
             g_upshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
         else if (binding == 6)
             g_downshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
         else if (binding == 10)
             g_hoodCamKey.store(static_cast<int>(key), std::memory_order_relaxed);
+        else if (binding == 11)
+            g_hudKey.store(static_cast<int>(key), std::memory_order_relaxed);
         g_bindingItem.store(-1, std::memory_order_relaxed);
         g_configDirty.store(true, std::memory_order_relaxed);
         return;
@@ -1113,7 +1163,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
                 return;
             }
         }
-        if (key == VK_OEM_5) {
+        if (key == static_cast<DWORD>(g_hudKey.load(std::memory_order_relaxed))) {
             toggleHud();
             return;
         }
@@ -1167,8 +1217,10 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         else if (selected == 10)
             g_bindingItem.store(10, std::memory_order_relaxed);
         else if (selected == 11)
-            adjustMenuItem(1);
+            g_bindingItem.store(11, std::memory_order_relaxed);
         else if (selected == 12)
+            adjustMenuItem(1);
+        else if (selected == 13)
             resetConfig();
         break;
     case VK_BACK:
@@ -1187,12 +1239,20 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
 // not name it; it takes an entity and returns a float. Its exact range is
 // calibrated in-game before the value is trusted (see assists.h).
 float wheelTraction(Entity vehicle) {
+    static const bool available =
+        nativeExists(0x44D7211106D733B8ull) != 0;
+    if (!available)
+        return NAN;
     return vh::invoke<float>(0x44D7211106D733B8ull, vehicle);
 }
 
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
 // a Vector3 by mistake; call the native by id with the entity instead.
 Vector3 speedVector(Entity vehicle) {
+    static const bool available =
+        nativeExists(0x95BE623A0D24F67Eull) != 0;
+    if (!available)
+        return Vector3{};
     return vh::invoke<Vector3>(0x95BE623A0D24F67Eull, vehicle, FALSE);
 }
 
@@ -1201,6 +1261,10 @@ Vector3 speedVector(Entity vehicle) {
 // This works for keyboard and pad drivers and does not depend on ViceHook's
 // getPadState bridge, which some VISE builds do not populate.
 float vehicleThrottle(Entity vehicle) {
+    static const bool available =
+        nativeExists(0x2FB102F52A8CC950ull) != 0;
+    if (!available)
+        return NAN;
     float value = 0.0f;
     const BOOL ok = vh::invoke<BOOL>(
         0x2FB102F52A8CC950ull, vehicle, 0xEA0151DCu,
@@ -1211,10 +1275,21 @@ float vehicleThrottle(Entity vehicle) {
 }
 
 void scriptMain() {
+    uint64_t noGameBaseSince = 0;
+    bool loggedBridge = false;
     for (;;) {
         if (!g_configLoaded.load(std::memory_order_relaxed)) {
             loadConfig();
             g_configLoaded.store(true, std::memory_order_relaxed);
+        }
+
+        if (!loggedBridge) {
+            char diagnostic[160];
+            std::snprintf(diagnostic, sizeof(diagnostic),
+                          "Driving Overhaul: bridge 0x%08X game 0x%08X",
+                          getHookVersion(), getGameVersion());
+            logLine(diagnostic);
+            loggedBridge = true;
         }
 
         if (g_configDirty.exchange(false, std::memory_order_relaxed))
@@ -1240,9 +1315,19 @@ void scriptMain() {
         // gearbox writes.
         if (!g_hookEnabled && !g_installFailed) {
             if (getGameBase() == nullptr) {
+                if (noGameBaseSince == 0)
+                    noGameBaseSince = GetTickCount64();
+                if (GetTickCount64() - noGameBaseSince > 5000) {
+                    g_installFailed = true;
+                    logLine("Driving Overhaul: game base unavailable after 5s; hook not installed");
+                    showNotification(
+                        "Driving Overhaul: hook unavailable; see ViceHook.log");
+                    continue;
+                }
                 WAIT(100);
                 continue;
             }
+            noGameBaseSince = 0;
             if (!installHook()) {
                 g_installFailed = true;
                 g_mode.store(kModeNormal, std::memory_order_relaxed);

@@ -25,7 +25,7 @@ std::string httpGetLatestRelease() {
     if (!session)
         return {};
 
-    WinHttpSetTimeouts(session, 3000, 3000, 3000, 3000);
+    WinHttpSetTimeouts(session, 1500, 1500, 1500, 1500);
 
     HINTERNET connection = WinHttpConnect(session, kHost,
                                           INTERNET_DEFAULT_HTTPS_PORT, 0);
