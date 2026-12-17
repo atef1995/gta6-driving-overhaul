@@ -2,6 +2,7 @@
 #include "MinHook.h"
 #include "policy.h"
 #include "assists.h"
+#include "hood_camera.h"
 
 #include <atomic>
 #include <cmath>
@@ -73,6 +74,12 @@ std::atomic<float> g_telemetrySpeed{0.0f};
 
 std::atomic<bool> g_showHud{true};
 std::atomic<bool> g_hudNotify{false};
+
+std::atomic<bool> g_hoodCamRequest{false};
+std::atomic<int> g_hoodCamKey{VK_F10};
+bool g_hoodCamActive = false;
+int g_hoodCam = -1;
+Entity g_hoodCamVehicle{};
 
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
@@ -191,6 +198,7 @@ void resetConfig() {
     g_showHud.store(true);
     g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
+    g_hoodCamKey.store(VK_F10);
     g_configDirty.store(true);
 }
 
@@ -211,6 +219,7 @@ void loadConfig() {
     bool showHud = true;
     int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
+    int hoodCamKey = VK_F10;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -239,6 +248,8 @@ void loadConfig() {
             tcMode = readInt(value, tcMode);
         else if (key == "sc_mode")
             scMode = readInt(value, scMode);
+        else if (key == "hood_cam_key")
+            hoodCamKey = readInt(value, hoodCamKey);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -252,6 +263,8 @@ void loadConfig() {
     throttleFloor = clampValue(throttleFloor, 0.0f, 0.50f);
     tcMode = tcMode < 0 || tcMode > 3 ? 1 : tcMode;
     scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
+    if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
+        hoodCamKey = VK_F10;
 
     g_minRpm.store(minRpm);
     g_maxRpm.store(maxRpm);
@@ -262,6 +275,7 @@ void loadConfig() {
     g_showHud.store(showHud);
     g_tcMode.store(tcMode);
     g_scMode.store(scMode);
+    g_hoodCamKey.store(hoodCamKey);
 }
 
 void saveConfig() {
@@ -281,6 +295,7 @@ void saveConfig() {
     file << "show_hud=" << (g_showHud.load() ? 1 : 0) << "\n";
     file << "tc_mode=" << g_tcMode.load() << "\n";
     file << "sc_mode=" << g_scMode.load() << "\n";
+    file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
 }
 
 void cycleMode() {
@@ -343,6 +358,8 @@ void adjustMenuItem(int direction) {
         g_configDirty.store(true);
         break;
     case 10:
+        break;
+    case 11:
         if (direction != 0)
             resetConfig();
         break;
@@ -649,17 +666,65 @@ void removeHook() {
     logLine("Driving Overhaul: gearbox hook removed");
 }
 
+void stopHoodCam() {
+    if (g_hoodCam >= 0) {
+        CAM::SET_CAM_ACTIVE(g_hoodCam, FALSE);
+        CAM::DESTROY_CAM(g_hoodCam, FALSE);
+        g_hoodCam = -1;
+    }
+    g_hoodCamActive = false;
+    g_hoodCamVehicle = Entity{};
+    CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
+}
+
+bool startHoodCam(Entity vehicle) {
+    if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
+        return false;
+
+    const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
+                                "DEFAULT_SCRIPTED_FLY_CAMERA"};
+    const auto setup = drivingoverhaul::hoodCamSetup();
+
+    for (const char* name : candidates) {
+        const int cam = CAM::CREATE_CAMERA(drivingoverhaul::joaat(name), TRUE);
+        if (cam < 0)
+            continue;
+
+        CAM::ATTACH_CAM_TO_ENTITY(cam, vehicle, setup.offset, TRUE);
+        CAM::SET_CAM_FOV(cam, setup.fov);
+        CAM::SET_CAM_ACTIVE(cam, TRUE);
+        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+
+        // A bad camera hash returns a handle that never renders. Wait for a
+        // frame window, then reject it rather than leaving a black screen.
+        WAIT(400);
+        if (CAM::IS_CAM_RENDERING(cam)) {
+            g_hoodCam = cam;
+            g_hoodCamActive = true;
+            g_hoodCamVehicle = vehicle;
+            return true;
+        }
+
+        CAM::SET_CAM_ACTIVE(cam, FALSE);
+        CAM::DESTROY_CAM(cam, FALSE);
+        CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    }
+
+    return false;
+}
+
 void onUnload() {
+    stopHoodCam();
     removeHook();
 }
 
-constexpr int kMenuItemCount = 11;
+constexpr int kMenuItemCount = 12;
 
 void drawMenu() {
     const float x = 0.03f;
     const float y = 0.13f;
     const float w = 0.46f;
-    const float h = 0.50f;
+    const float h = 0.52f;
 
     drawRect(x, y, w, h, 0x101418EE);
     drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
@@ -667,7 +732,8 @@ void drawMenu() {
     const char* labels[kMenuItemCount] = {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
-        "Traction control", "Stability control", "Reset defaults"
+        "Traction control", "Stability control", "Hood camera key",
+        "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
@@ -726,6 +792,14 @@ void drawMenu() {
                               drivingoverhaul::assistModeFromInt(g_scMode.load())));
             break;
         case 10:
+            if (binding == 10)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 11:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -884,14 +958,20 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         }
         if (binding == 5)
             g_upshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
-        else
+        else if (binding == 6)
             g_downshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
+        else if (binding == 10)
+            g_hoodCamKey.store(static_cast<int>(key), std::memory_order_relaxed);
         g_bindingItem.store(-1, std::memory_order_relaxed);
         g_configDirty.store(true, std::memory_order_relaxed);
         return;
     }
 
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
+        if (key == static_cast<DWORD>(g_hoodCamKey.load(std::memory_order_relaxed))) {
+            g_hoodCamRequest.store(true, std::memory_order_relaxed);
+            return;
+        }
         if (key == VK_OEM_5) {
             toggleHud();
             return;
@@ -944,6 +1024,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         else if (selected == 8 || selected == 9)
             adjustMenuItem(1);
         else if (selected == 10)
+            g_bindingItem.store(10, std::memory_order_relaxed);
+        else if (selected == 11)
             resetConfig();
         break;
     case VK_BACK:
@@ -1031,6 +1113,35 @@ void scriptMain() {
                        ENTITY::GET_ENTITY_UPRIGHT_VALUE(vehicle) > 0.7f;
         }
         g_telemetrySpeed.store(speed, std::memory_order_relaxed);
+
+        const bool hoodRequested =
+            g_hoodCamRequest.exchange(false, std::memory_order_relaxed);
+
+        if (g_hoodCamActive &&
+            (!seated || !vehicle.valid() ||
+             !(g_hoodCamVehicle == vehicle) ||
+             !ENTITY::DOES_ENTITY_EXIST(vehicle))) {
+            stopHoodCam();
+        }
+
+        if (hoodRequested) {
+            if (!seated || !vehicle.valid()) {
+                showNotification("Driving Overhaul: hood camera needs a car");
+            } else if (g_hoodCamActive) {
+                stopHoodCam();
+                showNotification("Driving Overhaul: hood camera off");
+            } else if (startHoodCam(vehicle)) {
+                showNotification("Driving Overhaul: hood camera on");
+            } else {
+                showNotification("Driving Overhaul: hood camera unavailable");
+            }
+        }
+
+        if (g_hoodCamActive && seated && g_hoodCamVehicle == vehicle &&
+            ENTITY::DOES_ENTITY_EXIST(vehicle)) {
+            const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
+            CAM::SET_CAM_ROT(g_hoodCam, rotation, 2, FALSE);
+        }
 
         const drivingoverhaul::AssistMode tcMode =
             drivingoverhaul::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));

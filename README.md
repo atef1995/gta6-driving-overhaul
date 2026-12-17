@@ -49,7 +49,9 @@ Press **F11** for the settings menu:
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
-Press **\\** (backslash) to hide or show the driving HUD. The HUD works in
+Press **\\** (backslash) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera.
+
+The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
 and throttle; it only appears while seated in a vehicle. When the revs first
 hit 95% of the redline, only the red zone of the RPM bar flashes; the rest of
@@ -66,6 +68,7 @@ Menu values:
 - **Show HUD** — show or hide the driving overlay.
 - **Traction control** — Default, Normal, Sport or Off.
 - **Stability control** — Default, Normal, Sport or Off.
+- **Hood camera key** — press Enter, then the key you want (default F10).
 
 ### Traction and stability modes
 
@@ -132,6 +135,8 @@ frames to identify the player's gearbox after loading.
   clutch.
 - Hot reload is supported through ViceHook's unload handler; do not downgrade
   ViceHook below 0.10.0.
+- The hood camera is a script camera; a cutscene or another camera mod can take
+  over temporarily. It restores the gameplay camera on exit and unload.
 - Traction control uses the engine torque multiplier; another trainer that
   writes the same value will fight it. Stability control uses a lateral force,
   so a grip/downforce mod will change its feel.
