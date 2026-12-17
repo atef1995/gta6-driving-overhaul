@@ -81,6 +81,12 @@ bool g_hoodCamActive = false;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
+std::atomic<bool> g_devMode{false};
+std::atomic<float> g_hoodOffsetForward{0.0f};
+std::atomic<float> g_hoodOffsetSide{0.0f};
+std::atomic<float> g_hoodOffsetUp{0.10f};
+std::atomic<unsigned> g_telemetryModel{0};
+
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 Entity g_lastAssistVehicle{};
@@ -199,6 +205,10 @@ void resetConfig() {
     g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_hoodCamKey.store(VK_F10);
+    g_devMode.store(false);
+    g_hoodOffsetForward.store(0.0f);
+    g_hoodOffsetSide.store(0.0f);
+    g_hoodOffsetUp.store(0.10f);
     g_configDirty.store(true);
 }
 
@@ -220,6 +230,10 @@ void loadConfig() {
     int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int hoodCamKey = VK_F10;
+    bool devMode = false;
+    float hoodOffsetForward = 0.0f;
+    float hoodOffsetSide = 0.0f;
+    float hoodOffsetUp = 0.10f;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -250,6 +264,14 @@ void loadConfig() {
             scMode = readInt(value, scMode);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
+        else if (key == "dev_mode")
+            devMode = readBool(value, devMode);
+        else if (key == "hood_offset_forward")
+            hoodOffsetForward = readFloat(value, hoodOffsetForward);
+        else if (key == "hood_offset_side")
+            hoodOffsetSide = readFloat(value, hoodOffsetSide);
+        else if (key == "hood_offset_up")
+            hoodOffsetUp = readFloat(value, hoodOffsetUp);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -265,6 +287,9 @@ void loadConfig() {
     scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
+    hoodOffsetForward = clampValue(hoodOffsetForward, -1.0f, 3.0f);
+    hoodOffsetSide = clampValue(hoodOffsetSide, -1.0f, 1.0f);
+    hoodOffsetUp = clampValue(hoodOffsetUp, -0.5f, 1.5f);
 
     g_minRpm.store(minRpm);
     g_maxRpm.store(maxRpm);
@@ -276,6 +301,10 @@ void loadConfig() {
     g_tcMode.store(tcMode);
     g_scMode.store(scMode);
     g_hoodCamKey.store(hoodCamKey);
+    g_devMode.store(devMode);
+    g_hoodOffsetForward.store(hoodOffsetForward);
+    g_hoodOffsetSide.store(hoodOffsetSide);
+    g_hoodOffsetUp.store(hoodOffsetUp);
 }
 
 void saveConfig() {
@@ -296,6 +325,10 @@ void saveConfig() {
     file << "tc_mode=" << g_tcMode.load() << "\n";
     file << "sc_mode=" << g_scMode.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
+    file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
+    file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
+    file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
+    file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
 }
 
 void cycleMode() {
@@ -360,6 +393,10 @@ void adjustMenuItem(int direction) {
     case 10:
         break;
     case 11:
+        g_devMode.store(!g_devMode.load());
+        g_configDirty.store(true);
+        break;
+    case 12:
         if (direction != 0)
             resetConfig();
         break;
@@ -678,6 +715,12 @@ void stopHoodCam() {
 }
 
 Vector3 hoodCamPosition(Entity vehicle) {
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+    const Vector3 right{forward.y, -forward.x, 0.0f};
+    const float forwardOffset = g_hoodOffsetForward.load();
+    const float sideOffset = g_hoodOffsetSide.load();
+    const float upOffset = g_hoodOffsetUp.load();
+
     const char* boneNames[] = {"bonnet", "hood", "windscreen"};
     for (const char* name : boneNames) {
         const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
@@ -685,19 +728,22 @@ Vector3 hoodCamPosition(Entity vehicle) {
         if (bone >= 0) {
             Vector3 position =
                 ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone);
-            position.z += 0.10f;
+            position.x += forward.x * forwardOffset + right.x * sideOffset;
+            position.y += forward.y * forwardOffset + right.y * sideOffset;
+            position.z += upOffset;
             return position;
         }
     }
 
-    // Fallback for models without a hood bone. This is the old fixed offset,
-    // but it is now only a last resort rather than the normal path.
+    // Fallback for models without a hood bone. The configured offsets are
+    // applied to this fixed base too, so dev mode still has an effect.
     const auto setup = drivingoverhaul::hoodCamSetup();
     const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
-    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
-    return Vector3{centre.x + forward.x * setup.offset.y,
-                   centre.y + forward.y * setup.offset.y,
-                   centre.z + setup.offset.z};
+    return Vector3{centre.x + forward.x * (setup.offset.y + forwardOffset) +
+                       right.x * sideOffset,
+                   centre.y + forward.y * (setup.offset.y + forwardOffset) +
+                       right.y * sideOffset,
+                   centre.z + setup.offset.z + upOffset};
 }
 
 bool startHoodCam(Entity vehicle) {
@@ -742,7 +788,7 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 12;
+constexpr int kMenuItemCount = 13;
 
 void drawMenu() {
     const float x = 0.03f;
@@ -757,7 +803,7 @@ void drawMenu() {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
         "Traction control", "Stability control", "Hood camera key",
-        "Reset defaults"
+        "Dev mode", "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
@@ -824,6 +870,10 @@ void drawMenu() {
                                        labelBuffer, sizeof(labelBuffer)));
             break;
         case 11:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
+            break;
+        case 12:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -952,6 +1002,28 @@ void drawHud() {
              0.006f, 0x35D07FFF);
 }
 
+void drawDevHud() {
+    if (!g_devMode.load(std::memory_order_relaxed) ||
+        !g_inVehicle.load(std::memory_order_relaxed) ||
+        g_menuOpen.load(std::memory_order_relaxed))
+        return;
+
+    drawRect(0.02f, 0.02f, 0.56f, 0.105f, 0x07080AFF);
+    drawRect(0.02f, 0.02f, 0.56f, 0.003f, 0xE8C56AFF);
+    drawText("DEV HOOD CAM", 0.032f, 0.030f, 0.014f, 0xE8C56AFF, 0);
+
+    char line[160];
+    std::snprintf(line, sizeof(line),
+                  "model %08X   fwd %.2f   side %.2f   up %.2f",
+                  g_telemetryModel.load(std::memory_order_relaxed),
+                  g_hoodOffsetForward.load(std::memory_order_relaxed),
+                  g_hoodOffsetSide.load(std::memory_order_relaxed),
+                  g_hoodOffsetUp.load(std::memory_order_relaxed));
+    drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
+    drawText("[ ] forward   ; ' side   , . up", 0.032f, 0.070f, 0.011f,
+             0x93A1B2FF, 0);
+}
+
 void adjustManualGear(int direction) {
     if (g_mode.load(std::memory_order_relaxed) != kModeManual ||
         !g_inVehicle.load(std::memory_order_relaxed))
@@ -968,6 +1040,20 @@ void adjustManualGear(int direction) {
         gear = 15;
     g_manualGear.store(gear, std::memory_order_relaxed);
     g_manualRefused.store(false, std::memory_order_relaxed);
+}
+
+void adjustHoodOffset(int axis, float delta) {
+    if (axis == 0) {
+        const float value = clampValue(g_hoodOffsetForward.load() + delta, -1.0f, 3.0f);
+        g_hoodOffsetForward.store(value);
+    } else if (axis == 1) {
+        const float value = clampValue(g_hoodOffsetSide.load() + delta, -1.0f, 1.0f);
+        g_hoodOffsetSide.store(value);
+    } else {
+        const float value = clampValue(g_hoodOffsetUp.load() + delta, -0.5f, 1.5f);
+        g_hoodOffsetUp.store(value);
+    }
+    g_configDirty.store(true);
 }
 
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
@@ -995,6 +1081,32 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         if (key == static_cast<DWORD>(g_hoodCamKey.load(std::memory_order_relaxed))) {
             g_hoodCamRequest.store(true, std::memory_order_relaxed);
             return;
+        }
+        if (g_devMode.load(std::memory_order_relaxed)) {
+            if (key == VK_OEM_4) {
+                adjustHoodOffset(0, -0.01f);
+                return;
+            }
+            if (key == VK_OEM_6) {
+                adjustHoodOffset(0, 0.01f);
+                return;
+            }
+            if (key == VK_OEM_1) {
+                adjustHoodOffset(1, -0.01f);
+                return;
+            }
+            if (key == VK_OEM_7) {
+                adjustHoodOffset(1, 0.01f);
+                return;
+            }
+            if (key == VK_OEM_COMMA) {
+                adjustHoodOffset(2, -0.01f);
+                return;
+            }
+            if (key == VK_OEM_PERIOD) {
+                adjustHoodOffset(2, 0.01f);
+                return;
+            }
         }
         if (key == VK_OEM_5) {
             toggleHud();
@@ -1050,6 +1162,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         else if (selected == 10)
             g_bindingItem.store(10, std::memory_order_relaxed);
         else if (selected == 11)
+            adjustMenuItem(1);
+        else if (selected == 12)
             resetConfig();
         break;
     case VK_BACK:
@@ -1119,6 +1233,8 @@ void scriptMain() {
         if (seated) {
             vehicle = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
             speed = ENTITY::GET_ENTITY_SPEED(vehicle);
+            g_telemetryModel.store(ENTITY::GET_ENTITY_MODEL(vehicle),
+                                   std::memory_order_relaxed);
 
             const Vector3 velocity = speedVector(vehicle);
             const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
@@ -1269,6 +1385,7 @@ void scriptMain() {
         }
 
         drawHud();
+        drawDevHud();
 
         WAIT(0);
     }

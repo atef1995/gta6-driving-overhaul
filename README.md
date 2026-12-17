@@ -69,6 +69,21 @@ Menu values:
 - **Traction control** — Default, Normal, Sport or Off.
 - **Stability control** — Default, Normal, Sport or Off.
 - **Hood camera key** — press Enter, then the key you want (default F10).
+- **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
+- **Reset defaults** — restores all settings.
+
+### Dev mode hood-camera offsets
+
+Enable **Dev mode** in the F11 menu, then sit in a car with the hood camera on.
+The top-left overlay shows the model hash and the current offsets:
+
+- `[` / `]` — move the camera forward/back
+- `;` / `'` — move it left/right
+- `,` / `.` — raise/lower it
+
+Each key changes the offset by 0.01 m and saves immediately to
+`DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and
+`hood_offset_up`. The defaults are `0.0`, `0.0`, `0.10`.
 
 ### Traction and stability modes
 
