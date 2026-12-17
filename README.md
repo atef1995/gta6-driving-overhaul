@@ -111,7 +111,7 @@ keys in the controller's own software, then bind those keys here.
 
 Values save to `DrivingOverhaul.ini` next to `DrivingOverhaul.asi` when changed and
 load at the next start. On startup the plugin asks GitHub for the latest release
-once; if it is newer than `0.1.1`, a notification names the available version.
+once; if it is newer than `0.1.2`, a notification names the available version.
 It never downloads or installs anything.
 
 ## Build
