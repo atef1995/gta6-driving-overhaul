@@ -16,7 +16,10 @@ target_include_directories(minhook PUBLIC
 target_compile_options(minhook PRIVATE /W3)
 target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 
-add_library(DrivingOverhaul SHARED src/plugin.cpp)
+add_library(DrivingOverhaul SHARED
+    src/plugin.cpp
+    src/update.cpp
+    src/update_check.cpp)
 set_target_properties(DrivingOverhaul PROPERTIES
     SUFFIX ".asi"
     OUTPUT_NAME "DrivingOverhaul")
@@ -25,7 +28,8 @@ target_include_directories(DrivingOverhaul PRIVATE
     src)
 target_link_libraries(DrivingOverhaul PRIVATE
     "${CMAKE_SOURCE_DIR}/SDK/lib/ViceHook.lib"
-    minhook)
+    minhook
+    winhttp)
 target_compile_definitions(DrivingOverhaul PRIVATE
     NOMINMAX
     WIN32_LEAN_AND_MEAN)
@@ -43,3 +47,7 @@ add_test(NAME assists_tests COMMAND assists_tests)
 add_executable(hood_camera_tests tests/hood_camera_test.cpp)
 target_include_directories(hood_camera_tests PRIVATE src SDK/inc)
 add_test(NAME hood_camera_tests COMMAND hood_camera_tests)
+
+add_executable(update_tests tests/update_test.cpp src/update.cpp)
+target_include_directories(update_tests PRIVATE src)
+add_test(NAME update_tests COMMAND update_tests)

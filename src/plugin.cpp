@@ -3,6 +3,7 @@
 #include "policy.h"
 #include "assists.h"
 #include "hood_camera.h"
+#include "update.h"
 
 #include <atomic>
 #include <cmath>
@@ -86,6 +87,9 @@ std::atomic<float> g_hoodOffsetForward{0.05f};
 std::atomic<float> g_hoodOffsetSide{0.0f};
 std::atomic<float> g_hoodOffsetUp{0.15f};
 std::atomic<unsigned> g_telemetryModel{0};
+
+std::atomic<bool> g_updateStarted{false};
+std::atomic<bool> g_updateNotified{false};
 
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
@@ -785,6 +789,7 @@ bool startHoodCam(Entity vehicle) {
 
 void onUnload() {
     stopHoodCam();
+    drivingoverhaul::stopUpdateCheck();
     removeHook();
 }
 
@@ -1200,6 +1205,22 @@ void scriptMain() {
 
         if (g_configDirty.exchange(false, std::memory_order_relaxed))
             saveConfig();
+
+        if (!g_updateStarted.exchange(true, std::memory_order_relaxed))
+            drivingoverhaul::startUpdateCheck();
+
+        if (!g_updateNotified.load(std::memory_order_relaxed) &&
+            drivingoverhaul::updateCheckFinished()) {
+            g_updateNotified.store(true, std::memory_order_relaxed);
+            if (drivingoverhaul::updateAvailable()) {
+                char message[160];
+                std::snprintf(message, sizeof(message),
+                              "Driving Overhaul: update %s available",
+                              drivingoverhaul::updateTag());
+                showNotification(message);
+                logLine(message);
+            }
+        }
 
         // The hook also feeds the HUD while in Normal; Normal only skips the
         // gearbox writes.
