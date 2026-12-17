@@ -677,6 +677,29 @@ void stopHoodCam() {
     CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
 }
 
+Vector3 hoodCamPosition(Entity vehicle) {
+    const char* boneNames[] = {"bonnet", "hood", "windscreen"};
+    for (const char* name : boneNames) {
+        const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
+            vehicle, static_cast<int>(drivingoverhaul::joaat(name)));
+        if (bone >= 0) {
+            Vector3 position =
+                ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone);
+            position.z += 0.10f;
+            return position;
+        }
+    }
+
+    // Fallback for models without a hood bone. This is the old fixed offset,
+    // but it is now only a last resort rather than the normal path.
+    const auto setup = drivingoverhaul::hoodCamSetup();
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+    return Vector3{centre.x + forward.x * setup.offset.y,
+                   centre.y + forward.y * setup.offset.y,
+                   centre.z + setup.offset.z};
+}
+
 bool startHoodCam(Entity vehicle) {
     if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return false;
@@ -686,11 +709,12 @@ bool startHoodCam(Entity vehicle) {
     const auto setup = drivingoverhaul::hoodCamSetup();
 
     for (const char* name : candidates) {
-        const int cam = CAM::CREATE_CAMERA(drivingoverhaul::joaat(name), TRUE);
+        const int cam = CAM::CREATE_CAMERA(drivingoverhaul::joaat(name), FALSE);
         if (cam < 0)
             continue;
 
-        CAM::ATTACH_CAM_TO_ENTITY(cam, vehicle, setup.offset, TRUE);
+        CAM::SET_CAM_COORD(cam, hoodCamPosition(vehicle), FALSE);
+        CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
         CAM::SET_CAM_FOV(cam, setup.fov);
         CAM::SET_CAM_ACTIVE(cam, TRUE);
         CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
@@ -1139,6 +1163,7 @@ void scriptMain() {
 
         if (g_hoodCamActive && seated && g_hoodCamVehicle == vehicle &&
             ENTITY::DOES_ENTITY_EXIST(vehicle)) {
+            CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle), FALSE);
             const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
             CAM::SET_CAM_ROT(g_hoodCam, rotation, 2, FALSE);
         }
