@@ -783,7 +783,22 @@ Vector3 hoodCamPosition(Entity vehicle) {
                    centre.z + setup.offset.z + upOffset};
 }
 
+bool cameraNativesAvailable() {
+    static const bool available =
+        nativeExists(0x15B993B9A8320786ull) != 0 &&
+        nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
+        nativeExists(0x611B6219061182BEull) != 0 &&
+        nativeExists(0xF52878E69C20597Eull) != 0 &&
+        nativeExists(0x1B6BD1B0CCD7EE98ull) != 0 &&
+        nativeExists(0x2802AEBAB1981F49ull) != 0;
+    return available;
+}
+
 bool startHoodCam(Entity vehicle) {
+    if (!cameraNativesAvailable()) {
+        logLine("Driving Overhaul: camera natives unavailable; hood camera disabled");
+        return false;
+    }
     if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return false;
 
