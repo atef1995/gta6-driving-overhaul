@@ -39,3 +39,7 @@ add_test(NAME policy_tests COMMAND policy_tests)
 add_executable(assists_tests tests/assists_test.cpp)
 target_include_directories(assists_tests PRIVATE src)
 add_test(NAME assists_tests COMMAND assists_tests)
+
+add_executable(hood_camera_tests tests/hood_camera_test.cpp)
+target_include_directories(hood_camera_tests PRIVATE src SDK/inc)
+add_test(NAME hood_camera_tests COMMAND hood_camera_tests)
