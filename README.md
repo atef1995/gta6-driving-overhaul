@@ -19,10 +19,11 @@ downshifts and full throttle keep stock behaviour.
 - GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp
   `1794606036`) running under a VIctory-family layer (VIctory, larp, VODKA,
   darner).
-- ViceHook 0.10.0 or newer.
+- ViceHook 0.10.0 or newer, or VISE with its ViceHook compatibility bridge (`ViceHook.dll` in `compat/` or `plugins/`).
 - An analog controller. The plugin identifies the player's gearbox by matching
-  the gearbox update's throttle to the pad's right trigger. A keyboard-only
-  player has no analog trigger, so Sport may never engage.
+  the gearbox update's throttle to the pad's right trigger. On VISE the pad
+  bridge is sometimes empty, so the plugin also reads the vehicle's throttle
+  control directly and uses that when it is present.
 - Offline single-player only.
 
 ## Install

@@ -1196,6 +1196,20 @@ Vector3 speedVector(Entity vehicle) {
     return vh::invoke<Vector3>(0x95BE623A0D24F67Eull, vehicle, FALSE);
 }
 
+// VISE 1.0.2.1 research: VEHICLE::_TRY_GET_VEHICLE_CONTROL_INPUT_VALUE.
+// The throttle key is 0xEA0151DC; the brake trigger reads as negative.
+// This works for keyboard and pad drivers and does not depend on ViceHook's
+// getPadState bridge, which some VISE builds do not populate.
+float vehicleThrottle(Entity vehicle) {
+    float value = 0.0f;
+    const BOOL ok = vh::invoke<BOOL>(
+        0x2FB102F52A8CC950ull, vehicle, 0xEA0151DCu,
+        reinterpret_cast<std::uint64_t>(&value));
+    if (!ok || !std::isfinite(value))
+        return NAN;
+    return std::fmax(value, 0.0f);
+}
+
 void scriptMain() {
     for (;;) {
         if (!g_configLoaded.load(std::memory_order_relaxed)) {
@@ -1237,10 +1251,7 @@ void scriptMain() {
         }
 
         VhPad pad{};
-        if (getPadState(&pad))
-            g_rightTrigger.store(static_cast<float>(pad.rightTrigger) / 255.0f);
-        else
-            g_rightTrigger.store(0.0f);
+        getPadState(&pad);
 
         const Ped player = PLAYER::PLAYER_PED_ID();
         const bool seated = PED::IS_PED_SITTING_IN_ANY_VEHICLE(player) &&
@@ -1273,6 +1284,14 @@ void scriptMain() {
             onGround = !ENTITY::IS_ENTITY_IN_AIR(vehicle) &&
                        ENTITY::GET_ENTITY_UPRIGHT_VALUE(vehicle) > 0.7f;
         }
+        const float padThrottle =
+            static_cast<float>(pad.rightTrigger) / 255.0f;
+        const float controlThrottle =
+            seated ? vehicleThrottle(vehicle) : NAN;
+        const float throttleInput = std::isfinite(controlThrottle)
+                                        ? std::fmax(controlThrottle, padThrottle)
+                                        : padThrottle;
+        g_rightTrigger.store(throttleInput, std::memory_order_relaxed);
         g_telemetrySpeed.store(speed, std::memory_order_relaxed);
 
         const bool hoodRequested =
