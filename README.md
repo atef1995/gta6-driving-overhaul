@@ -77,9 +77,9 @@ Menu values:
 Enable **Dev mode** in the F11 menu, then sit in a car with the hood camera on.
 The top-left overlay shows the model hash and the current offsets:
 
-- `[` / `]` — move the camera forward/back
-- `;` / `'` — move it left/right
-- `,` / `.` — raise/lower it
+- `U` / `J` — forward / back
+- `H` / `K` — left / right
+- `I` / `M` — up / down
 
 Each key changes the offset by 0.01 m and saves immediately to
 `DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and

@@ -1020,7 +1020,7 @@ void drawDevHud() {
                   g_hoodOffsetSide.load(std::memory_order_relaxed),
                   g_hoodOffsetUp.load(std::memory_order_relaxed));
     drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
-    drawText("[ ] forward   ; ' side   , . up", 0.032f, 0.070f, 0.011f,
+    drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f, 0.011f,
              0x93A1B2FF, 0);
 }
 
@@ -1083,28 +1083,28 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             return;
         }
         if (g_devMode.load(std::memory_order_relaxed)) {
-            if (key == VK_OEM_4) {
-                adjustHoodOffset(0, -0.01f);
-                return;
-            }
-            if (key == VK_OEM_6) {
+            if (key == 'U') {
                 adjustHoodOffset(0, 0.01f);
                 return;
             }
-            if (key == VK_OEM_1) {
+            if (key == 'J') {
+                adjustHoodOffset(0, -0.01f);
+                return;
+            }
+            if (key == 'H') {
                 adjustHoodOffset(1, -0.01f);
                 return;
             }
-            if (key == VK_OEM_7) {
+            if (key == 'K') {
                 adjustHoodOffset(1, 0.01f);
                 return;
             }
-            if (key == VK_OEM_COMMA) {
-                adjustHoodOffset(2, -0.01f);
+            if (key == 'I') {
+                adjustHoodOffset(2, 0.01f);
                 return;
             }
-            if (key == VK_OEM_PERIOD) {
-                adjustHoodOffset(2, 0.01f);
+            if (key == 'M') {
+                adjustHoodOffset(2, -0.01f);
                 return;
             }
         }
