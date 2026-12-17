@@ -83,7 +83,7 @@ The top-left overlay shows the model hash and the current offsets:
 
 Each key changes the offset by 0.01 m and saves immediately to
 `DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and
-`hood_offset_up`. The defaults are `0.0`, `0.0`, `0.10`.
+`hood_offset_up`. The defaults are `0.05`, `0.00`, `0.15`.
 
 ### Traction and stability modes
 

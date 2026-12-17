@@ -82,9 +82,9 @@ int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
 std::atomic<bool> g_devMode{false};
-std::atomic<float> g_hoodOffsetForward{0.0f};
+std::atomic<float> g_hoodOffsetForward{0.05f};
 std::atomic<float> g_hoodOffsetSide{0.0f};
-std::atomic<float> g_hoodOffsetUp{0.10f};
+std::atomic<float> g_hoodOffsetUp{0.15f};
 std::atomic<unsigned> g_telemetryModel{0};
 
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
@@ -206,9 +206,9 @@ void resetConfig() {
     g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_hoodCamKey.store(VK_F10);
     g_devMode.store(false);
-    g_hoodOffsetForward.store(0.0f);
+    g_hoodOffsetForward.store(0.05f);
     g_hoodOffsetSide.store(0.0f);
-    g_hoodOffsetUp.store(0.10f);
+    g_hoodOffsetUp.store(0.15f);
     g_configDirty.store(true);
 }
 
@@ -231,9 +231,9 @@ void loadConfig() {
     int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int hoodCamKey = VK_F10;
     bool devMode = false;
-    float hoodOffsetForward = 0.0f;
+    float hoodOffsetForward = 0.05f;
     float hoodOffsetSide = 0.0f;
-    float hoodOffsetUp = 0.10f;
+    float hoodOffsetUp = 0.15f;
 
     std::string line;
     while (std::getline(file, line)) {
