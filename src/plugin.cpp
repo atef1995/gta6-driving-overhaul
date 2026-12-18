@@ -631,6 +631,15 @@ void adjustMenuItem(int item, int direction) {
         if (direction != 0)
             resetConfig();
         break;
+    case 20:
+        g_launchEnabled.store(!g_launchEnabled.load());
+        g_configDirty.store(true);
+        break;
+    case 21:
+        g_launchRpm.store(clampValue(g_launchRpm.load() + direction * 0.01f,
+                                     0.40f, 0.90f));
+        g_configDirty.store(true);
+        break;
     default:
         break;
     }
@@ -1047,7 +1056,7 @@ enum MenuPage {
 
 constexpr int kPageItems[kPageCount][8] = {
     {0, 1, 2, 3, 4, 5, 6, -1},
-    {8, 9, 14, 15, 16, 17, -1, -1},
+    {8, 9, 20, 21, 14, 15, 16, 17},
     {7, 10, 11, 18, 12, 13, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1}
 };
@@ -1235,6 +1244,17 @@ void drawMenu() {
         case 19:
             label = "Reset defaults";
             std::snprintf(value, sizeof(value), "Enter");
+            break;
+        case 20:
+            label = "Launch control";
+            std::snprintf(value, sizeof(value), "%s",
+                          g_launchEnabled.load(std::memory_order_relaxed) ? "On"
+                                                                         : "Off");
+            break;
+        case 21:
+            label = "Launch RPM";
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_launchRpm.load(std::memory_order_relaxed));
             break;
         default:
             break;
@@ -1662,7 +1682,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         break;
     case VK_RETURN:
         if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
-            item == 8 || item == 9 || item == 13 ||
+            item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
             (item >= 14 && item <= 18))
             adjustMenuItem(item, 1);
         else if (item == 5 || item == 6 || item == 10 || item == 11)
