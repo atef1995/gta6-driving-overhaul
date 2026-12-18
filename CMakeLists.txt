@@ -55,3 +55,7 @@ add_test(NAME update_tests COMMAND update_tests)
 add_executable(telemetry_tests tests/telemetry_test.cpp)
 target_include_directories(telemetry_tests PRIVATE src)
 add_test(NAME telemetry_tests COMMAND telemetry_tests)
+
+add_executable(launch_control_tests tests/launch_control_test.cpp)
+target_include_directories(launch_control_tests PRIVATE src)
+add_test(NAME launch_control_tests COMMAND launch_control_tests)
