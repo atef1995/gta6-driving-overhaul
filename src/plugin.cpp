@@ -1347,6 +1347,25 @@ void drawCircularHud() {
                    y + 0.006f, 0.045f);
     drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
                    x + w - 0.051f, y + 0.006f, 0.045f);
+    const int launchState = g_launchState.load(std::memory_order_relaxed);
+    const char* launchText =
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding)
+            ? "LC HOLD"
+            : (launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)
+                   ? "LC GO"
+                   : (launchState ==
+                              static_cast<int>(drivingoverhaul::LaunchState::Armed)
+                          ? "LC ARMED"
+                          : (launchState == static_cast<int>(
+                                                 drivingoverhaul::LaunchState::Cancelled)
+                                 ? "LC CANCEL"
+                                 : "")));
+    if (launchText[0] != '\0')
+        drawText(launchText, x + 0.008f, y + h - 0.020f, 0.0075f,
+                 launchState == static_cast<int>(drivingoverhaul::LaunchState::Cancelled)
+                     ? 0xFF453AFF
+                     : 0x32D74BFF,
+                 0);
 
     char gearText[8] = {};
     if (engaged < first)
@@ -1453,6 +1472,23 @@ void drawHud() {
     drawRect(x, y, w, 0.003f, accent);
 
     drawText(modeName, x + 0.014f, y + 0.010f, 0.012f, accent, 0);
+    const int launchState = g_launchState.load(std::memory_order_relaxed);
+    drawAssistChip(
+        "LC",
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
+                launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)
+            ? 2
+            : (launchState ==
+                       static_cast<int>(drivingoverhaul::LaunchState::Armed)
+                   ? 1
+                   : (launchState ==
+                                  static_cast<int>(
+                                      drivingoverhaul::LaunchState::Disabled) ||
+                              launchState == static_cast<int>(
+                                                 drivingoverhaul::LaunchState::Cancelled)
+                          ? 3
+                          : 0)),
+        x + w - 0.014f - 0.156f, y + 0.009f, 0.048f);
     drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed),
                    x + w - 0.014f - 0.104f, y + 0.009f, 0.048f);
     drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
@@ -1908,6 +1944,32 @@ void scriptMain() {
         const drivingoverhaul::AssistMode scMode =
             drivingoverhaul::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
 
+        float brakeInput = seated && vehicle.valid() ? vehicleBrake(vehicle) : NAN;
+        if (!std::isfinite(brakeInput))
+            brakeInput = 0.0f;
+
+        drivingoverhaul::LaunchInput launchInput{};
+        launchInput.enabled = g_launchEnabled.load(std::memory_order_relaxed);
+        launchInput.inVehicle = seated && vehicle.valid();
+        launchInput.throttle = g_telemetryThrottle.load(std::memory_order_relaxed);
+        launchInput.brake = brakeInput;
+        launchInput.speedMps = speed;
+        launchInput.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
+
+        drivingoverhaul::LaunchConfig launchConfig{};
+        launchConfig.targetRpm = g_launchRpm.load(std::memory_order_relaxed);
+        const drivingoverhaul::LaunchOutput launch = drivingoverhaul::computeLaunch(
+            launchInput, GetTickCount64(),
+            static_cast<drivingoverhaul::LaunchState>(
+                g_launchState.load(std::memory_order_relaxed)),
+            launchConfig);
+        g_launchState.store(static_cast<int>(launch.state),
+                            std::memory_order_relaxed);
+        const bool launchActive =
+            launch.state == drivingoverhaul::LaunchState::Armed ||
+            launch.state == drivingoverhaul::LaunchState::Holding ||
+            launch.state == drivingoverhaul::LaunchState::Launched;
+
         static int lastTcMode = -1;
         if (tcMode != drivingoverhaul::assistModeFromInt(lastTcMode)) {
             if (g_lastAssistVehicle.valid())
@@ -1944,12 +2006,23 @@ void scriptMain() {
                 if (escPower < targetPower)
                     targetPower = escPower;
             }
+            // Launch control owns the torque while it is holding the revs or
+            // launching; the TC low-speed cut would otherwise fight it.
+            if (launchActive)
+                targetPower = launch.powerScale;
             if (assistInput.handbrake)
                 g_smoothedPowerScale = 1.0f;
 
-            const float rate = targetPower < g_smoothedPowerScale ? 0.30f : 0.08f;
-            g_smoothedPowerScale +=
-                (targetPower - g_smoothedPowerScale) * rate;
+            if (launchActive) {
+                // The limiter and the crackle cuts must land on the exact frame;
+                // smoothing would blur them into a constant torque cut.
+                g_smoothedPowerScale = targetPower;
+            } else {
+                const float rate =
+                    targetPower < g_smoothedPowerScale ? 0.30f : 0.08f;
+                g_smoothedPowerScale +=
+                    (targetPower - g_smoothedPowerScale) * rate;
+            }
             if (std::fabs(g_smoothedPowerScale - 1.0f) < 0.002f)
                 g_smoothedPowerScale = 1.0f;
 
