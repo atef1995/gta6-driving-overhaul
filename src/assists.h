@@ -17,11 +17,12 @@ struct AssistInput {
     float slipDegrees;
     float wheelTraction;
     bool onGround;
+    bool handbrake;
 };
 
 struct AssistOutput {
     float powerScale;
-    float stabilityForce;
+    float stabilityCut;
 };
 
 inline AssistMode assistModeFromInt(int value) {
@@ -61,6 +62,12 @@ inline float clamp01(float value) {
 inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
                                    const AssistInput& in) {
     AssistOutput out{1.0f, 0.0f};
+
+    // A handbrake pull is a deliberate request to rotate the car. TC/SC must
+    // never fight it, otherwise the car snaps back to grip mid-slide.
+    if (in.handbrake)
+        return out;
+
     const float throttle = clamp01(in.throttle);
 
     if (tc != AssistMode::Off && tc != AssistMode::Default &&
@@ -79,12 +86,15 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
         }
     }
 
+    // ESC does not add a fake grip force. It trims engine power when the car
+    // is already sliding, which is the part a script can do without per-wheel
+    // brakes. Handbrake and low speed are excluded above.
     if (sc != AssistMode::Off && sc != AssistMode::Default &&
         in.onGround && in.speedMps > 4.0f && std::isfinite(in.slipDegrees)) {
-        const float threshold = sc == AssistMode::Normal ? 4.0f : 8.0f;
+        const float threshold = sc == AssistMode::Normal ? 5.0f : 9.0f;
         if (in.slipDegrees > threshold) {
             const float t = clamp01((in.slipDegrees - threshold) / 18.0f);
-            out.stabilityForce = t * (sc == AssistMode::Normal ? 1.0f : 0.5f);
+            out.stabilityCut = t * (sc == AssistMode::Normal ? 1.0f : 0.55f);
         }
     }
 

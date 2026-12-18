@@ -103,6 +103,7 @@ std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)}
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
+float g_smoothedPowerScale = 1.0f;
 
 char g_iniPath[MAX_PATH] = {};
 
@@ -401,6 +402,7 @@ void saveConfig() {
 }
 
 float vehicleBrake(Entity vehicle);
+float vehicleHandbrake(Entity vehicle);
 float vehicleSteering(Entity vehicle);
 float wheelTraction(Entity vehicle);
 
@@ -448,6 +450,7 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
     sample.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
     sample.throttle = g_rightTrigger.load(std::memory_order_relaxed);
     sample.brake = vehicleBrake(vehicle);
+    sample.handbrake = vehicleHandbrake(vehicle);
     sample.steer = vehicleSteering(vehicle);
     sample.gear = gear;
     sample.firstGear = firstGear;
@@ -455,8 +458,8 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
     sample.wheelTraction = wheelTraction(vehicle);
     sample.tcMode = tc;
     sample.scMode = sc;
-    sample.powerScale = assist.powerScale;
-    sample.stabilityForce = assist.stabilityForce;
+    sample.powerScale = g_smoothedPowerScale;
+    sample.stabilityCut = assist.stabilityCut;
     sample.hoodCamera = g_hoodCamActive;
     g_telemetryFile << drivingoverhaul::telemetryLine(sample);
     g_telemetryFile.flush();
@@ -1417,6 +1420,11 @@ float vehicleBrake(Entity vehicle) {
     return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
 }
 
+float vehicleHandbrake(Entity vehicle) {
+    const float value = vehicleControl(vehicle, 0x281E61A5u);
+    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
+}
+
 float vehicleSteering(Entity vehicle) {
     static const bool available =
         nativeExists(0x44C7D18B3358FD04ull) != 0;
@@ -1572,6 +1580,7 @@ void scriptMain() {
                     g_lastAssistVehicle, 1.0f);
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
+            g_smoothedPowerScale = 1.0f;
             lastTcMode = static_cast<int>(tcMode);
         }
 
@@ -1583,9 +1592,25 @@ void scriptMain() {
             assistInput.slipDegrees = slip;
             assistInput.wheelTraction = wheelTraction(vehicle);
             assistInput.onGround = onGround;
+            assistInput.handbrake = vehicleHandbrake(vehicle) > 0.1f;
 
             const drivingoverhaul::AssistOutput assist =
                 drivingoverhaul::computeAssists(tcMode, scMode, assistInput);
+
+            float targetPower = assist.powerScale;
+            if (assist.stabilityCut > 0.0f) {
+                const float escPower = 1.0f - 0.35f * assist.stabilityCut;
+                if (escPower < targetPower)
+                    targetPower = escPower;
+            }
+            if (assistInput.handbrake)
+                g_smoothedPowerScale = 1.0f;
+
+            const float rate = targetPower < g_smoothedPowerScale ? 0.30f : 0.08f;
+            g_smoothedPowerScale +=
+                (targetPower - g_smoothedPowerScale) * rate;
+            if (std::fabs(g_smoothedPowerScale - 1.0f) < 0.002f)
+                g_smoothedPowerScale = 1.0f;
 
             writeTelemetry(vehicle, speed, slip, assist,
                            g_telemetryModel.load(std::memory_order_relaxed),
@@ -1593,45 +1618,18 @@ void scriptMain() {
                            g_telemetryFirst.load(std::memory_order_relaxed),
                            static_cast<int>(tcMode), static_cast<int>(scMode));
 
-            // Only write the torque multiplier while TC is actually cutting
-            // power. Calling it with 1.0 every frame can override a vehicle's
-            // native/base multiplier and makes cars feel faster than stock.
-            if (assist.powerScale < 0.999f) {
+            // Only write the torque multiplier while the assist is actually
+            // cutting power. Calling it with 1.0 every frame can override a
+            // vehicle's native/base multiplier and makes cars feel faster.
+            if (g_smoothedPowerScale < 0.999f) {
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
-                    vehicle, assist.powerScale);
+                    vehicle, g_smoothedPowerScale);
                 g_powerCutVehicle = vehicle;
                 g_powerCutActive = true;
             } else if (g_powerCutActive && g_powerCutVehicle == vehicle) {
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(vehicle, 1.0f);
                 g_powerCutActive = false;
                 g_powerCutVehicle = Entity{};
-            }
-
-            if (assist.stabilityForce > 0.0f) {
-                const Vector3 velocity = speedVector(vehicle);
-                const Vector3 forward =
-                    ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
-                const float forwardSpeed = velocity.x * forward.x +
-                                           velocity.y * forward.y +
-                                           velocity.z * forward.z;
-                const Vector3 lateral{velocity.x - forward.x * forwardSpeed,
-                                      velocity.y - forward.y * forwardSpeed,
-                                      0.0f};
-                const float lateralSpeed = std::sqrt(lateral.x * lateral.x +
-                                                     lateral.y * lateral.y);
-                // Acceleration in m/s^2. The previous version multiplied the
-                // raw lateral velocity by 9, which could exceed 250 m/s^2 and
-                // threw the car into the air. Keep the correction gentle.
-                if (lateralSpeed > 0.1f) {
-                    const float accel =
-                        std::fmin(4.0f, lateralSpeed * 0.8f) *
-                        assist.stabilityForce;
-                    const Vector3 force{-lateral.x / lateralSpeed * accel,
-                                        -lateral.y / lateralSpeed * accel,
-                                        0.0f};
-                    ENTITY::APPLY_FORCE_TO_ENTITY_CENTER_OF_MASS(
-                        vehicle, 1, force, false, false, true, false);
-                }
             }
 
             if (!(g_lastAssistVehicle == vehicle)) {
@@ -1641,12 +1639,14 @@ void scriptMain() {
                 g_lastAssistVehicle = vehicle;
                 g_powerCutActive = false;
                 g_powerCutVehicle = Entity{};
+                g_smoothedPowerScale = 1.0f;
             }
         } else if (g_lastAssistVehicle.valid()) {
             VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle, 1.0f);
             g_lastAssistVehicle = Entity{};
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
+            g_smoothedPowerScale = 1.0f;
         }
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {

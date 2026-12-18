@@ -79,9 +79,9 @@ Menu values:
 
 Enable **Telemetry log** in F11, then drive. The CSV contains:
 
-`time_ms, model, speed_mps, speed_kph, rpm_share, throttle, brake, steer,
-gear, first_gear, slip_deg, wheel_traction, tc_mode, sc_mode, power_scale,
-stability_force, hood_camera`
+`time_ms, model, speed_mps, speed_kph, rpm_share, throttle, brake, handbrake,
+steer, gear, first_gear, slip_deg, wheel_traction, tc_mode, sc_mode,
+power_scale, stability_cut, hood_camera`
 
 It is written next to `DrivingOverhaul.ini` as
 `DrivingOverhaul-telemetry.csv`, 10 samples per second while seated. Use it to
