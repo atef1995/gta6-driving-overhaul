@@ -69,10 +69,13 @@ Menu values:
 - **Show HUD** — show or hide the driving overlay.
 - **Traction control** — Default, Normal, Sport or Off.
 - **Stability control** — Default, Normal, Sport or Off.
+- **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
+- **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
 - **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
+- **HUD style** — Bar or Circular (compact tachometer).
 - **Reset defaults** — restores all settings.
 
 ### Telemetry log

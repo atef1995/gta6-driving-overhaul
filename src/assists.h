@@ -20,6 +20,13 @@ struct AssistInput {
     bool handbrake;
 };
 
+struct AssistConfig {
+    float tcCutNormal = 0.25f;
+    float tcCutSport = 0.60f;
+    float scSlipNormal = 5.0f;
+    float scSlipSport = 9.0f;
+};
+
 struct AssistOutput {
     float powerScale;
     float stabilityCut;
@@ -60,7 +67,8 @@ inline float clamp01(float value) {
 }
 
 inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
-                                   const AssistInput& in) {
+                                   const AssistInput& in,
+                                   const AssistConfig& config = AssistConfig{}) {
     AssistOutput out{1.0f, 0.0f};
 
     // A handbrake pull is a deliberate request to rotate the car. TC/SC must
@@ -77,12 +85,16 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
                                    in.wheelTraction <= 1.25f;
         if (tractionKnown && in.wheelTraction <
                                  (tc == AssistMode::Normal ? 0.45f : 0.30f)) {
-            out.powerScale = tc == AssistMode::Normal ? 0.25f : 0.60f;
+            out.powerScale = tc == AssistMode::Normal
+                                 ? config.tcCutNormal
+                                 : config.tcCutSport;
         } else {
             const float launchSpeed = tc == AssistMode::Normal ? 12.0f : 6.0f;
             const float launchFloor = tc == AssistMode::Normal ? 0.45f : 0.65f;
             if (in.speedMps < launchSpeed && throttle > launchFloor)
-                out.powerScale = tc == AssistMode::Normal ? 0.40f : 0.75f;
+                out.powerScale = tc == AssistMode::Normal
+                                     ? config.tcCutNormal + 0.15f
+                                     : config.tcCutSport + 0.15f;
         }
     }
 
@@ -91,7 +103,9 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
     // brakes. Handbrake and low speed are excluded above.
     if (sc != AssistMode::Off && sc != AssistMode::Default &&
         in.onGround && in.speedMps > 4.0f && std::isfinite(in.slipDegrees)) {
-        const float threshold = sc == AssistMode::Normal ? 5.0f : 9.0f;
+        const float threshold = sc == AssistMode::Normal
+                                    ? config.scSlipNormal
+                                    : config.scSlipSport;
         if (in.slipDegrees > threshold) {
             const float t = clamp01((in.slipDegrees - threshold) / 18.0f);
             out.stabilityCut = t * (sc == AssistMode::Normal ? 1.0f : 0.55f);

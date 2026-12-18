@@ -100,6 +100,11 @@ std::uint64_t g_lastTelemetryWrite = 0;
 
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
+std::atomic<float> g_tcCutNormal{0.25f};
+std::atomic<float> g_tcCutSport{0.60f};
+std::atomic<float> g_scSlipNormal{5.0f};
+std::atomic<float> g_scSlipSport{9.0f};
+std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
@@ -237,6 +242,11 @@ void resetConfig() {
     g_showHud.store(true);
     g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
     g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
+    g_tcCutNormal.store(0.25f);
+    g_tcCutSport.store(0.60f);
+    g_scSlipNormal.store(5.0f);
+    g_scSlipSport.store(9.0f);
+    g_hudStyle.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
     g_devMode.store(false);
@@ -265,6 +275,11 @@ void loadConfig() {
     bool showHud = true;
     int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
     int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
+    float tcCutNormal = 0.25f;
+    float tcCutSport = 0.60f;
+    float scSlipNormal = 5.0f;
+    float scSlipSport = 9.0f;
+    int hudStyle = 0;
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -302,6 +317,16 @@ void loadConfig() {
             tcMode = readInt(value, tcMode);
         else if (key == "sc_mode")
             scMode = readInt(value, scMode);
+        else if (key == "tc_cut_normal")
+            tcCutNormal = readFloat(value, tcCutNormal);
+        else if (key == "tc_cut_sport")
+            tcCutSport = readFloat(value, tcCutSport);
+        else if (key == "sc_slip_normal")
+            scSlipNormal = readFloat(value, scSlipNormal);
+        else if (key == "sc_slip_sport")
+            scSlipSport = readFloat(value, scSlipSport);
+        else if (key == "hud_style")
+            hudStyle = readInt(value, hudStyle);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
         else if (key == "hud_key")
@@ -330,6 +355,11 @@ void loadConfig() {
     driveMode = driveMode < 0 || driveMode > 2 ? kModeNormal : driveMode;
     tcMode = tcMode < 0 || tcMode > 3 ? 1 : tcMode;
     scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
+    tcCutNormal = clampValue(tcCutNormal, 0.05f, 0.90f);
+    tcCutSport = clampValue(tcCutSport, 0.05f, 0.90f);
+    scSlipNormal = clampValue(scSlipNormal, 2.0f, 20.0f);
+    scSlipSport = clampValue(scSlipSport, 2.0f, 20.0f);
+    hudStyle = hudStyle == 1 ? 1 : 0;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
     if (hudKey <= 0 || hudKey > 0xFF)
@@ -353,6 +383,11 @@ void loadConfig() {
     g_showHud.store(showHud);
     g_tcMode.store(tcMode);
     g_scMode.store(scMode);
+    g_tcCutNormal.store(tcCutNormal);
+    g_tcCutSport.store(tcCutSport);
+    g_scSlipNormal.store(scSlipNormal);
+    g_scSlipSport.store(scSlipSport);
+    g_hudStyle.store(hudStyle);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
     g_devMode.store(devMode);
@@ -384,6 +419,11 @@ void saveConfig() {
     file << "show_hud=" << (g_showHud.load() ? 1 : 0) << "\n";
     file << "tc_mode=" << g_tcMode.load() << "\n";
     file << "sc_mode=" << g_scMode.load() << "\n";
+    file << "tc_cut_normal=" << g_tcCutNormal.load() << "\n";
+    file << "tc_cut_sport=" << g_tcCutSport.load() << "\n";
+    file << "sc_slip_normal=" << g_scSlipNormal.load() << "\n";
+    file << "sc_slip_sport=" << g_scSlipSport.load() << "\n";
+    file << "hud_style=" << g_hudStyle.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
     file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
@@ -545,6 +585,30 @@ void adjustMenuItem(int direction) {
         g_configDirty.store(true);
         break;
     case 14:
+        g_tcCutNormal.store(clampValue(g_tcCutNormal.load() + direction * 0.01f,
+                                       0.05f, 0.90f));
+        g_configDirty.store(true);
+        break;
+    case 15:
+        g_tcCutSport.store(clampValue(g_tcCutSport.load() + direction * 0.01f,
+                                      0.05f, 0.90f));
+        g_configDirty.store(true);
+        break;
+    case 16:
+        g_scSlipNormal.store(clampValue(g_scSlipNormal.load() + direction * 0.5f,
+                                        2.0f, 20.0f));
+        g_configDirty.store(true);
+        break;
+    case 17:
+        g_scSlipSport.store(clampValue(g_scSlipSport.load() + direction * 0.5f,
+                                       2.0f, 20.0f));
+        g_configDirty.store(true);
+        break;
+    case 18:
+        g_hudStyle.store(g_hudStyle.load() == 0 ? 1 : 0);
+        g_configDirty.store(true);
+        break;
+    case 19:
         if (direction != 0)
             resetConfig();
         break;
@@ -954,13 +1018,13 @@ void onUnload() {
     removeHook();
 }
 
-constexpr int kMenuItemCount = 15;
+constexpr int kMenuItemCount = 20;
 
 void drawMenu() {
     const float x = 0.03f;
     const float y = 0.13f;
     const float w = 0.46f;
-    const float h = 0.52f;
+    const float h = 0.58f;
 
     drawRect(x, y, w, h, 0x101418EE);
     drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.026f, 0xFFFFFFFF, 0);
@@ -969,15 +1033,17 @@ void drawMenu() {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
         "Traction control", "Stability control", "Hood camera key",
-        "HUD key", "Telemetry log", "Dev mode", "Reset defaults"
+        "HUD key", "Telemetry log", "Dev mode", "TC cut Normal",
+        "TC cut Sport", "SC slip Normal", "SC slip Sport", "HUD style",
+        "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
     const int binding = g_bindingItem.load(std::memory_order_relaxed);
     for (int i = 0; i < kMenuItemCount; ++i) {
-        const float lineY = y + 0.050f + static_cast<float>(i) * 0.028f;
+        const float lineY = y + 0.050f + static_cast<float>(i) * 0.021f;
         if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.024f, 0xFFFFFF38);
+            drawRect(x + 0.008f, lineY - 0.002f, w - 0.016f, 0.019f, 0xFFFFFF38);
 
         char value[32] = {};
         char labelBuffer[32] = {};
@@ -1054,6 +1120,28 @@ void drawMenu() {
                           g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
             break;
         case 14:
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_tcCutNormal.load(std::memory_order_relaxed));
+            break;
+        case 15:
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_tcCutSport.load(std::memory_order_relaxed));
+            break;
+        case 16:
+            std::snprintf(value, sizeof(value), "%.1f",
+                          g_scSlipNormal.load(std::memory_order_relaxed));
+            break;
+        case 17:
+            std::snprintf(value, sizeof(value), "%.1f",
+                          g_scSlipSport.load(std::memory_order_relaxed));
+            break;
+        case 18:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_hudStyle.load(std::memory_order_relaxed) == 0
+                              ? "Bar"
+                              : "Circular");
+            break;
+        case 19:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -1079,10 +1167,104 @@ void drawMenu() {
              x + 0.014f, y + h - 0.024f, 0.012f, 0xB0B0B0FF, 0);
 }
 
+void drawCircularHud() {
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    const float rpm = clampValue(
+        g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float throttle = clampValue(
+        g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
+    const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
+    const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
+
+    const uint32_t accent = mode == kModeManual
+                                ? 0x00B4FFFF
+                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
+    const char* modeName = mode == kModeManual
+                               ? "MANUAL"
+                               : (mode == kModeSport ? "SPORT" : "NORMAL");
+
+    const float x = 0.800f;
+    const float y = 0.790f;
+    const float w = 0.190f;
+    const float h = 0.190f;
+    const float cx = x + w * 0.5f;
+    const float cy = y + h * 0.52f;
+    const float radius = w * 0.34f;
+
+    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
+    drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
+    drawRect(x, y, w, h, 0x07080AFF);
+    drawRect(x, y, w, 0.003f, accent);
+    drawText(modeName, cx, y + 0.010f, 0.011f, accent, 1);
+
+    char gearText[8] = {};
+    if (engaged < first)
+        std::snprintf(gearText, sizeof(gearText), "R");
+    else
+        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
+
+    const int segments = 30;
+    int lit = static_cast<int>(rpm * static_cast<float>(segments) + 0.5f);
+    if (lit < 0)
+        lit = 0;
+    if (lit > segments)
+        lit = segments;
+
+    static const float kPi = 3.1415926535f;
+    for (int i = 0; i < segments; ++i) {
+        const float angle =
+            (140.0f + static_cast<float>(i) * (280.0f /
+                                               static_cast<float>(segments))) *
+            kPi / 180.0f;
+        const float px = cx + std::cos(angle) * radius;
+        const float py = cy + std::sin(angle) * radius;
+
+        uint32_t colour = 0x262626FF;
+        if (i < lit) {
+            colour = 0x32D74BFF;
+            if (i >= segments - 5)
+                colour = 0xFF1A1AFF;
+            else if (i >= segments - 10)
+                colour = 0xFF8C00FF;
+        } else if (i >= segments - 5) {
+            colour = 0x3A1010FF;
+        } else if (i >= segments - 10) {
+            colour = 0x3A2A10FF;
+        }
+        drawRect(px - 0.0032f, py - 0.0032f, 0.0064f, 0.0064f, colour);
+    }
+
+    drawText(gearText, cx, cy - 0.028f, 0.046f, 0xFFFFFFFF, 1);
+    drawText("GEAR", cx, cy + 0.020f, 0.008f, 0x93A1B2FF, 1);
+
+    char speedText[16] = {};
+    std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
+    drawText(speedText, cx, y + h - 0.040f, 0.016f, 0xFFFFFFFF, 1);
+    drawText(metric ? "KM/H" : "MPH", cx, y + h - 0.021f, 0.008f,
+             0x93A1B2FF, 1);
+
+    const float throttleX = x + 0.022f;
+    const float throttleW = w - 0.044f;
+    const float throttleY = y + h - 0.012f;
+    drawRect(throttleX, throttleY, throttleW, 0.004f, 0x33363CFF);
+    drawRect(throttleX, throttleY, throttleW * throttle, 0.004f, 0x35D07FFF);
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
         return;
+
+    if (g_hudStyle.load(std::memory_order_relaxed) == 1) {
+        drawCircularHud();
+        return;
+    }
 
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
@@ -1356,7 +1538,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             toggleTelemetryLog();
         else if (selected == 13)
             adjustMenuItem(1);
-        else if (selected == 14)
+        else if (selected >= 14 && selected <= 18)
+            adjustMenuItem(1);
+        else if (selected == 19)
             resetConfig();
         break;
     case VK_BACK:
@@ -1594,8 +1778,14 @@ void scriptMain() {
             assistInput.onGround = onGround;
             assistInput.handbrake = vehicleHandbrake(vehicle) > 0.1f;
 
+            const drivingoverhaul::AssistConfig assistConfig{
+                g_tcCutNormal.load(std::memory_order_relaxed),
+                g_tcCutSport.load(std::memory_order_relaxed),
+                g_scSlipNormal.load(std::memory_order_relaxed),
+                g_scSlipSport.load(std::memory_order_relaxed)};
             const drivingoverhaul::AssistOutput assist =
-                drivingoverhaul::computeAssists(tcMode, scMode, assistInput);
+                drivingoverhaul::computeAssists(tcMode, scMode, assistInput,
+                                                assistConfig);
 
             float targetPower = assist.powerScale;
             if (assist.stabilityCut > 0.0f) {
