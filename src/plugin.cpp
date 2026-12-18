@@ -6,6 +6,7 @@
 #include "update.h"
 #include "telemetry.h"
 #include "launch_control.h"
+#include "brakes.h"
 
 #include <atomic>
 #include <cmath>
@@ -113,6 +114,11 @@ std::atomic<float> g_launchRpm{0.60f};
 std::atomic<int> g_launchState{
     static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
 Entity g_launchOverrideVehicle{};
+std::atomic<float> g_brakeStrength{1.0f};  // 1.0 = stock
+std::atomic<float> g_brakeBias{0.0f};      // 0 = stock, -1 rear, +1 front
+Entity g_brakeVehicle{};
+bool g_brakeApplied = false;
+bool g_brakeHandbrakePulsed = false;
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
@@ -266,6 +272,8 @@ void resetConfig() {
     g_telemetryEnabled.store(false);
     g_launchEnabled.store(false);
     g_launchRpm.store(0.60f);
+    g_brakeStrength.store(1.0f);
+    g_brakeBias.store(0.0f);
     g_configDirty.store(true);
 }
 
@@ -302,6 +310,8 @@ void loadConfig() {
     bool telemetryLog = false;
     bool launchControl = false;
     float launchRpm = 0.60f;
+    float brakeStrength = 1.0f;
+    float brakeBias = 0.0f;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -362,6 +372,10 @@ void loadConfig() {
             launchControl = readBool(value, launchControl);
         else if (key == "launch_rpm")
             launchRpm = readFloat(value, launchRpm);
+        else if (key == "brake_strength")
+            brakeStrength = readFloat(value, brakeStrength);
+        else if (key == "brake_bias")
+            brakeBias = readFloat(value, brakeBias);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -381,6 +395,8 @@ void loadConfig() {
     scSlipNormal = clampValue(scSlipNormal, 2.0f, 20.0f);
     scSlipSport = clampValue(scSlipSport, 2.0f, 20.0f);
     launchRpm = clampValue(launchRpm, 0.40f, 0.90f);
+    brakeStrength = clampValue(brakeStrength, 0.50f, 3.00f);
+    brakeBias = clampValue(brakeBias, -1.00f, 1.00f);
     hudStyle = hudStyle == 1 ? 1 : 0;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
@@ -421,6 +437,8 @@ void loadConfig() {
     g_telemetryEnabled.store(telemetryLog);
     g_launchEnabled.store(launchControl);
     g_launchRpm.store(launchRpm);
+    g_brakeStrength.store(brakeStrength);
+    g_brakeBias.store(brakeBias);
 }
 
 void saveConfig() {
@@ -460,6 +478,8 @@ void saveConfig() {
     file << "telemetry_log=" << (g_telemetryEnabled.load() ? 1 : 0) << "\n";
     file << "launch_control=" << (g_launchEnabled.load() ? 1 : 0) << "\n";
     file << "launch_rpm=" << g_launchRpm.load() << "\n";
+    file << "brake_strength=" << g_brakeStrength.load() << "\n";
+    file << "brake_bias=" << g_brakeBias.load() << "\n";
     file.flush();
     const bool written = file.good();
     file.close();
@@ -652,6 +672,16 @@ void adjustMenuItem(int item, int direction) {
         break;
     case 22:
         g_speedUnit.store((g_speedUnit.load() + 1) % 3);
+        g_configDirty.store(true);
+        break;
+    case 23:
+        g_brakeStrength.store(clampValue(g_brakeStrength.load() + direction * 0.05f,
+                                         0.50f, 3.00f));
+        g_configDirty.store(true);
+        break;
+    case 24:
+        g_brakeBias.store(clampValue(g_brakeBias.load() + direction * 0.05f,
+                                     -1.00f, 1.00f));
         g_configDirty.store(true);
         break;
     default:
@@ -1072,19 +1102,21 @@ void onUnload() {
 enum MenuPage {
     kPageDriving = 0,
     kPageAssists = 1,
-    kPageDisplay = 2,
-    kPageSystem = 3,
-    kPageCount = 4
+    kPageBrakes = 2,
+    kPageDisplay = 3,
+    kPageSystem = 4,
+    kPageCount = 5
 };
 
 constexpr int kPageItems[kPageCount][8] = {
     {0, 1, 2, 3, 4, 5, 6, -1},
     {8, 9, 20, 21, 14, 15, 16, 17},
+    {23, 24, -1, -1, -1, -1, -1, -1},
     {7, 10, 11, 18, 22, 12, 13, -1},
     {19, -1, -1, -1, -1, -1, -1, -1}
 };
-constexpr const char* kPageNames[kPageCount] = {"Drive", "Assists", "Display",
-                                                "System"};
+constexpr const char* kPageNames[kPageCount] = {"Drive", "Assists", "Brakes",
+                                                "Display", "System"};
 
 int pageItemCount(int page) {
     if (page < 0 || page >= kPageCount)
@@ -1286,6 +1318,16 @@ void drawMenu() {
                           unit == 1 ? "KM/H" : (unit == 2 ? "MPH" : "Auto"));
             break;
         }
+        case 23:
+            label = "Brake strength";
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_brakeStrength.load(std::memory_order_relaxed));
+            break;
+        case 24:
+            label = "Brake bias";
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_brakeBias.load(std::memory_order_relaxed));
+            break;
         default:
             break;
         }
@@ -1758,7 +1800,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     case VK_RETURN:
         if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
             item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-            item == 22 || (item >= 14 && item <= 18))
+            item == 22 || item == 23 || item == 24 ||
+            (item >= 14 && item <= 18))
             adjustMenuItem(item, 1);
         else if (item == 5 || item == 6 || item == 10 || item == 11)
             g_bindingItem.store(item, std::memory_order_relaxed);
@@ -1868,6 +1911,14 @@ void scriptMain() {
     uint64_t noGameBaseSince = 0;
     bool loggedBridge = false;
     for (;;) {
+        static uint64_t lastFrameMs = 0;
+        const uint64_t frameNow = GetTickCount64();
+        const float dtSec =
+            lastFrameMs == 0
+                ? 0.0f
+                : std::fmin(static_cast<float>(frameNow - lastFrameMs) / 1000.0f, 0.1f);
+        lastFrameMs = frameNow;
+
         if (!g_configLoaded.load(std::memory_order_relaxed)) {
             loadConfig();
             g_configLoaded.store(true, std::memory_order_relaxed);
@@ -2132,7 +2183,68 @@ void scriptMain() {
                 g_powerCutVehicle = Entity{};
             }
 
+            // Brake assist. Skipped while launch control owns the inputs (it
+            // writes brake/handbrake itself), and completely inert at stock
+            // strength 1.0 / bias 0.0.
+            const float brakeStrength =
+                g_brakeStrength.load(std::memory_order_relaxed);
+            const float brakeBias = g_brakeBias.load(std::memory_order_relaxed);
+            const bool brakeAssistEnabled =
+                std::fabs(brakeStrength - 1.0f) >= 0.02f ||
+                std::fabs(brakeBias) >= 0.05f;
+            drivingoverhaul::BrakeAssistOutput brakeOut{};
+            if (!launchActive && brakeAssistEnabled) {
+                brakeOut = drivingoverhaul::computeBrakeAssist(
+                    vehicleBrake(vehicle), vehicleThrottle(vehicle), speed,
+                    brakeStrength, brakeBias, dtSec);
+            }
+
+            if (brakeOut.active) {
+                vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, vehicle,
+                                 brakeOut.brakeAmount);
+                g_brakeVehicle = vehicle;
+                g_brakeApplied = true;
+
+                if (brakeOut.speedScale < 0.999f) {
+                    Vector3 velocity = speedVector(vehicle);
+                    // The velocity getter is unnamed in the SDK and returns a
+                    // zero vector when it is missing; never write that back or
+                    // the car would stop dead.
+                    const float magnitude = std::sqrt(
+                        velocity.x * velocity.x + velocity.y * velocity.y +
+                        velocity.z * velocity.z);
+                    if (std::isfinite(magnitude) && magnitude > 0.5f) {
+                        velocity.x *= brakeOut.speedScale;
+                        velocity.y *= brakeOut.speedScale;
+                        velocity.z *= brakeOut.speedScale;
+                        ENTITY::SET_ENTITY_VELOCITY(vehicle, velocity);
+                    }
+                }
+
+                if (brakeOut.pulseHandbrake) {
+                    VEHICLE::SET_VEHICLE_HANDBRAKE(vehicle, TRUE);
+                    g_brakeHandbrakePulsed = true;
+                } else if (g_brakeHandbrakePulsed && !assistInput.handbrake) {
+                    VEHICLE::SET_VEHICLE_HANDBRAKE(vehicle, FALSE);
+                    g_brakeHandbrakePulsed = false;
+                }
+            } else if (g_brakeApplied && g_brakeVehicle == vehicle) {
+                vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, vehicle, 0.0f);
+                g_brakeApplied = false;
+                if (g_brakeHandbrakePulsed) {
+                    VEHICLE::SET_VEHICLE_HANDBRAKE(vehicle, FALSE);
+                    g_brakeHandbrakePulsed = false;
+                }
+            }
+
             if (!(g_lastAssistVehicle == vehicle)) {
+                if (g_brakeApplied && g_lastAssistVehicle.valid()) {
+                    // The brake is applied to the previous car, not the new one.
+                    vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, g_lastAssistVehicle,
+                                     0.0f);
+                    g_brakeApplied = false;
+                    g_brakeVehicle = Entity{};
+                }
                 if (g_lastAssistVehicle.valid())
                     VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                         g_lastAssistVehicle, 1.0f);
@@ -2142,6 +2254,14 @@ void scriptMain() {
                 g_smoothedPowerScale = 1.0f;
             }
         } else if (g_lastAssistVehicle.valid()) {
+            if (g_brakeApplied && g_brakeVehicle == g_lastAssistVehicle)
+                vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, g_lastAssistVehicle, 0.0f);
+            if (g_brakeHandbrakePulsed) {
+                VEHICLE::SET_VEHICLE_HANDBRAKE(g_lastAssistVehicle, FALSE);
+                g_brakeHandbrakePulsed = false;
+            }
+            g_brakeApplied = false;
+            g_brakeVehicle = Entity{};
             VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle, 1.0f);
             g_lastAssistVehicle = Entity{};
             g_powerCutActive = false;
