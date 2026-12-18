@@ -5,6 +5,7 @@
 #include "hood_camera.h"
 #include "update.h"
 #include "telemetry.h"
+#include "launch_control.h"
 
 #include <atomic>
 #include <cmath>
@@ -106,6 +107,10 @@ std::atomic<float> g_tcCutSport{0.60f};
 std::atomic<float> g_scSlipNormal{5.0f};
 std::atomic<float> g_scSlipSport{9.0f};
 std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular
+std::atomic<bool> g_launchEnabled{false};
+std::atomic<float> g_launchRpm{0.60f};
+std::atomic<int> g_launchState{
+    static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
@@ -256,6 +261,8 @@ void resetConfig() {
     g_hoodOffsetSide.store(0.0f);
     g_hoodOffsetUp.store(0.15f);
     g_telemetryEnabled.store(false);
+    g_launchEnabled.store(false);
+    g_launchRpm.store(0.60f);
     g_configDirty.store(true);
 }
 
@@ -289,6 +296,8 @@ void loadConfig() {
     float hoodOffsetSide = 0.0f;
     float hoodOffsetUp = 0.15f;
     bool telemetryLog = false;
+    bool launchControl = false;
+    float launchRpm = 0.60f;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -343,6 +352,10 @@ void loadConfig() {
             hoodOffsetUp = readFloat(value, hoodOffsetUp);
         else if (key == "telemetry_log")
             telemetryLog = readBool(value, telemetryLog);
+        else if (key == "launch_control")
+            launchControl = readBool(value, launchControl);
+        else if (key == "launch_rpm")
+            launchRpm = readFloat(value, launchRpm);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -361,6 +374,7 @@ void loadConfig() {
     tcCutSport = clampValue(tcCutSport, 0.05f, 0.90f);
     scSlipNormal = clampValue(scSlipNormal, 2.0f, 20.0f);
     scSlipSport = clampValue(scSlipSport, 2.0f, 20.0f);
+    launchRpm = clampValue(launchRpm, 0.40f, 0.90f);
     hudStyle = hudStyle == 1 ? 1 : 0;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
@@ -397,6 +411,8 @@ void loadConfig() {
     g_hoodOffsetSide.store(hoodOffsetSide);
     g_hoodOffsetUp.store(hoodOffsetUp);
     g_telemetryEnabled.store(telemetryLog);
+    g_launchEnabled.store(launchControl);
+    g_launchRpm.store(launchRpm);
 }
 
 void saveConfig() {
@@ -433,6 +449,8 @@ void saveConfig() {
     file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
     file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
     file << "telemetry_log=" << (g_telemetryEnabled.load() ? 1 : 0) << "\n";
+    file << "launch_control=" << (g_launchEnabled.load() ? 1 : 0) << "\n";
+    file << "launch_rpm=" << g_launchRpm.load() << "\n";
     file.flush();
     const bool written = file.good();
     file.close();
