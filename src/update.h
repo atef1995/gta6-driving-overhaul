@@ -5,7 +5,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr const char* kCurrentVersion = "0.1.3";
+inline constexpr const char* kCurrentVersion = "0.1.4";
 
 struct Version {
     int major = 0;

@@ -145,7 +145,7 @@ load at the next start. This includes the drive mode (Normal/Sport/Manual),
 traction and stability modes, key bindings, HUD visibility, hood-camera offsets
 and dev mode. The file is written through a temporary file so a crash during a
 save cannot leave it truncated. On startup the plugin asks GitHub for the latest
-release once; if it is newer than `0.1.3`, a notification names the available
+release once; if it is newer than `0.1.4`, a notification names the available
 version. It never downloads or installs anything.
 
 ## Build
