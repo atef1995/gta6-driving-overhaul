@@ -84,6 +84,11 @@ to change a value, and **Enter** to toggle or bind a key.
   away without a burnout.
 - **Launch RPM** — revs launch control holds, as a share of the redline
   (default 0.60, range 0.40-0.90).
+- **Brake strength** — 0.50-3.00 (stock 1.00) multiplies the brake input; above
+  1.00 it also bleeds speed, so the extra force is real deceleration.
+- **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves stopping
+  authority forward; past -0.35 it pulses the handbrake for rotation. Both at
+  stock values leave the car untouched.
 - **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
@@ -195,6 +200,8 @@ frames to identify the player's gearbox after loading.
   so a grip/downforce mod will change its feel.
 - The unnamed wheel-traction native is calibrated against build `1.0.2.1`. If it
   is unavailable the plugin falls back to the low-speed launch limit.
+- Brake assist is skipped while launch control is holding or launching, because
+  launch control writes the brake and handbrake inputs itself.
 - Launch control needs the gearbox hook (Normal, Sport and Manual all work) and
   only arms below 3 m/s. Its crackle is a torque cut, the same lever a real
   anti-lag cut pulls, so how loud it sounds depends on the car and the game
