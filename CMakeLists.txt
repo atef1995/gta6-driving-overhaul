@@ -51,3 +51,7 @@ add_test(NAME hood_camera_tests COMMAND hood_camera_tests)
 add_executable(update_tests tests/update_test.cpp src/update.cpp)
 target_include_directories(update_tests PRIVATE src)
 add_test(NAME update_tests COMMAND update_tests)
+
+add_executable(telemetry_tests tests/telemetry_test.cpp)
+target_include_directories(telemetry_tests PRIVATE src)
+add_test(NAME telemetry_tests COMMAND telemetry_tests)

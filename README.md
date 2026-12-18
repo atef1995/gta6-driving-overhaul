@@ -71,8 +71,22 @@ Menu values:
 - **Stability control** — Default, Normal, Sport or Off.
 - **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD key** — press Enter, then the key you want (default F9).
+- **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
 - **Reset defaults** — restores all settings.
+
+### Telemetry log
+
+Enable **Telemetry log** in F11, then drive. The CSV contains:
+
+`time_ms, model, speed_mps, speed_kph, rpm_share, throttle, brake, steer,
+gear, first_gear, slip_deg, wheel_traction, tc_mode, sc_mode, power_scale,
+stability_force, hood_camera`
+
+It is written next to `DrivingOverhaul.ini` as
+`DrivingOverhaul-telemetry.csv`, 10 samples per second while seated. Use it to
+compare TC Normal/Sport/Off and to check whether an assist is actually changing
+the car instead of relying on feel.
 
 ### Dev mode hood-camera offsets
 

@@ -4,6 +4,7 @@
 #include "assists.h"
 #include "hood_camera.h"
 #include "update.h"
+#include "telemetry.h"
 
 #include <atomic>
 #include <cmath>
@@ -91,6 +92,11 @@ std::atomic<unsigned> g_telemetryModel{0};
 
 std::atomic<bool> g_updateStarted{false};
 std::atomic<bool> g_updateNotified{false};
+
+std::atomic<bool> g_telemetryEnabled{false};
+std::ofstream g_telemetryFile;
+std::string g_telemetryPath;
+std::uint64_t g_lastTelemetryWrite = 0;
 
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
@@ -236,6 +242,7 @@ void resetConfig() {
     g_hoodOffsetForward.store(0.05f);
     g_hoodOffsetSide.store(0.0f);
     g_hoodOffsetUp.store(0.15f);
+    g_telemetryEnabled.store(false);
     g_configDirty.store(true);
 }
 
@@ -263,6 +270,7 @@ void loadConfig() {
     float hoodOffsetForward = 0.05f;
     float hoodOffsetSide = 0.0f;
     float hoodOffsetUp = 0.15f;
+    bool telemetryLog = false;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -305,6 +313,8 @@ void loadConfig() {
             hoodOffsetSide = readFloat(value, hoodOffsetSide);
         else if (key == "hood_offset_up")
             hoodOffsetUp = readFloat(value, hoodOffsetUp);
+        else if (key == "telemetry_log")
+            telemetryLog = readBool(value, telemetryLog);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -348,6 +358,7 @@ void loadConfig() {
     g_hoodOffsetForward.store(hoodOffsetForward);
     g_hoodOffsetSide.store(hoodOffsetSide);
     g_hoodOffsetUp.store(hoodOffsetUp);
+    g_telemetryEnabled.store(telemetryLog);
 }
 
 void saveConfig() {
@@ -378,6 +389,7 @@ void saveConfig() {
     file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
     file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
     file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
+    file << "telemetry_log=" << (g_telemetryEnabled.load() ? 1 : 0) << "\n";
     file.flush();
     const bool written = file.good();
     file.close();
@@ -386,6 +398,68 @@ void saveConfig() {
                      MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileA(temporary.c_str());
     }
+}
+
+float vehicleBrake(Entity vehicle);
+float vehicleSteering(Entity vehicle);
+float wheelTraction(Entity vehicle);
+
+void closeTelemetry() {
+    if (g_telemetryFile.is_open()) {
+        g_telemetryFile.flush();
+        g_telemetryFile.close();
+    }
+    g_lastTelemetryWrite = 0;
+}
+
+void openTelemetry() {
+    if (!g_telemetryEnabled.load(std::memory_order_relaxed) ||
+        g_telemetryPath.empty() || g_telemetryFile.is_open())
+        return;
+    g_telemetryFile.open(g_telemetryPath, std::ios::app);
+    if (!g_telemetryFile)
+        return;
+    g_telemetryFile.seekp(0, std::ios::end);
+    if (g_telemetryFile.tellp() == 0)
+        g_telemetryFile << drivingoverhaul::kTelemetryHeader;
+}
+
+void writeTelemetry(Entity vehicle, float speed, float slip,
+                    const drivingoverhaul::AssistOutput& assist,
+                    std::uint32_t model, int gear, int firstGear,
+                    int tc, int sc) {
+    if (!g_telemetryEnabled.load(std::memory_order_relaxed)) {
+        closeTelemetry();
+        return;
+    }
+    openTelemetry();
+    if (!g_telemetryFile.is_open())
+        return;
+
+    const std::uint64_t now = GetTickCount64();
+    if (g_lastTelemetryWrite != 0 && now - g_lastTelemetryWrite < 100)
+        return;
+    g_lastTelemetryWrite = now;
+
+    drivingoverhaul::TelemetrySample sample{};
+    sample.timeMs = now;
+    sample.model = model;
+    sample.speedMps = speed;
+    sample.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
+    sample.throttle = g_rightTrigger.load(std::memory_order_relaxed);
+    sample.brake = vehicleBrake(vehicle);
+    sample.steer = vehicleSteering(vehicle);
+    sample.gear = gear;
+    sample.firstGear = firstGear;
+    sample.slipDegrees = slip;
+    sample.wheelTraction = wheelTraction(vehicle);
+    sample.tcMode = tc;
+    sample.scMode = sc;
+    sample.powerScale = assist.powerScale;
+    sample.stabilityForce = assist.stabilityForce;
+    sample.hoodCamera = g_hoodCamActive;
+    g_telemetryFile << drivingoverhaul::telemetryLine(sample);
+    g_telemetryFile.flush();
 }
 
 void cycleMode() {
@@ -401,6 +475,14 @@ void toggleHud() {
     g_showHud.store(!g_showHud.load(std::memory_order_relaxed),
                     std::memory_order_relaxed);
     g_hudNotify.store(true, std::memory_order_relaxed);
+    g_configDirty.store(true, std::memory_order_relaxed);
+}
+
+void toggleTelemetryLog() {
+    const bool enabled = !g_telemetryEnabled.load(std::memory_order_relaxed);
+    g_telemetryEnabled.store(enabled, std::memory_order_relaxed);
+    if (!enabled)
+        closeTelemetry();
     g_configDirty.store(true, std::memory_order_relaxed);
 }
 
@@ -453,10 +535,13 @@ void adjustMenuItem(int direction) {
     case 11:
         break;
     case 12:
+        toggleTelemetryLog();
+        break;
+    case 13:
         g_devMode.store(!g_devMode.load());
         g_configDirty.store(true);
         break;
-    case 13:
+    case 14:
         if (direction != 0)
             resetConfig();
         break;
@@ -861,11 +946,12 @@ bool startHoodCam(Entity vehicle) {
 void onUnload() {
     stopHoodCam();
     saveConfig();
+    closeTelemetry();
     drivingoverhaul::stopUpdateCheck();
     removeHook();
 }
 
-constexpr int kMenuItemCount = 14;
+constexpr int kMenuItemCount = 15;
 
 void drawMenu() {
     const float x = 0.03f;
@@ -880,7 +966,7 @@ void drawMenu() {
         "Drive mode", "Min shift RPM", "Max shift RPM", "Throttle floor",
         "Hold first gear", "Upshift button", "Downshift button", "Show HUD",
         "Traction control", "Stability control", "Hood camera key",
-        "HUD key", "Dev mode", "Reset defaults"
+        "HUD key", "Telemetry log", "Dev mode", "Reset defaults"
     };
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
@@ -956,9 +1042,15 @@ void drawMenu() {
             break;
         case 12:
             std::snprintf(value, sizeof(value), "%s",
-                          g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
+                          g_telemetryEnabled.load(std::memory_order_relaxed)
+                              ? "Yes"
+                              : "No");
             break;
         case 13:
+            std::snprintf(value, sizeof(value), "%s",
+                          g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
+            break;
+        case 14:
             std::snprintf(value, sizeof(value), "Enter");
             break;
         default:
@@ -1258,8 +1350,10 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         else if (selected == 11)
             g_bindingItem.store(11, std::memory_order_relaxed);
         else if (selected == 12)
-            adjustMenuItem(1);
+            toggleTelemetryLog();
         else if (selected == 13)
+            adjustMenuItem(1);
+        else if (selected == 14)
             resetConfig();
         break;
     case VK_BACK:
@@ -1299,18 +1393,36 @@ Vector3 speedVector(Entity vehicle) {
 // The throttle key is 0xEA0151DC; the brake trigger reads as negative.
 // This works for keyboard and pad drivers and does not depend on ViceHook's
 // getPadState bridge, which some VISE builds do not populate.
-float vehicleThrottle(Entity vehicle) {
+float vehicleControl(Entity vehicle, std::uint32_t key) {
     static const bool available =
         nativeExists(0x2FB102F52A8CC950ull) != 0;
     if (!available)
         return NAN;
     float value = 0.0f;
     const BOOL ok = vh::invoke<BOOL>(
-        0x2FB102F52A8CC950ull, vehicle, 0xEA0151DCu,
+        0x2FB102F52A8CC950ull, vehicle, key,
         reinterpret_cast<std::uint64_t>(&value));
     if (!ok || !std::isfinite(value))
         return NAN;
-    return std::fmax(value, 0.0f);
+    return value;
+}
+
+float vehicleThrottle(Entity vehicle) {
+    const float value = vehicleControl(vehicle, 0xEA0151DCu);
+    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
+}
+
+float vehicleBrake(Entity vehicle) {
+    const float value = vehicleControl(vehicle, 0x0E83633Cu);
+    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
+}
+
+float vehicleSteering(Entity vehicle) {
+    static const bool available =
+        nativeExists(0x44C7D18B3358FD04ull) != 0;
+    if (!available || !VEHICLE::GET_PED_IN_VEHICLE_SEAT(vehicle, -1).valid())
+        return NAN;
+    return vh::invoke<float>(0x44C7D18B3358FD04ull, vehicle);
 }
 
 void scriptMain() {
@@ -1475,6 +1587,12 @@ void scriptMain() {
             const drivingoverhaul::AssistOutput assist =
                 drivingoverhaul::computeAssists(tcMode, scMode, assistInput);
 
+            writeTelemetry(vehicle, speed, slip, assist,
+                           g_telemetryModel.load(std::memory_order_relaxed),
+                           g_telemetryGear.load(std::memory_order_relaxed),
+                           g_telemetryFirst.load(std::memory_order_relaxed),
+                           static_cast<int>(tcMode), static_cast<int>(scMode));
+
             // Only write the torque multiplier while TC is actually cutting
             // power. Calling it with 1.0 every frame can override a vehicle's
             // native/base multiplier and makes cars feel faster than stock.
@@ -1576,6 +1694,11 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         if (slash != nullptr)
             std::snprintf(slash + 1, MAX_PATH - static_cast<int>(slash + 1 - g_iniPath),
                           "DrivingOverhaul.ini");
+        const std::string iniPath(g_iniPath);
+        const std::size_t separator = iniPath.find_last_of("\\/");
+        if (separator != std::string::npos)
+            g_telemetryPath = iniPath.substr(0, separator + 1) +
+                              "DrivingOverhaul-telemetry.csv";
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
         unloadHandlerRegister(module, onUnload);
@@ -1583,6 +1706,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
         saveConfig();
+        closeTelemetry();
         removeHook();
     }
     return TRUE;
