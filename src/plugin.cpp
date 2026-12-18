@@ -107,10 +107,12 @@ std::atomic<float> g_tcCutSport{0.60f};
 std::atomic<float> g_scSlipNormal{5.0f};
 std::atomic<float> g_scSlipSport{9.0f};
 std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular
+std::atomic<int> g_speedUnit{0}; // 0 auto, 1 km/h, 2 mph
 std::atomic<bool> g_launchEnabled{false};
 std::atomic<float> g_launchRpm{0.60f};
 std::atomic<int> g_launchState{
     static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
+Entity g_launchOverrideVehicle{};
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
@@ -254,6 +256,7 @@ void resetConfig() {
     g_scSlipNormal.store(5.0f);
     g_scSlipSport.store(9.0f);
     g_hudStyle.store(0);
+    g_speedUnit.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
     g_devMode.store(false);
@@ -289,6 +292,7 @@ void loadConfig() {
     float scSlipNormal = 5.0f;
     float scSlipSport = 9.0f;
     int hudStyle = 0;
+    int speedUnit = 0;
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -338,6 +342,8 @@ void loadConfig() {
             scSlipSport = readFloat(value, scSlipSport);
         else if (key == "hud_style")
             hudStyle = readInt(value, hudStyle);
+        else if (key == "speed_unit")
+            speedUnit = readInt(value, speedUnit);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
         else if (key == "hud_key")
@@ -376,6 +382,7 @@ void loadConfig() {
     scSlipSport = clampValue(scSlipSport, 2.0f, 20.0f);
     launchRpm = clampValue(launchRpm, 0.40f, 0.90f);
     hudStyle = hudStyle == 1 ? 1 : 0;
+    speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
     if (hudKey <= 0 || hudKey > 0xFF)
@@ -404,6 +411,7 @@ void loadConfig() {
     g_scSlipNormal.store(scSlipNormal);
     g_scSlipSport.store(scSlipSport);
     g_hudStyle.store(hudStyle);
+    g_speedUnit.store(speedUnit);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
     g_devMode.store(devMode);
@@ -442,6 +450,7 @@ void saveConfig() {
     file << "sc_slip_normal=" << g_scSlipNormal.load() << "\n";
     file << "sc_slip_sport=" << g_scSlipSport.load() << "\n";
     file << "hud_style=" << g_hudStyle.load() << "\n";
+    file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
     file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
@@ -641,6 +650,10 @@ void adjustMenuItem(int item, int direction) {
                                      0.40f, 0.90f));
         g_configDirty.store(true);
         break;
+    case 22:
+        g_speedUnit.store((g_speedUnit.load() + 1) % 3);
+        g_configDirty.store(true);
+        break;
     default:
         break;
     }
@@ -649,6 +662,15 @@ void adjustMenuItem(int item, int direction) {
 // The player's gearbox is the one whose update throttle follows the pad's RT.
 // This is the same signal Manual-6 uses; it is distinctive at part throttle.
 bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
+    // Launch control clamps the throttle input while it holds the revs, which
+    // breaks the "gearbox throttle follows RT" test. Freezing identification
+    // keeps the engine-speed feed alive for as long as the launch is active.
+    const int launch = g_launchState.load(std::memory_order_relaxed);
+    if (launch == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
+        launch == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
+        launch == static_cast<int>(drivingoverhaul::LaunchState::Launched))
+        return g_playerGearbox == gearbox;
+
     const uint64_t now = GetTickCount64();
 
     int kept = 0;
@@ -1058,7 +1080,7 @@ enum MenuPage {
 constexpr int kPageItems[kPageCount][8] = {
     {0, 1, 2, 3, 4, 5, 6, -1},
     {8, 9, 20, 21, 14, 15, 16, 17},
-    {7, 10, 11, 18, 12, 13, -1, -1},
+    {7, 10, 11, 18, 22, 12, 13, -1},
     {19, -1, -1, -1, -1, -1, -1, -1}
 };
 constexpr const char* kPageNames[kPageCount] = {"Drive", "Assists", "Display",
@@ -1257,6 +1279,13 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_launchRpm.load(std::memory_order_relaxed));
             break;
+        case 22: {
+            label = "Speed unit";
+            const int unit = g_speedUnit.load(std::memory_order_relaxed);
+            std::snprintf(value, sizeof(value), "%s",
+                          unit == 1 ? "KM/H" : (unit == 2 ? "MPH" : "Auto"));
+            break;
+        }
         default:
             break;
         }
@@ -1309,6 +1338,15 @@ void drawAssistChip(const char* name, int mode, float x, float y, float w) {
              accent, 2);
 }
 
+bool useMetricSpeed() {
+    const int unit = g_speedUnit.load(std::memory_order_relaxed);
+    if (unit == 1)
+        return true;
+    if (unit == 2)
+        return false;
+    return MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
+}
+
 void drawCircularHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
@@ -1321,7 +1359,7 @@ void drawCircularHud() {
     const float throttle = clampValue(
         g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
-    const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
+    const bool metric = useMetricSpeed();
     const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
 
     const uint32_t accent = mode == kModeManual
@@ -1441,7 +1479,7 @@ void drawHud() {
     const float throttle = clampValue(
         g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
-    const bool metric = MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
+    const bool metric = useMetricSpeed();
     const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
 
     static uint64_t flashUntil = 0;
@@ -1720,7 +1758,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     case VK_RETURN:
         if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
             item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-            (item >= 14 && item <= 18))
+            item == 22 || (item >= 14 && item <= 18))
             adjustMenuItem(item, 1);
         else if (item == 5 || item == 6 || item == 10 || item == 11)
             g_bindingItem.store(item, std::memory_order_relaxed);
@@ -1741,6 +1779,27 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     default:
         break;
     }
+}
+
+// VISE 1.0.2.1 research (docs/re-deep/vehicles-driving-traffic-1.0.2.1.md):
+// setting a driver's control input directly. Held every frame, the written
+// value replaces the pad's, so the limiter can dip the throttle while the
+// driver still has RT down. The keys are the same ones vehicleControl() reads:
+// brake 0x0E83633C, throttle 0xEA0151DC.
+bool setVehicleControlInput(Entity vehicle, std::uint32_t key, float value) {
+    static const bool available = nativeExists(0x67ECBD982B3D09A5ull) != 0;
+    if (!available)
+        return false;
+    vh::invoke<void>(0x67ECBD982B3D09A5ull, vehicle, key, value, 0);
+    return true;
+}
+
+bool setVehicleControlOverride(Entity vehicle, bool on) {
+    static const bool available = nativeExists(0x25E1A7CCE49C0CF5ull) != 0;
+    if (!available)
+        return false;
+    vh::invoke<void>(0x25E1A7CCE49C0CF5ull, vehicle, on ? TRUE : FALSE);
+    return true;
 }
 
 // VISE 1.0.2.1 research: VEHICLE::_GET_VEHICLE_WHEEL_TRACTION. The SDK does
@@ -1945,15 +2004,13 @@ void scriptMain() {
         const drivingoverhaul::AssistMode scMode =
             drivingoverhaul::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
 
-        float brakeInput = seated && vehicle.valid() ? vehicleBrake(vehicle) : NAN;
-        if (!std::isfinite(brakeInput))
-            brakeInput = 0.0f;
-
         drivingoverhaul::LaunchInput launchInput{};
         launchInput.enabled = g_launchEnabled.load(std::memory_order_relaxed);
         launchInput.inVehicle = seated && vehicle.valid();
-        launchInput.throttle = g_telemetryThrottle.load(std::memory_order_relaxed);
-        launchInput.brake = brakeInput;
+        // Raw triggers, not the vehicle controls: the limiter below clamps the
+        // throttle control, and the state machine must not see its own clamp.
+        launchInput.throttle = static_cast<float>(pad.rightTrigger) / 255.0f;
+        launchInput.brake = static_cast<float>(pad.leftTrigger) / 255.0f;
         launchInput.speedMps = speed;
         launchInput.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
 
@@ -1966,6 +2023,7 @@ void scriptMain() {
             launchConfig);
         g_launchState.store(static_cast<int>(launch.state),
                             std::memory_order_relaxed);
+
         const bool launchActive =
             launch.state == drivingoverhaul::LaunchState::Armed ||
             launch.state == drivingoverhaul::LaunchState::Holding ||
@@ -1983,6 +2041,21 @@ void scriptMain() {
         }
 
         if (seated && vehicle.valid()) {
+            // A torque cut cannot hold engine speed at a standstill: the game
+            // revs the engine for the burnout regardless of power. Launch
+            // control therefore writes the driver's inputs itself (VISE's
+            // 1.0.2.1 research): brake held, throttle bang-banged around the
+            // target RPM. Releasing the override hands the pad back.
+            if (launch.state == drivingoverhaul::LaunchState::Armed ||
+                launch.state == drivingoverhaul::LaunchState::Holding) {
+                const bool over = launchInput.rpmShare >= launchConfig.targetRpm;
+                setVehicleControlOverride(vehicle, true);
+                setVehicleControlInput(vehicle, 0x0E83633Cu, 1.0f);   // brake
+                setVehicleControlInput(vehicle, 0x281E61A5u, 1.0f);   // handbrake
+                setVehicleControlInput(vehicle, 0xEA0151DCu, over ? 0.0f : 1.0f);
+                g_launchOverrideVehicle = vehicle;
+            }
+
             drivingoverhaul::AssistInput assistInput{};
             assistInput.throttle =
                 g_telemetryThrottle.load(std::memory_order_relaxed);
@@ -2062,6 +2135,14 @@ void scriptMain() {
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
             g_smoothedPowerScale = 1.0f;
+        }
+
+        if (g_launchOverrideVehicle.valid() &&
+            (!seated || !vehicle.valid() ||
+             (launch.state != drivingoverhaul::LaunchState::Armed &&
+              launch.state != drivingoverhaul::LaunchState::Holding))) {
+            setVehicleControlOverride(g_launchOverrideVehicle, false);
+            g_launchOverrideVehicle = Entity{};
         }
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {

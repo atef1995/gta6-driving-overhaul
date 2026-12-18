@@ -87,6 +87,7 @@ to change a value, and **Enter** to toggle or bind a key.
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
 - **HUD style** — Bar or Circular (compact tachometer).
+- **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
 - **Reset defaults** — restores all settings.
 
 ### Telemetry log
