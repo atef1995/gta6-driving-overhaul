@@ -60,6 +60,10 @@ the HUD keeps its normal colors.
 
 Menu values:
 
+The F11 menu is split into four tabs — **Drive**, **Assists**, **Display** and
+**System**. Press **Tab** to change tab, **Up/Down** to select, **Left/Right**
+to change a value, and **Enter** to toggle or bind a key.
+
 - **Drive mode** — Normal, Sport or Manual.
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
