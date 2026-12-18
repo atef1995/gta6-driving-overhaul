@@ -45,8 +45,8 @@ Press **F11** for the settings menu:
 - Up/Down selects a row.
 - Left/Right changes the value.
 - Enter toggles Sport mode, Hold first gear, Show HUD, Traction control,
-  Stability control, starts HUD or hood-camera key binding, runs Reset defaults,
-  or starts binding the selected shift button.
+  Stability control, Launch control, starts HUD or hood-camera key binding, runs
+  Reset defaults, or starts binding the selected shift button.
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
@@ -76,6 +76,12 @@ to change a value, and **Enter** to toggle or bind a key.
 - **Stability control** — Default, Normal, Sport or Off.
 - **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
 - **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
+- **Launch control** — off by default. With it on, hold **LT + RT** at a
+  standstill to hold the revs on the launch RPM; the exhaust crackles while it
+  holds. Release LT with RT still held to launch; release RT first and the
+  attempt is cancelled.
+- **Launch RPM** — revs launch control holds, as a share of the redline
+  (default 0.60, range 0.40-0.90).
 - **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
@@ -89,7 +95,7 @@ Enable **Telemetry log** in F11, then drive. The CSV contains:
 
 `time_ms, model, speed_mps, speed_kph, rpm_share, throttle, brake, handbrake,
 steer, gear, first_gear, slip_deg, wheel_traction, tc_mode, sc_mode,
-power_scale, stability_cut, hood_camera`
+power_scale, stability_cut, hood_camera, launch_state`
 
 It is written next to `DrivingOverhaul.ini` as
 `DrivingOverhaul-telemetry.csv`, 10 samples per second while seated. Use it to
@@ -186,6 +192,11 @@ frames to identify the player's gearbox after loading.
   so a grip/downforce mod will change its feel.
 - The unnamed wheel-traction native is calibrated against build `1.0.2.1`. If it
   is unavailable the plugin falls back to the low-speed launch limit.
+- Launch control needs the gearbox hook (Normal, Sport and Manual all work) and
+  only arms below 3 m/s. Its crackle is a torque cut, the same lever a real
+  anti-lag cut pulls, so how loud it sounds depends on the car and the game
+  build. While it is holding or launching it owns the torque, so traction and
+  stability control do not intervene until the launch ends.
 
 ## Licence and credits
 
