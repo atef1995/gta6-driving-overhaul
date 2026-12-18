@@ -95,6 +95,8 @@ std::atomic<bool> g_updateNotified{false};
 std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 Entity g_lastAssistVehicle{};
+Entity g_powerCutVehicle{};
+bool g_powerCutActive = false;
 
 char g_iniPath[MAX_PATH] = {};
 
@@ -1456,6 +1458,8 @@ void scriptMain() {
             if (g_lastAssistVehicle.valid())
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                     g_lastAssistVehicle, 1.0f);
+            g_powerCutActive = false;
+            g_powerCutVehicle = Entity{};
             lastTcMode = static_cast<int>(tcMode);
         }
 
@@ -1471,13 +1475,18 @@ void scriptMain() {
             const drivingoverhaul::AssistOutput assist =
                 drivingoverhaul::computeAssists(tcMode, scMode, assistInput);
 
-            // Default leaves the game's own power state alone. Off is an
-            // explicit reset to stock power. Normal/Sport apply the cut.
-            if (tcMode == drivingoverhaul::AssistMode::Normal ||
-                tcMode == drivingoverhaul::AssistMode::Sport ||
-                tcMode == drivingoverhaul::AssistMode::Off) {
+            // Only write the torque multiplier while TC is actually cutting
+            // power. Calling it with 1.0 every frame can override a vehicle's
+            // native/base multiplier and makes cars feel faster than stock.
+            if (assist.powerScale < 0.999f) {
                 VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                     vehicle, assist.powerScale);
+                g_powerCutVehicle = vehicle;
+                g_powerCutActive = true;
+            } else if (g_powerCutActive && g_powerCutVehicle == vehicle) {
+                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(vehicle, 1.0f);
+                g_powerCutActive = false;
+                g_powerCutVehicle = Entity{};
             }
 
             if (assist.stabilityForce > 0.0f) {
@@ -1512,10 +1521,14 @@ void scriptMain() {
                     VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
                         g_lastAssistVehicle, 1.0f);
                 g_lastAssistVehicle = vehicle;
+                g_powerCutActive = false;
+                g_powerCutVehicle = Entity{};
             }
         } else if (g_lastAssistVehicle.valid()) {
             VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle, 1.0f);
             g_lastAssistVehicle = Entity{};
+            g_powerCutActive = false;
+            g_powerCutVehicle = Entity{};
         }
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
