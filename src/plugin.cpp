@@ -1293,7 +1293,7 @@ void drawCircularHud() {
                                : (mode == kModeSport ? "SPORT" : "NORMAL");
 
     const float x = 0.800f;
-    const float y = 0.790f;
+    const float y = 0.700f;
     const float w = 0.190f;
     const float h = 0.190f;
     const float cx = x + w * 0.5f;
@@ -1405,7 +1405,7 @@ void drawHud() {
                                : (mode == kModeSport ? "SPORT" : "NORMAL");
 
     const float x = 0.750f;
-    const float y = 0.800f;
+    const float y = 0.720f;
     const float w = 0.235f;
     const float h = 0.170f;
 
