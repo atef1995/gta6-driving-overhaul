@@ -54,9 +54,10 @@ Press the configured HUD key (default **F9**) to hide or show the driving HUD. P
 
 The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
-and throttle; it only appears while seated in a vehicle. When the revs first
-hit 95% of the redline, only the red zone of the RPM bar flashes; the rest of
-the HUD keeps its normal colors.
+and throttle; it only appears while seated in a vehicle. Compact **TC** and
+**SC** chips show the active assist mode (`D` default, `N` normal, `S` sport,
+`OFF`). When the revs first hit 95% of the redline, only the red zone of the
+RPM bar flashes; the rest of the HUD keeps its normal colours.
 
 Menu values:
 

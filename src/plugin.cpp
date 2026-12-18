@@ -1057,8 +1057,11 @@ void drawMenu() {
     const float w = 0.44f;
     const float h = 0.36f;
 
-    drawRect(x, y, w, h, 0x101418EE);
-    drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.024f, 0xFFFFFFFF, 0);
+    drawRect(x - 0.003f, y - 0.003f, w + 0.006f, h + 0.006f, 0x000000B0);
+    drawRect(x, y, w, h, 0x0B0D10F2);
+    drawRect(x, y, w, 0.003f, 0xE8C56AFF);
+    drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.022f, 0xFFFFFFFF, 0);
+    drawText("SETTINGS", x + w - 0.014f, y + 0.014f, 0.008f, 0x7A8494FF, 2);
 
     const int page = g_menuPage.load(std::memory_order_relaxed);
     const float tabX = x + 0.012f;
@@ -1080,7 +1083,10 @@ void drawMenu() {
         const float lineY = y + 0.078f + static_cast<float>(i) * 0.030f;
         if (i == selected)
             drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f,
-                     0xFFFFFF38);
+                     0x1C222BFF);
+        if (i == selected)
+            drawRect(x + 0.008f, lineY - 0.003f, 0.003f, 0.026f,
+                     0xE8C56AFF);
 
         char value[32] = {};
         char labelBuffer[32] = {};
@@ -1218,12 +1224,50 @@ void drawMenu() {
 
         if (item < 0)
             continue;
-        drawText(label, x + 0.020f, lineY, 0.016f, 0xFFFFFFFF, 0);
+        const uint32_t labelColour =
+            i == selected ? 0xFFFFFFFF : 0xC3CBD6FF;
+        drawText(label, x + 0.020f, lineY, 0.016f, labelColour, 0);
         drawText(value, x + w - 0.020f, lineY, 0.016f, 0xE8C56AFF, 2);
     }
 
+    drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
     drawText("Tab: category   Up/Down: select   Left/Right: change",
-             x + 0.014f, y + h - 0.024f, 0.011f, 0xB0B0B0FF, 0);
+             x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
+}
+
+uint32_t assistColour(int mode) {
+    switch (mode) {
+    case 1:
+        return 0x32D74BFF;
+    case 2:
+        return 0xFF8C00FF;
+    case 3:
+        return 0xFF453AFF;
+    default:
+        return 0x7A8494FF;
+    }
+}
+
+const char* assistShortName(int mode) {
+    switch (mode) {
+    case 1:
+        return "N";
+    case 2:
+        return "S";
+    case 3:
+        return "OFF";
+    default:
+        return "D";
+    }
+}
+
+void drawAssistChip(const char* name, int mode, float x, float y, float w) {
+    const uint32_t accent = assistColour(mode);
+    drawRect(x, y, w, 0.018f, 0x1A1E24FF);
+    drawRect(x, y, 0.0025f, 0.018f, accent);
+    drawText(name, x + 0.008f, y + 0.003f, 0.0075f, 0x93A1B2FF, 0);
+    drawText(assistShortName(mode), x + w - 0.008f, y + 0.003f, 0.0075f,
+             accent, 2);
 }
 
 void drawCircularHud() {
@@ -1258,9 +1302,13 @@ void drawCircularHud() {
 
     drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
     drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
-    drawRect(x, y, w, h, 0x07080AFF);
+    drawRect(x, y, w, h, 0x0B0D10F2);
     drawRect(x, y, w, 0.003f, accent);
     drawText(modeName, cx, y + 0.010f, 0.011f, accent, 1);
+    drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
+                   y + 0.006f, 0.045f);
+    drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
+                   x + w - 0.051f, y + 0.006f, 0.045f);
 
     char gearText[8] = {};
     if (engaged < first)
@@ -1363,10 +1411,15 @@ void drawHud() {
 
     drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
     drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
-    drawRect(x, y, w, h, 0x07080AFF);
-    drawRect(x, y, w, 0.004f, accent);
+    drawRect(x, y, w, h, 0x0B0D10F2);
+    drawRect(x, y, w, 0.003f, accent);
 
-    drawText(modeName, x + 0.014f, y + 0.010f, 0.014f, accent, 0);
+    drawText(modeName, x + 0.014f, y + 0.010f, 0.012f, accent, 0);
+    drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed),
+                   x + w - 0.014f - 0.104f, y + 0.009f, 0.048f);
+    drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
+                   x + w - 0.014f - 0.052f, y + 0.009f, 0.048f);
+    drawRect(x + 0.014f, y + 0.031f, w - 0.028f, 0.001f, 0x2B2E33FF);
 
     char gearText[8] = {};
     if (engaged < first)
@@ -1374,15 +1427,15 @@ void drawHud() {
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
 
-    drawText("GEAR", x + 0.014f, y + 0.026f, 0.009f, 0x93A1B2FF, 0);
-    drawText(gearText, x + 0.014f, y + 0.035f, 0.052f, 0xFFFFFFFF, 0);
+    drawText("GEAR", x + 0.014f, y + 0.037f, 0.008f, 0x93A1B2FF, 0);
+    drawText(gearText, x + 0.014f, y + 0.045f, 0.048f, 0xFFFFFFFF, 0);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawText(speedText, x + w - 0.014f, y + 0.038f, 0.024f,
+    drawText(speedText, x + w - 0.014f, y + 0.040f, 0.024f,
              0xFFFFFFFF, 2);
-    drawText(metric ? "KM/H" : "MPH", x + w - 0.014f, y + 0.064f,
-             0.009f, 0x93A1B2FF, 2);
+    drawText(metric ? "KM/H" : "MPH", x + w - 0.014f, y + 0.066f,
+             0.008f, 0x93A1B2FF, 2);
 
     const int segments = 24;
     const float barX = x + 0.014f;
