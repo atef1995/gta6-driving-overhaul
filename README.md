@@ -110,9 +110,12 @@ buttons; if the menu does not show them when pressed, map L4/R4 to keyboard
 keys in the controller's own software, then bind those keys here.
 
 Values save to `DrivingOverhaul.ini` next to `DrivingOverhaul.asi` when changed and
-load at the next start. On startup the plugin asks GitHub for the latest release
-once; if it is newer than `0.1.2`, a notification names the available version.
-It never downloads or installs anything.
+load at the next start. This includes the drive mode (Normal/Sport/Manual),
+traction and stability modes, key bindings, HUD visibility, hood-camera offsets
+and dev mode. The file is written through a temporary file so a crash during a
+save cannot leave it truncated. On startup the plugin asks GitHub for the latest
+release once; if it is newer than `0.1.2`, a notification names the available
+version. It never downloads or installs anything.
 
 ## Build
 

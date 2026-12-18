@@ -218,6 +218,7 @@ const char* keyLabel(int key, char* buffer, std::size_t size) {
 }
 
 void resetConfig() {
+    g_mode.store(kModeNormal);
     g_minRpm.store(drivingoverhaul::kDefaultConfig.minRpm);
     g_maxRpm.store(drivingoverhaul::kDefaultConfig.maxRpm);
     g_throttleFloor.store(drivingoverhaul::kDefaultConfig.throttleFloor);
@@ -248,6 +249,7 @@ void loadConfig() {
     float maxRpm = drivingoverhaul::kDefaultConfig.maxRpm;
     float throttleFloor = drivingoverhaul::kDefaultConfig.throttleFloor;
     bool holdFirst = drivingoverhaul::kDefaultConfig.holdFirstGear;
+    int driveMode = kModeNormal;
     int upshiftKey = VK_PRIOR;
     int downshiftKey = VK_NEXT;
     bool showHud = true;
@@ -277,6 +279,8 @@ void loadConfig() {
             throttleFloor = readFloat(value, throttleFloor);
         else if (key == "hold_first_gear")
             holdFirst = readBool(value, holdFirst);
+        else if (key == "drive_mode")
+            driveMode = readInt(value, driveMode);
         else if (key == "upshift_key")
             upshiftKey = readInt(value, upshiftKey);
         else if (key == "downshift_key")
@@ -310,6 +314,7 @@ void loadConfig() {
         minRpm = maxRpm - 0.05f;
     }
     throttleFloor = clampValue(throttleFloor, 0.0f, 0.50f);
+    driveMode = driveMode < 0 || driveMode > 2 ? kModeNormal : driveMode;
     tcMode = tcMode < 0 || tcMode > 3 ? 1 : tcMode;
     scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
@@ -326,6 +331,8 @@ void loadConfig() {
 
     g_minRpm.store(minRpm);
     g_maxRpm.store(maxRpm);
+    g_mode.store(driveMode);
+    g_manualGear.store(-1);
     g_throttleFloor.store(throttleFloor);
     g_holdFirstGear.store(holdFirst);
     g_upshiftKey.store(upshiftKey);
@@ -342,15 +349,20 @@ void loadConfig() {
 }
 
 void saveConfig() {
-    if (g_iniPath[0] == '\0')
+    if (g_iniPath[0] == '\0' ||
+        !g_configLoaded.load(std::memory_order_relaxed))
         return;
 
-    std::ofstream file(g_iniPath, std::ios::trunc);
+    // Write beside the live file, then replace it, so a crash or a runner
+    // closing mid-write cannot leave a truncated settings file.
+    const std::string temporary = std::string(g_iniPath) + ".tmp";
+    std::ofstream file(temporary, std::ios::trunc);
     if (!file)
         return;
 
     file << "min_rpm=" << g_minRpm.load() << "\n";
     file << "max_rpm=" << g_maxRpm.load() << "\n";
+    file << "drive_mode=" << g_mode.load() << "\n";
     file << "throttle_floor=" << g_throttleFloor.load() << "\n";
     file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
     file << "upshift_key=" << g_upshiftKey.load() << "\n";
@@ -364,6 +376,14 @@ void saveConfig() {
     file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
     file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
     file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
+    file.flush();
+    const bool written = file.good();
+    file.close();
+    if (!written ||
+        !MoveFileExA(temporary.c_str(), g_iniPath,
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
+        DeleteFileA(temporary.c_str());
+    }
 }
 
 void cycleMode() {
@@ -371,6 +391,7 @@ void cycleMode() {
     g_mode.store(next, std::memory_order_relaxed);
     g_manualGear.store(-1, std::memory_order_relaxed);
     g_manualRefused.store(false, std::memory_order_relaxed);
+    g_configDirty.store(true, std::memory_order_relaxed);
     g_notify.store(true, std::memory_order_relaxed);
 }
 
@@ -837,6 +858,7 @@ bool startHoodCam(Entity vehicle) {
 
 void onUnload() {
     stopHoodCam();
+    saveConfig();
     drivingoverhaul::stopUpdateCheck();
     removeHook();
 }
@@ -1547,6 +1569,7 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
+        saveConfig();
         removeHook();
     }
     return TRUE;
