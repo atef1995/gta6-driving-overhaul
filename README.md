@@ -79,7 +79,9 @@ to change a value, and **Enter** to toggle or bind a key.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it
   holds. Release LT with RT still held to launch; release RT first and the
-  attempt is cancelled.
+  attempt is cancelled. After the launch it trims power whenever the driven
+  wheels lose traction (until about 16 m/s, or until you lift) so the car pulls
+  away without a burnout.
 - **Launch RPM** — revs launch control holds, as a share of the redline
   (default 0.60, range 0.40-0.90).
 - **Hood camera key** — press Enter, then the key you want (default F10).

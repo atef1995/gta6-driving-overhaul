@@ -20,7 +20,8 @@ struct LaunchInput {
     float throttle;   // driver demand, 0..1
     float brake;      // LT / brake control, 0..1
     float speedMps;
-    float rpmShare;   // engine speed / redline, 0..1
+    float rpmShare;      // engine speed / redline, 0..1
+    float wheelTraction; // 0..1, NAN when unknown
 };
 
 struct LaunchConfig {
@@ -30,6 +31,8 @@ struct LaunchConfig {
     float holdBand = 0.06f;         // area where the crackle cuts apply
     float popPeriodMs = 130.0f;     // crackle cadence
     float popLengthMs = 55.0f;      // width of each crackle cut
+    float launchHoldSpeedMps = 16.0f; // a launch stays active up to this speed
+    float launchTraction = 0.45f;   // below this wheel traction the launch trims
 };
 
 struct LaunchOutput {
@@ -41,8 +44,9 @@ struct LaunchOutput {
 // GTR-style launch control. With both pedals held at a standstill the engine is
 // held on targetRpm by a bang-bang torque cut; every popPeriodMs a short extra
 // cut makes the exhaust crackle. Releasing the brake while the throttle is still
-// held launches at full power. Releasing the throttle first cancels the launch
-// and cancels stay latched while the brake is held.
+// held launches, and the launch trims torque again whenever the driven wheels
+// lose traction so the car pulls away instead of burning out. Releasing the
+// throttle first cancels the launch, latched while the brake is held.
 inline LaunchOutput computeLaunch(const LaunchInput& in, std::uint64_t nowMs,
                                   LaunchState previous = LaunchState::Idle,
                                   const LaunchConfig& config = LaunchConfig{}) {
@@ -60,11 +64,17 @@ inline LaunchOutput computeLaunch(const LaunchInput& in, std::uint64_t nowMs,
     const bool slow =
         std::isfinite(in.speedMps) && in.speedMps <= config.engageSpeedMps;
 
-    // A launch is under way: full power until the driver lifts or the car has
-    // moved past the arming speed.
+    // A launch is under way. It trims torque while the driven wheels are
+    // spinning so the car pulls away instead of doing a burnout, and ends when
+    // the driver lifts or the car is up to speed.
     if (previous == LaunchState::Launched) {
-        if (throttleHeld && slow)
-            out.state = LaunchState::Launched;
+        if (!throttleHeld || !std::isfinite(in.speedMps) ||
+            in.speedMps > config.launchHoldSpeedMps)
+            return out;
+        out.state = LaunchState::Launched;
+        if (std::isfinite(in.wheelTraction) &&
+            in.wheelTraction < config.launchTraction)
+            out.powerScale = 0.0f;
         return out;
     }
 

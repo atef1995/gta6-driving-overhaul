@@ -2013,6 +2013,8 @@ void scriptMain() {
         launchInput.brake = static_cast<float>(pad.leftTrigger) / 255.0f;
         launchInput.speedMps = speed;
         launchInput.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
+        launchInput.wheelTraction =
+            seated && vehicle.valid() ? wheelTraction(vehicle) : NAN;
 
         drivingoverhaul::LaunchConfig launchConfig{};
         launchConfig.targetRpm = g_launchRpm.load(std::memory_order_relaxed);
@@ -2054,6 +2056,16 @@ void scriptMain() {
                 setVehicleControlInput(vehicle, 0x281E61A5u, 1.0f);   // handbrake
                 setVehicleControlInput(vehicle, 0xEA0151DCu, over ? 0.0f : 1.0f);
                 g_launchOverrideVehicle = vehicle;
+            } else if (launch.state == drivingoverhaul::LaunchState::Launched) {
+                // Off the line: release the brake and handbrake, and trim the
+                // throttle while the driven wheels are spinning so the car
+                // accelerates instead of smoking the tyres.
+                setVehicleControlOverride(vehicle, true);
+                setVehicleControlInput(vehicle, 0x0E83633Cu, 0.0f);
+                setVehicleControlInput(vehicle, 0x281E61A5u, 0.0f);
+                setVehicleControlInput(vehicle, 0xEA0151DCu,
+                                       launch.powerScale < 0.5f ? 0.0f : 1.0f);
+                g_launchOverrideVehicle = vehicle;
             }
 
             drivingoverhaul::AssistInput assistInput{};
@@ -2061,7 +2073,7 @@ void scriptMain() {
                 g_telemetryThrottle.load(std::memory_order_relaxed);
             assistInput.speedMps = speed;
             assistInput.slipDegrees = slip;
-            assistInput.wheelTraction = wheelTraction(vehicle);
+            assistInput.wheelTraction = launchInput.wheelTraction;
             assistInput.onGround = onGround;
             assistInput.handbrake = vehicleHandbrake(vehicle) > 0.1f;
 
@@ -2140,7 +2152,8 @@ void scriptMain() {
         if (g_launchOverrideVehicle.valid() &&
             (!seated || !vehicle.valid() ||
              (launch.state != drivingoverhaul::LaunchState::Armed &&
-              launch.state != drivingoverhaul::LaunchState::Holding))) {
+              launch.state != drivingoverhaul::LaunchState::Holding &&
+              launch.state != drivingoverhaul::LaunchState::Launched))) {
             setVehicleControlOverride(g_launchOverrideVehicle, false);
             g_launchOverrideVehicle = Entity{};
         }

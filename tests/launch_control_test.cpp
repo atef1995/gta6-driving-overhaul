@@ -14,7 +14,8 @@ static int failures = 0;
 
 static drivingoverhaul::LaunchInput input(bool enabled, bool inVehicle,
                                           float throttle, float brake,
-                                          float speed, float rpm) {
+                                          float speed, float rpm,
+                                          float traction = 1.0f) {
     drivingoverhaul::LaunchInput in{};
     in.enabled = enabled;
     in.inVehicle = inVehicle;
@@ -22,6 +23,7 @@ static drivingoverhaul::LaunchInput input(bool enabled, bool inVehicle,
     in.brake = brake;
     in.speedMps = speed;
     in.rpmShare = rpm;
+    in.wheelTraction = traction;
     return in;
 }
 
@@ -100,6 +102,30 @@ int main() {
                       LaunchState::Launched);
     CHECK(launching.state == LaunchState::Launched);
     CHECK(launching.powerScale == 1.0f);
+
+    // During the launch, wheelspin trims torque so the car pulls away instead
+    // of burning out; grip and the end of the launch leave power at 1.
+    auto spinning =
+        computeLaunch(input(true, true, 1.0f, 0.0f, 8.0f, 0.80f, 0.20f), 0,
+                      LaunchState::Launched);
+    CHECK(spinning.state == LaunchState::Launched);
+    CHECK(spinning.powerScale == 0.0f);
+
+    auto gripping =
+        computeLaunch(input(true, true, 1.0f, 0.0f, 8.0f, 0.80f, 0.90f), 0,
+                      LaunchState::Launched);
+    CHECK(gripping.state == LaunchState::Launched);
+    CHECK(gripping.powerScale == 1.0f);
+
+    auto unknownTraction =
+        computeLaunch(input(true, true, 1.0f, 0.0f, 8.0f, 0.80f, NAN), 0,
+                      LaunchState::Launched);
+    CHECK(unknownTraction.powerScale == 1.0f);
+
+    auto lifting =
+        computeLaunch(input(true, true, 0.0f, 0.0f, 8.0f, 0.80f, 0.20f), 0,
+                      LaunchState::Launched);
+    CHECK(lifting.state == LaunchState::Idle);
 
     // Once the car is away, the launch state ends and assists get control back.
     auto done = computeLaunch(input(true, true, 1.0f, 0.0f, 20.0f, 0.80f), 0,
