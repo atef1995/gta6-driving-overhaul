@@ -1668,8 +1668,8 @@ void drawGaugeHud() {
     constexpr float kSweep = 260.0f;
 
     const float cx = x + w * 0.5f;
-    const float cy = y + 0.098f;
-    const float ry = 0.072f;
+    const float cy = y + 0.092f;
+    const float ry = 0.076f;
     const float rx = ry / kAspect;
 
     auto angleAt = [&](float t) { return (kStart + t * kSweep) * kPi / 180.0f; };
@@ -1722,29 +1722,32 @@ void drawGaugeHud() {
         arc(a0, a1, 0.88f, 1.0f, colour);
     }
 
-    // Ticks every eighth, with the outer four taller.
-    for (int i = 0; i <= 8; ++i) {
-        const float t = static_cast<float>(i) / 8.0f;
+    // Minor ticks at every sixteenth, major ones every eighth.
+    for (int i = 0; i <= 16; ++i) {
+        const float t = static_cast<float>(i) / 16.0f;
         const float a = angleAt(t);
+        const bool major = i % 2 == 0;
         const bool red = t > 0.88f;
-        line(px(a, 1.06f), py(a, 1.06f), px(a, red ? 1.22f : 1.16f),
-             py(a, red ? 1.22f : 1.16f), 0.0022f,
-             red ? 0xFF6B6BFF : 0x9AA5B2FF);
+        const float reach = major ? 1.10f : 1.05f;
+        line(px(a, 1.01f), py(a, 1.01f), px(a, reach), py(a, reach),
+             major ? 0.0026f : 0.0018f,
+             red ? 0xFF6B6BFF : (major ? 0x9AA5B2FF : 0x5A646FFF));
     }
 
-    // Numbers, in Bahnschrift Bold Condensed.
+    // Numbers sit inside the ring, as on a modern digital tacho: outside them
+    // there is no vertical room in a panel this size.
     char label[4] = {};
     for (int i = 0; i <= 8; i += 2) {
         const float a = angleAt(static_cast<float>(i) / 8.0f);
         std::snprintf(label, sizeof(label), "%d", i);
-        drawStyledText(label, px(a, 1.30f), py(a, 1.30f) - 0.004f, 0.0075f,
-                          i >= 8 ? 0xFF6B6BFF : 0x93A1B2FF, 1, 2);
+        drawStyledText(label, px(a, 0.70f), py(a, 0.70f) - 0.005f, 0.0100f,
+                       i >= 8 ? 0xFF6B6BFF : 0x93A1B2FF, 1, 2);
     }
 
     // Needle: one line with a short tail, then the hub on top of it.
     const float needle = angleAt(rpm);
-    line(px(needle, -0.06f), py(needle, -0.06f), px(needle, 0.97f),
-         py(needle, 0.97f), 0.0044f, 0xFFF4EAFF);
+    line(px(needle, -0.06f), py(needle, -0.06f), px(needle, 0.93f),
+         py(needle, 0.93f), 0.0046f, 0xFFF4EAFF);
     disc(cx, cy, 0.0110f, 0x15181DFF);
     disc(cx, cy, 0.0072f, 0x333B45FF);
     disc(cx, cy, 0.0034f, accent);
@@ -1759,9 +1762,9 @@ void drawGaugeHud() {
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawStyledText(speedText, cx, y + 0.196f, 0.011f, 0xF2F6FFFF, 1, 3);
-    drawStyledText(metric ? "KM/H" : "MPH", cx, y + 0.207f, 0.0060f,
-                       0x93A1B2FF, 1, 3);
+    drawStyledText(speedText, cx, y + 0.198f, 0.0115f, 0xF2F6FFFF, 1, 3);
+    drawStyledText(metric ? "KM/H" : "MPH", cx, y + 0.210f, 0.0060f,
+                   0x93A1B2FF, 1, 3);
 
     drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
                  y + h - 0.021f, 0.034f);
