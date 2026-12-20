@@ -66,6 +66,10 @@ The F11 menu is split into four tabs — **Drive**, **Assists**, **Display** and
 to change a value, and **Enter** to toggle or bind a key.
 
 - **Drive mode** — Normal, Sport or Manual.
+- **Mode button** — pad button that cycles the drive mode in game (default
+  **RB**; LB, RS, LS, Y, B, X, A, D-pad right or Off). One press per press, no
+  repeat while held, and it is ignored while the F11 menu is open or launch
+  control has the car.
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).

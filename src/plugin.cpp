@@ -7,6 +7,7 @@
 #include "telemetry.h"
 #include "launch_control.h"
 #include "brakes.h"
+#include "pad_buttons.h"
 
 #include <atomic>
 #include <cmath>
@@ -114,6 +115,7 @@ std::atomic<float> g_launchRpm{0.60f};
 std::atomic<int> g_launchState{
     static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
 Entity g_launchOverrideVehicle{};
+std::atomic<int> g_modeButton{0};          // index into kPadButtons, 0 = RB
 std::atomic<float> g_brakeStrength{1.0f};  // 1.0 = stock
 std::atomic<float> g_brakeBias{0.0f};      // 0 = stock, -1 rear, +1 front
 Entity g_brakeVehicle{};
@@ -274,6 +276,7 @@ void resetConfig() {
     g_launchRpm.store(0.60f);
     g_brakeStrength.store(1.0f);
     g_brakeBias.store(0.0f);
+    g_modeButton.store(0);
     g_configDirty.store(true);
 }
 
@@ -312,6 +315,7 @@ void loadConfig() {
     float launchRpm = 0.60f;
     float brakeStrength = 1.0f;
     float brakeBias = 0.0f;
+    int modeButton = 0;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -376,6 +380,8 @@ void loadConfig() {
             brakeStrength = readFloat(value, brakeStrength);
         else if (key == "brake_bias")
             brakeBias = readFloat(value, brakeBias);
+        else if (key == "mode_button")
+            modeButton = readInt(value, modeButton);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -397,6 +403,7 @@ void loadConfig() {
     launchRpm = clampValue(launchRpm, 0.40f, 0.90f);
     brakeStrength = clampValue(brakeStrength, 0.50f, 3.00f);
     brakeBias = clampValue(brakeBias, -1.00f, 1.00f);
+    modeButton = drivingoverhaul::padButtonIndexFromInt(modeButton);
     hudStyle = hudStyle == 1 ? 1 : 0;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
@@ -439,6 +446,7 @@ void loadConfig() {
     g_launchRpm.store(launchRpm);
     g_brakeStrength.store(brakeStrength);
     g_brakeBias.store(brakeBias);
+    g_modeButton.store(modeButton);
 }
 
 void saveConfig() {
@@ -480,6 +488,7 @@ void saveConfig() {
     file << "launch_rpm=" << g_launchRpm.load() << "\n";
     file << "brake_strength=" << g_brakeStrength.load() << "\n";
     file << "brake_bias=" << g_brakeBias.load() << "\n";
+    file << "mode_button=" << g_modeButton.load() << "\n";
     file.flush();
     const bool written = file.good();
     file.close();
@@ -682,6 +691,11 @@ void adjustMenuItem(int item, int direction) {
     case 24:
         g_brakeBias.store(clampValue(g_brakeBias.load() + direction * 0.05f,
                                      -1.00f, 1.00f));
+        g_configDirty.store(true);
+        break;
+    case 26:
+        g_modeButton.store((g_modeButton.load() + 1) %
+                           drivingoverhaul::kPadButtonCount);
         g_configDirty.store(true);
         break;
     default:
@@ -1109,7 +1123,7 @@ enum MenuPage {
 };
 
 constexpr int kPageItems[kPageCount][8] = {
-    {0, 1, 2, 3, 4, 5, 6, -1},
+    {0, 1, 2, 3, 4, 5, 6, 26},
     {8, 9, 20, 21, 14, 15, 16, 17},
     {23, 24, -1, -1, -1, -1, -1, -1},
     {7, 10, 11, 18, 22, 12, 13, -1},
@@ -1327,6 +1341,12 @@ void drawMenu() {
             label = "Brake bias";
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
+            break;
+        case 26:
+            label = "Mode button";
+            std::snprintf(value, sizeof(value), "%s",
+                          drivingoverhaul::padButtonName(
+                              g_modeButton.load(std::memory_order_relaxed)));
             break;
         default:
             break;
@@ -1800,7 +1820,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     case VK_RETURN:
         if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
             item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-            item == 22 || item == 23 || item == 24 ||
+            item == 22 || item == 23 || item == 24 || item == 26 ||
             (item >= 14 && item <= 18))
             adjustMenuItem(item, 1);
         else if (item == 5 || item == 6 || item == 10 || item == 11)
@@ -2081,6 +2101,31 @@ void scriptMain() {
             launch.state == drivingoverhaul::LaunchState::Armed ||
             launch.state == drivingoverhaul::LaunchState::Holding ||
             launch.state == drivingoverhaul::LaunchState::Launched;
+
+        // Configurable pad button: cycle Normal/Sport/Manual. Edge triggered
+        // with a 250 ms guard so a held button toggles once, ignored while the
+        // F11 menu is open or launch control has the car.
+        {
+            static int lastModeButton = -1;
+            static bool modeButtonHeld = false;
+            static uint64_t lastModeToggle = 0;
+            const int modeButton = g_modeButton.load(std::memory_order_relaxed);
+            if (modeButton != lastModeButton) {
+                lastModeButton = modeButton;
+                modeButtonHeld = false;
+            }
+            const bool down =
+                drivingoverhaul::padButtonDown(pad.buttons, modeButton);
+            if (down && !modeButtonHeld && !launchActive &&
+                !g_menuOpen.load(std::memory_order_relaxed)) {
+                const uint64_t now = GetTickCount64();
+                if (now - lastModeToggle >= 250) {
+                    lastModeToggle = now;
+                    cycleMode();
+                }
+            }
+            modeButtonHeld = down;
+        }
 
         static int lastTcMode = -1;
         if (tcMode != drivingoverhaul::assistModeFromInt(lastTcMode)) {
