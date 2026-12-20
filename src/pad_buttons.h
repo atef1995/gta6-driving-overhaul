@@ -28,14 +28,14 @@ inline constexpr PadButtonBinding kPadButtons[] = {
 };
 
 // Defaults, by name so a table edit cannot silently move them.
-// The bumpers shift gears in Manual mode; the whole D-pad toggles the
-// settings, so mode, TC and SC form one cluster and the shifts are the only
-// bumper bindings.
-inline constexpr int kPadButtonDefaultMode = 10;  // D-pad up
-inline constexpr int kPadButtonDefaultTc = 9;     // D-pad down
-inline constexpr int kPadButtonDefaultSc = 8;     // D-pad right
-inline constexpr int kPadButtonDefaultShiftUp = 0;   // RB
-inline constexpr int kPadButtonDefaultShiftDown = 1; // LB
+// B and X shift gears in Manual mode. The bumpers and the D-pad stay with the
+// driving settings they already had: RB cycles the drive mode, D-pad
+// down/right the assists.
+inline constexpr int kPadButtonDefaultMode = 0;      // RB
+inline constexpr int kPadButtonDefaultTc = 9;        // D-pad down
+inline constexpr int kPadButtonDefaultSc = 8;        // D-pad right
+inline constexpr int kPadButtonDefaultShiftUp = 5;   // B
+inline constexpr int kPadButtonDefaultShiftDown = 6; // X
 
 inline constexpr int kPadButtonCount =
     static_cast<int>(sizeof(kPadButtons) / sizeof(kPadButtons[0]));

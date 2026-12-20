@@ -53,46 +53,40 @@ int main() {
     for (int i = 0; i < kPadButtonCount; ++i)
         CHECK(padButtonName(i) != nullptr && padButtonName(i)[0] != '\0');
 
-    // Defaults: bumpers shift, the whole D-pad toggles a setting.
+    // Defaults: B and X shift, RB keeps cycling the drive mode and the D-pad
+    // keeps the assists.
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftUp),
-                      "RB") == 0);
+                      "B") == 0);
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftDown),
-                      "LB") == 0);
+                      "X") == 0);
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultMode),
-                      "D-pad up") == 0);
-    CHECK(padButtonDown(0x0001, drivingoverhaul::kPadButtonDefaultMode));
+                      "RB") == 0);
+    CHECK(padButtonDown(0x2000, drivingoverhaul::kPadButtonDefaultShiftUp));
+    CHECK(padButtonDown(0x4000, drivingoverhaul::kPadButtonDefaultShiftDown));
 
-    // The five defaults are distinct, so a fresh install needs no resolving.
+    // The five defaults are distinct, so a fresh install and every settings
+    // file written before the shifts existed load without a move. Order is
+    // priority: mode, TC, SC, then the shifts.
     {
-        int bindings[5] = {drivingoverhaul::kPadButtonDefaultShiftUp,
-                           drivingoverhaul::kPadButtonDefaultShiftDown,
-                           drivingoverhaul::kPadButtonDefaultMode,
+        int bindings[5] = {drivingoverhaul::kPadButtonDefaultMode,
                            drivingoverhaul::kPadButtonDefaultTc,
-                           drivingoverhaul::kPadButtonDefaultSc};
+                           drivingoverhaul::kPadButtonDefaultSc,
+                           drivingoverhaul::kPadButtonDefaultShiftUp,
+                           drivingoverhaul::kPadButtonDefaultShiftDown};
         CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0);
-        CHECK(bindings[0] == drivingoverhaul::kPadButtonDefaultShiftUp);
-        CHECK(bindings[2] == drivingoverhaul::kPadButtonDefaultMode);
+        CHECK(bindings[0] == drivingoverhaul::kPadButtonDefaultMode);
+        CHECK(bindings[3] == drivingoverhaul::kPadButtonDefaultShiftUp);
+        CHECK(bindings[4] == drivingoverhaul::kPadButtonDefaultShiftDown);
     }
 
-    // A legacy INI has the mode toggle on RB, which the upshift now owns: the
-    // settings binding yields and steps to the next free button (RS).
+    // The mode toggle moved onto B, which the upshift owns: the later entry
+    // steps forward to the next free button (X) and the one after it (A).
     {
-        int bindings[5] = {0 /* RB up */, 1 /* LB down */, 0 /* RB mode */, 9, 8};
-        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 1);
-        CHECK(bindings[0] == 0);
-        CHECK(bindings[1] == 1);
-        CHECK(bindings[2] == 2);
-        CHECK(bindings[3] == 9);
-        CHECK(bindings[4] == 8);
-    }
-
-    // Shift down duplicating shift up: the later entry moves forward to the
-    // next free button (RS), the earlier one keeps its button.
-    {
-        int bindings[5] = {1, 1, 10, 9, 8};
-        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 1);
-        CHECK(bindings[0] == 1);
-        CHECK(bindings[1] == 2);
+        int bindings[5] = {5 /* B mode */, 9, 8, 5 /* B up */, 6 /* X down */};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 2);
+        CHECK(bindings[0] == 5);
+        CHECK(bindings[3] == 6);
+        CHECK(bindings[4] == 7);
     }
 
     // Off never conflicts, however many actions are unbound.

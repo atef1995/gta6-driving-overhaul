@@ -289,37 +289,38 @@ void resetConfig() {
     g_configDirty.store(true);
 }
 
-// Keep the five pad bindings distinct: they resolve in priority order (shift
-// up, shift down, mode, TC, SC), so one press never fires two actions. Called
-// both after loading the INI (a legacy file still has the mode toggle on RB)
-// and after any menu edit that could create a duplicate.
+// Keep the five pad bindings distinct: one press must never fire two actions.
+// They resolve in priority order (mode, TC, SC, then the two shifts), so the
+// bindings a player already had keep their buttons and the newcomer moves.
+// Called both after loading the INI and after any menu edit that could create
+// a duplicate.
 bool resolvePadBindings(int bindings[5]) {
     if (drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0)
         return false;
     char message[192];
     std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: pad buttons resolved to shift %s/%s, mode %s",
+                  "Driving Overhaul: pad buttons resolved to mode %s, shift %s/%s",
                   drivingoverhaul::padButtonName(bindings[0]),
-                  drivingoverhaul::padButtonName(bindings[1]),
-                  drivingoverhaul::padButtonName(bindings[2]));
+                  drivingoverhaul::padButtonName(bindings[3]),
+                  drivingoverhaul::padButtonName(bindings[4]));
     logLine(message);
     showNotification(message);
     return true;
 }
 
 void resolvePadBindingAtomics() {
-    int bindings[5] = {g_upshiftPad.load(std::memory_order_relaxed),
-                       g_downshiftPad.load(std::memory_order_relaxed),
-                       g_modeButton.load(std::memory_order_relaxed),
+    int bindings[5] = {g_modeButton.load(std::memory_order_relaxed),
                        g_tcButton.load(std::memory_order_relaxed),
-                       g_scButton.load(std::memory_order_relaxed)};
+                       g_scButton.load(std::memory_order_relaxed),
+                       g_upshiftPad.load(std::memory_order_relaxed),
+                       g_downshiftPad.load(std::memory_order_relaxed)};
     if (!resolvePadBindings(bindings))
         return;
-    g_upshiftPad.store(bindings[0], std::memory_order_relaxed);
-    g_downshiftPad.store(bindings[1], std::memory_order_relaxed);
-    g_modeButton.store(bindings[2], std::memory_order_relaxed);
-    g_tcButton.store(bindings[3], std::memory_order_relaxed);
-    g_scButton.store(bindings[4], std::memory_order_relaxed);
+    g_modeButton.store(bindings[0], std::memory_order_relaxed);
+    g_tcButton.store(bindings[1], std::memory_order_relaxed);
+    g_scButton.store(bindings[2], std::memory_order_relaxed);
+    g_upshiftPad.store(bindings[3], std::memory_order_relaxed);
+    g_downshiftPad.store(bindings[4], std::memory_order_relaxed);
     g_configDirty.store(true, std::memory_order_relaxed);
 }
 
@@ -463,13 +464,13 @@ void loadConfig() {
     scButton = drivingoverhaul::padButtonIndexFromInt(scButton);
     upshiftPad = drivingoverhaul::padButtonIndexFromInt(upshiftPad);
     downshiftPad = drivingoverhaul::padButtonIndexFromInt(downshiftPad);
-    int padBindings[5] = {upshiftPad, downshiftPad, modeButton, tcButton, scButton};
+    int padBindings[5] = {modeButton, tcButton, scButton, upshiftPad, downshiftPad};
     if (resolvePadBindings(padBindings)) {
-        upshiftPad = padBindings[0];
-        downshiftPad = padBindings[1];
-        modeButton = padBindings[2];
-        tcButton = padBindings[3];
-        scButton = padBindings[4];
+        modeButton = padBindings[0];
+        tcButton = padBindings[1];
+        scButton = padBindings[2];
+        upshiftPad = padBindings[3];
+        downshiftPad = padBindings[4];
         g_configDirty.store(true);
     }
     hudStyle = hudStyle < 0 || hudStyle > 2 ? 0 : hudStyle;
@@ -2540,9 +2541,9 @@ void scriptMain() {
             launch.state == drivingoverhaul::LaunchState::Holding ||
             launch.state == drivingoverhaul::LaunchState::Launched;
 
-        // Configurable pad buttons: drive mode (D-pad up), traction control
-        // (D-pad down), stability control (D-pad right) and the two Manual
-        // gear shifts (RB up, LB down). Edge triggered, ignored while the F11
+        // Configurable pad buttons: drive mode (RB), traction control (D-pad
+        // down), stability control (D-pad right) and the two Manual gear
+        // shifts (B up, X down). Edge triggered, ignored while the F11
         // menu is open or launch control has the car. The three settings get a
         // 250 ms guard so a held button toggles once; a shift must fire on
         // every distinct press, so it has none, and holding it shifts once

@@ -36,7 +36,7 @@ Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.
 - **Sport** holds automatic upshifts to the throttle-scaled RPM target.
 - **Manual** holds the selected gear; the upshift and downshift buttons are
-  configurable (PageUp/PageDown by default) and the pad's **RB** and **LB**
+  configurable (PageUp/PageDown by default) and the pad's **B** and **X**
   shift as well, so Manual is playable on a controller alone. The game's own
   clutch and shift timing still work. A downshift that would go past 115% of
   the redline is refused (a notification shows).
@@ -80,7 +80,7 @@ it scrolls; the `n/22` counter in the footer shows where you are.
 - **Upshift key / Downshift key** — press Enter, then the key you want
   (default Page Up / Page Down).
 - **Upshift pad / Downshift pad** — pad buttons for the Manual gearshift
-  (default **RB** up, **LB** down). They only act in Manual mode and shift one
+  (default **B** up, **X** down). They only act in Manual mode and shift one
   gear per press, with no repeat while the button is held.
 - **Traction control** — Default, Normal, Sport or Off.
 - **TC pad** — pad button that cycles traction control (default **D-pad
@@ -123,9 +123,9 @@ The five pad bindings fire on a fresh press only, and are ignored while the F11
 menu is open, while launch control has the car and while you are on foot. The
 three settings buttons also carry a 250 ms guard so a held button toggles once.
 One action per pad button: binding a button that another action already uses
-moves the newer one to the next free button and says so in a notification. The
-shifts win over the settings buttons, so a legacy settings file with the mode
-toggle on **RB** has that toggle moved (to **RS**) on load.
+moves the later row to the next free button and says so in a notification. The
+settings keep their buttons, so mode stays on **RB** and a settings file written
+before the shifts existed loads unchanged.
 
 ### Telemetry log
 
