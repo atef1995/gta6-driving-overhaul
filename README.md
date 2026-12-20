@@ -102,7 +102,8 @@ to change a value, and **Enter** to toggle or bind a key.
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
 - **HUD style** — Bar, Circular (compact tachometer) or Gauge (round dial with
-  a needle, smooth ring and redline band).
+  a needle, smooth ring and redline band). Gauge uses ViceHook's line and polygon
+  calls, so it needs 0.16 or newer; on an older loader it draws the Circular style.
 - **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
 - **Reset defaults** — restores all settings.
 

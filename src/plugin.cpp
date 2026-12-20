@@ -1570,6 +1570,37 @@ void drawCircularHud() {
     drawRect(throttleX, throttleY, throttleW * throttle, 0.004f, 0x35D07FFF);
 }
 
+// ViceHook 0.16+ drawing: real lines and polygons, so the gauge does not have
+// to be approximated with axis-aligned rectangles. Resolved dynamically: an
+// older loader simply has none and the gauge falls back to the circular style.
+typedef void (*DrawLineFn)(float, float, float, float, float, std::uint32_t);
+typedef void (*DrawPolyFn)(const float*, int, std::uint32_t);
+typedef void (*DrawTextFontFn)(const char*, float, float, float, std::uint32_t,
+                               int, int);
+
+template <typename T>
+T viceHookExport(const char* name) {
+    HMODULE module = GetModuleHandleW(L"ViceHook.dll");
+    if (module == nullptr)
+        return nullptr;
+    return reinterpret_cast<T>(GetProcAddress(module, name));
+}
+
+DrawLineFn drawLineProc() {
+    static DrawLineFn proc = viceHookExport<DrawLineFn>("drawLine");
+    return proc;
+}
+
+DrawPolyFn drawPolyProc() {
+    static DrawPolyFn proc = viceHookExport<DrawPolyFn>("drawPoly");
+    return proc;
+}
+
+DrawTextFontFn drawTextFontProc() {
+    static DrawTextFontFn proc = viceHookExport<DrawTextFontFn>("drawTextFont");
+    return proc;
+}
+
 // Compact variant of drawAssistChip for the gauge corner: same colours and
 // labels, smaller box and text so two of them fit a narrower panel.
 void drawTinyChip(const char* name, int mode, float x, float y, float w) {
@@ -1581,11 +1612,17 @@ void drawTinyChip(const char* name, int mode, float x, float y, float w) {
              accent, 2);
 }
 
-// Needle gauge. ViceHook 0.10 has no rotated primitives: every mark is an
-// axis-aligned rectangle, so the ring and needle are built from many small
-// overlapping dots to read as a curve and a line. One x unit is wider than one
-// y unit on a 16:9 window, hence the 1.7778 aspect correction.
+// Needle gauge drawn with ViceHook's line and polygon calls (0.16+): a real
+// annulus for the ring, real ticks, a real needle. On an older loader the calls
+// are missing and the circular style stands in.
 void drawGaugeHud() {
+    const DrawLineFn line = drawLineProc();
+    const DrawPolyFn poly = drawPolyProc();
+    if (line == nullptr || poly == nullptr) {
+        drawCircularHud();
+        return;
+    }
+
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
@@ -1614,78 +1651,94 @@ void drawGaugeHud() {
     drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
     drawRect(x, y, w, h, 0x0B0D10F2);
     drawRect(x, y, w, 0.003f, accent);
-    drawText(modeName, x + 0.007f, y + 0.004f, 0.008f, accent, 0);
+    drawTextFontProc()(modeName, x + 0.007f, y + 0.004f, 0.008f, accent, 0, 2);
 
     constexpr float kAspect = 1.7778f;
     constexpr float kPi = 3.1415926535f;
-    constexpr float kStartDeg = 140.0f;
-    constexpr float kSweepDeg = 260.0f;
+    constexpr float kStart = 140.0f;
+    constexpr float kSweep = 260.0f;
 
     const float cx = x + w * 0.5f;
     const float cy = y + 0.098f;
     const float ry = 0.072f;
     const float rx = ry / kAspect;
 
-    auto dot = [&](float px, float py, float size, uint32_t colour) {
-        drawRect(px - size * 0.5f, py - size * 0.5f * kAspect, size,
-                 size * kAspect, colour);
+    auto angleAt = [&](float t) { return (kStart + t * kSweep) * kPi / 180.0f; };
+    auto px = [&](float a, float s) { return cx + std::cos(a) * rx * s; };
+    auto py = [&](float a, float s) { return cy + std::sin(a) * ry * s; };
+
+    // A ring segment as one quad: outer edge forward, inner edge back.
+    auto arc = [&](float a0, float a1, float inner, float outer,
+                   uint32_t colour) {
+        const float points[8] = {px(a0, outer), py(a0, outer), px(a1, outer),
+                                 py(a1, outer), px(a1, inner), py(a1, inner),
+                                 px(a0, inner), py(a0, inner)};
+        poly(points, 4, colour);
     };
-    auto ringX = [&](float angle, float scale) {
-        return cx + std::cos(angle) * rx * scale;
-    };
-    auto ringY = [&](float angle, float scale) {
-        return cy + std::sin(angle) * ry * scale;
+    auto disc = [&](float dx, float dy, float radius, uint32_t colour) {
+        float points[48];
+        const int n = 20;
+        for (int i = 0; i < n; ++i) {
+            const float a = 2.0f * kPi * static_cast<float>(i) /
+                            static_cast<float>(n);
+            points[i * 2] = dx + std::cos(a) * radius;
+            points[i * 2 + 1] = dy + std::sin(a) * radius * kAspect;
+        }
+        poly(points, n, colour);
     };
 
-    // Bezel, track, then whatever is lit. 240 dots put ~2.2 px between centres
-    // on a 104 px radius, so consecutive dots overlap and the band reads solid.
-    const int segments = 240;
+    // Bezel, then the track, then the lit part on top of it.
+    const int segments = 72;
     for (int i = 0; i < segments; ++i) {
-        const float t =
-            static_cast<float>(i) / static_cast<float>(segments - 1);
-        const float angle = (kStartDeg + t * kSweepDeg) * kPi / 180.0f;
-        dot(ringX(angle, 1.0f), ringY(angle, 1.0f), 0.0062f, 0x343C46FF);
+        const float a0 = angleAt(static_cast<float>(i) / segments);
+        const float a1 = angleAt(static_cast<float>(i + 1) / segments);
+        arc(a0, a1, 0.82f, 1.02f, 0x333B45FF);
     }
     for (int i = 0; i < segments; ++i) {
-        const float t =
-            static_cast<float>(i) / static_cast<float>(segments - 1);
-        const float angle = (kStartDeg + t * kSweepDeg) * kPi / 180.0f;
+        const float t0 = static_cast<float>(i) / segments;
+        const float t1 = static_cast<float>(i + 1) / segments;
+        const float a0 = angleAt(t0);
+        const float a1 = angleAt(t1);
 
         uint32_t colour = 0x22282FFF;
-        if (t > 0.88f)
+        if (t1 > 0.88f)
             colour = 0x551A20FF;
-        if (t <= rpm) {
+        if (t0 <= rpm) {
             colour = 0x32D74BFF;
-            if (t > 0.88f)
+            if (t1 > 0.88f)
                 colour = 0xFF2A2AFF;
-            else if (t > 0.75f)
+            else if (t1 > 0.75f)
                 colour = 0xFF8C00FF;
         }
-        dot(ringX(angle, 1.0f), ringY(angle, 1.0f), 0.0046f, colour);
+        arc(a0, a1, 0.88f, 1.0f, colour);
     }
 
-    // Numbers instead of tick dashes: dashes floating off the ring read as
-    // debris, and a rotated tick cannot be drawn at all.
+    // Ticks every eighth, with the outer four taller.
+    for (int i = 0; i <= 8; ++i) {
+        const float t = static_cast<float>(i) / 8.0f;
+        const float a = angleAt(t);
+        const bool red = t > 0.88f;
+        line(px(a, 1.06f), py(a, 1.06f), px(a, red ? 1.22f : 1.16f),
+             py(a, red ? 1.22f : 1.16f), 0.0022f,
+             red ? 0xFF6B6BFF : 0x9AA5B2FF);
+    }
+
+    // Numbers, in Bahnschrift Bold Condensed.
     char label[4] = {};
     for (int i = 0; i <= 8; i += 2) {
-        const float t = static_cast<float>(i) / 8.0f;
-        const float angle = (kStartDeg + t * kSweepDeg) * kPi / 180.0f;
+        const float a = angleAt(static_cast<float>(i) / 8.0f);
         std::snprintf(label, sizeof(label), "%d", i);
-        drawText(label, ringX(angle, 1.16f), ringY(angle, 1.16f) - 0.0035f,
-                 0.0060f, i >= 8 ? 0xFF6B6BFF : 0x93A1B2FF, 1);
+        drawTextFontProc()(label, px(a, 1.30f), py(a, 1.30f) - 0.004f, 0.0075f,
+                          i >= 8 ? 0xFF6B6BFF : 0x93A1B2FF, 1, 2);
     }
 
-    // Needle: thin at the tail, widest a third of the way out, thin at the tip.
-    const float needleAngle = (kStartDeg + rpm * kSweepDeg) * kPi / 180.0f;
-    for (int i = 0; i < 40; ++i) {
-        const float u = static_cast<float>(i) / 39.0f;
-        const float f = -0.06f + 1.00f * u;
-        const float body = 0.0030f * (1.0f - std::fabs(u - 0.35f) / 0.75f);
-        const float size = 0.0014f + (body > 0.0f ? body : 0.0f);
-        dot(ringX(needleAngle, f), ringY(needleAngle, f), size, 0xFFF4EAFF);
-    }
-    dot(cx, cy, 0.0068f, 0x1A1E24FF);
-    dot(cx, cy, 0.0030f, accent);
+    // Needle: one line with a short tail, then the hub on top of it.
+    const float needle = angleAt(rpm);
+    line(px(needle, -0.06f), py(needle, -0.06f), px(needle, 0.97f),
+         py(needle, 0.97f), 0.0044f, 0xFFF4EAFF);
+    disc(cx, cy, 0.0110f, 0x15181DFF);
+    disc(cx, cy, 0.0072f, 0x333B45FF);
+    disc(cx, cy, 0.0034f, accent);
 
     char gearText[8] = {};
     if (engaged < first)
@@ -1693,12 +1746,13 @@ void drawGaugeHud() {
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
 
-    drawText(gearText, cx, y + 0.172f, 0.022f, 0xFFFFFFFF, 1);
+    drawTextFontProc()(gearText, cx, y + 0.170f, 0.026f, 0xFFFFFFFF, 1, 2);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawText(speedText, cx, y + 0.196f, 0.010f, 0xF2F6FFFF, 1);
-    drawText(metric ? "KM/H" : "MPH", cx, y + 0.207f, 0.0058f, 0x93A1B2FF, 1);
+    drawTextFontProc()(speedText, cx, y + 0.196f, 0.011f, 0xF2F6FFFF, 1, 3);
+    drawTextFontProc()(metric ? "KM/H" : "MPH", cx, y + 0.207f, 0.0060f,
+                       0x93A1B2FF, 1, 3);
 
     drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
                  y + h - 0.021f, 0.034f);
@@ -1709,12 +1763,12 @@ void drawGaugeHud() {
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
-        drawText("LC", cx, y + h - 0.0195f, 0.0062f,
-                 launchState ==
-                         static_cast<int>(drivingoverhaul::LaunchState::Launched)
-                     ? 0x32D74BFF
-                     : 0xFF8C00FF,
-                 1);
+        drawTextFontProc()("LC", cx, y + h - 0.0195f, 0.0062f,
+                           launchState == static_cast<int>(
+                                               drivingoverhaul::LaunchState::Launched)
+                               ? 0x32D74BFF
+                               : 0xFF8C00FF,
+                           1, 3);
     }
 }
 
