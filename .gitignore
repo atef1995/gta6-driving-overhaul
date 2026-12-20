@@ -9,3 +9,6 @@ hud-preview.png
 
 # Local release archives
 dist/
+
+# IDE
+.idea/
