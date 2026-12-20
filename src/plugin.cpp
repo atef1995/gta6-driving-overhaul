@@ -2046,6 +2046,33 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     }
 }
 
+// ViceHook 0.28.1 exports gameFieldGet: engine speed and the gearbox numbers
+// by name, found in the running build. Resolved dynamically so the plugin still
+// loads on older loaders, where the gearbox hook stays the only source.
+typedef BOOL (*GameFieldGetFn)(Entity, const char*, double*);
+
+GameFieldGetFn gameFieldGetProc() {
+    static GameFieldGetFn proc = []() -> GameFieldGetFn {
+        HMODULE module = GetModuleHandleW(L"ViceHook.dll");
+        if (module == nullptr)
+            return nullptr;
+        return reinterpret_cast<GameFieldGetFn>(
+            GetProcAddress(module, "gameFieldGet"));
+    }();
+    return proc;
+}
+
+bool readVehicleField(Entity vehicle, const char* name, float& out) {
+    const GameFieldGetFn proc = gameFieldGetProc();
+    if (proc == nullptr)
+        return false;
+    double value = 0.0;
+    if (!proc(vehicle, name, &value))
+        return false;
+    out = static_cast<float>(value);
+    return true;
+}
+
 // VISE 1.0.2.1 research (docs/re-deep/vehicles-driving-traffic-1.0.2.1.md):
 // setting a driver's control input directly. Held every frame, the written
 // value replaces the pad's, so the limiter can dip the throttle while the
@@ -2240,6 +2267,8 @@ void scriptMain() {
                                         ? std::fmax(controlThrottle, padThrottle)
                                         : padThrottle;
         g_rightTrigger.store(throttleInput, std::memory_order_relaxed);
+        if (seated)
+            g_telemetryThrottle.store(throttleInput, std::memory_order_relaxed);
         g_telemetrySpeed.store(speed, std::memory_order_relaxed);
 
         const bool hoodRequested =
@@ -2356,7 +2385,34 @@ void scriptMain() {
         }
 
         if (seated && vehicle.valid()) {
-            // A torque cut cannot hold engine speed at a standstill: the game
+            // Engine speed and gear straight from the game's fields: no
+            // gearbox-hook identification needed, so the HUD, assists and
+            // launch control work from the first frame in any car.
+            float fieldValue = 0.0f;
+            float redline = 0.0f;
+            if (readVehicleField(vehicle, "vehicle.engine.speed", fieldValue) &&
+                std::isfinite(fieldValue) &&
+                readVehicleField(vehicle, "vehicle.engine.redline_speed", redline) &&
+                std::isfinite(redline) && redline > 1.0f) {
+                g_telemetryRpm.store(fieldValue / redline,
+                                     std::memory_order_relaxed);
+            }
+            if (readVehicleField(vehicle, "vehicle.gearbox.current_gear", fieldValue))
+                g_telemetryGear.store(static_cast<int>(fieldValue),
+                                      std::memory_order_relaxed);
+            if (readVehicleField(vehicle, "vehicle.gearbox.first_forward_gear", fieldValue))
+                g_telemetryFirst.store(static_cast<int>(fieldValue),
+                                       std::memory_order_relaxed);
+
+            static bool loggedRpmSource = false;
+            if (!loggedRpmSource) {
+                loggedRpmSource = true;
+                logLine(readVehicleField(vehicle, "vehicle.engine.speed", fieldValue)
+                            ? "Driving Overhaul: engine fields available (0.28+)"
+                            : "Driving Overhaul: engine fields unavailable; gearbox hook in use");
+            }
+
+            // A torque cut cannot hold engine speed at a standstill:
             // revs the engine for the burnout regardless of power. Launch
             // control therefore writes the driver's inputs itself (VISE's
             // 1.0.2.1 research): brake held, throttle bang-banged around the
@@ -2382,8 +2438,7 @@ void scriptMain() {
             }
 
             drivingoverhaul::AssistInput assistInput{};
-            assistInput.throttle =
-                g_telemetryThrottle.load(std::memory_order_relaxed);
+            assistInput.throttle = throttleInput;
             assistInput.speedMps = speed;
             assistInput.slipDegrees = slip;
             assistInput.wheelTraction = launchInput.wheelTraction;
