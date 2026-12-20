@@ -813,6 +813,32 @@ void adjustMenuItem(int item, int direction) {
     }
 }
 
+// What Enter does on a row. The keyboard handler and the pad's RB+A both land
+// here, so the two input paths cannot disagree about what a row means.
+void activateMenuItem(int item, bool fromPad) {
+    if (item < 0)
+        return;
+    if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
+        item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
+        item == 22 || item == 23 || item == 24 || item == 26 || item == 27 ||
+        item == 28 || item == 29 || item == 30 || (item >= 14 && item <= 18)) {
+        adjustMenuItem(item, 1);
+    } else if (item == 5 || item == 6 || item == 10 || item == 11) {
+        g_bindingItem.store(item, std::memory_order_relaxed);
+        // A pad cannot name a keyboard key, so say so instead of leaving the
+        // row sitting on "Press..." until the player guesses.
+        if (fromPad)
+            showNotification(
+                "Driving Overhaul: press the key on the keyboard to bind");
+    } else if (item == 7) {
+        toggleHud();
+    } else if (item == 12) {
+        toggleTelemetryLog();
+    } else if (item == 19) {
+        resetConfig();
+    }
+}
+
 // The player's gearbox is the one whose update throttle follows the pad's RT.
 // This is the same signal Manual-6 uses; it is distinctive at part throttle.
 bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
@@ -1316,6 +1342,52 @@ void moveMenuSelection(int delta) {
     scrollToSelection();
 }
 
+int currentMenuItem() {
+    return pageItemAt(g_menuPage.load(std::memory_order_relaxed),
+                      g_menuIndex.load(std::memory_order_relaxed));
+}
+
+// Menu control on the pad. While the menu is open the game loses the d-pad and
+// A/B every frame (a blockGameInput call lapses on its own), so those presses
+// steer the menu only: the d-pad selects a row and changes its value, RB+A
+// activates it the way Enter does on the keyboard. Buttons are edge triggered,
+// so holding one does not repeat. RB + d-pad right is ViceMenu's own combo and
+// still opens ViceMenu on the way through; everything else lands here.
+void handleMenuPad(const VhPad& pad) {
+    blockGameInput(VH_BLOCK_PAD_NAV);
+
+    struct MenuPadButton {
+        int index;
+        bool held;
+    };
+    static MenuPadButton buttons[] = {
+        {drivingoverhaul::kPadButtonMenuUp, false},
+        {drivingoverhaul::kPadButtonMenuDown, false},
+        {drivingoverhaul::kPadButtonMenuLeft, false},
+        {drivingoverhaul::kPadButtonMenuRight, false},
+        {drivingoverhaul::kPadButtonMenuConfirm, false}};
+
+    const bool modifier = drivingoverhaul::padButtonDown(
+        pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
+    for (MenuPadButton& button : buttons) {
+        const bool down =
+            drivingoverhaul::padButtonDown(pad.buttons, button.index);
+        if (down && !button.held) {
+            if (button.index == drivingoverhaul::kPadButtonMenuUp)
+                moveMenuSelection(-1);
+            else if (button.index == drivingoverhaul::kPadButtonMenuDown)
+                moveMenuSelection(1);
+            else if (button.index == drivingoverhaul::kPadButtonMenuLeft)
+                adjustMenuItem(currentMenuItem(), -1);
+            else if (button.index == drivingoverhaul::kPadButtonMenuRight)
+                adjustMenuItem(currentMenuItem(), 1);
+            else if (modifier)
+                activateMenuItem(currentMenuItem(), true);
+        }
+        button.held = down;
+    }
+}
+
 void drawMenu() {
     const float x = 0.03f;
     const float y = 0.13f;
@@ -1558,7 +1630,7 @@ void drawMenu() {
     }
 
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    drawText("Tab: category   Up/Down: select   Left/Right: change",
+    drawText("Tab: category  Up/Down: select  Left/Right: change  RB+A: Enter",
              x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
     // only cue that there are more rows in the direction you are not seeing.
@@ -2237,20 +2309,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         adjustMenuItem(item, 1);
         break;
     case VK_RETURN:
-        if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
-            item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-            item == 22 || item == 23 || item == 24 || item == 26 ||
-            item == 27 || item == 28 || item == 29 || item == 30 ||
-            (item >= 14 && item <= 18))
-            adjustMenuItem(item, 1);
-        else if (item == 5 || item == 6 || item == 10 || item == 11)
-            g_bindingItem.store(item, std::memory_order_relaxed);
-        else if (item == 7)
-            toggleHud();
-        else if (item == 12)
-            toggleTelemetryLog();
-        else if (item == 19)
-            resetConfig();
+        activateMenuItem(item, false);
         break;
     case VK_BACK:
     case VK_ESCAPE:
@@ -2866,6 +2925,7 @@ void scriptMain() {
             blockGameKey(VK_BACK);
             blockGameKey(VK_ESCAPE);
             blockGameKey(VK_F11);
+            handleMenuPad(pad);
             drawMenu();
         }
 

@@ -66,6 +66,13 @@ The F11 menu is six tabs — **Drive**, **Assists**, **Brakes**, **Display**,
 **Controls** and **System**. Press **Tab** to change tab, **Up/Down** to
 select, **Left/Right** to change a value, and **Enter** to toggle or bind a key.
 
+The menu is playable on the pad too: hold **RB** and press **A** for Enter,
+**D-pad up/down** moves the selection and **D-pad left/right** changes a value.
+While the menu is open those buttons are kept from the game, and each press acts
+once however long it is held. Binding a *keyboard* key still needs the keyboard,
+so RB+A on such a row says so instead of sitting on "Press...". Opening the menu
+is still **F11**; RB + D-pad right remains ViceMenu's own combo.
+
 **Drive** — the gearbox and its keys:
 
 - **Drive mode** — Normal, Sport or Manual.
