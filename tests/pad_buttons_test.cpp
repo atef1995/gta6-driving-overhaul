@@ -29,6 +29,16 @@ int main() {
     CHECK(padButtonDown(0x8000, 4));
     CHECK(padButtonDown(0x1000, 7));
 
+    // D-pad entries: down 0x0002, up 0x0001, left 0x0004, right 0x0008.
+    CHECK(padButtonDown(0x0002, drivingoverhaul::kPadButtonDefaultTc));
+    CHECK(padButtonDown(0x0008, drivingoverhaul::kPadButtonDefaultSc));
+    CHECK(padButtonDown(0x0001, 10));
+    CHECK(padButtonDown(0x0004, 11));
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultTc),
+                      "D-pad down") == 0);
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultSc),
+                      "D-pad right") == 0);
+
     // "Off" (last entry) is never down, even with every bit set.
     const int off = kPadButtonCount - 1;
     CHECK(!padButtonDown(0xFFFF, off));

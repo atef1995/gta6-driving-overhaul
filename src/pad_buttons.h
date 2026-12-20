@@ -21,8 +21,16 @@ inline constexpr PadButtonBinding kPadButtons[] = {
     {"X", 0x4000},
     {"A", 0x1000},
     {"D-pad right", 0x0008},
+    {"D-pad down", 0x0002},
+    {"D-pad up", 0x0001},
+    {"D-pad left", 0x0004},
     {"Off", 0x0000},
 };
+
+// Defaults, by name so a table edit cannot silently move them.
+inline constexpr int kPadButtonDefaultMode = 0;   // RB
+inline constexpr int kPadButtonDefaultTc = 9;     // D-pad down
+inline constexpr int kPadButtonDefaultSc = 8;     // D-pad right
 
 inline constexpr int kPadButtonCount =
     static_cast<int>(sizeof(kPadButtons) / sizeof(kPadButtons[0]));
