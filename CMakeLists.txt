@@ -63,3 +63,7 @@ add_test(NAME launch_control_tests COMMAND launch_control_tests)
 add_executable(brakes_tests tests/brakes_test.cpp)
 target_include_directories(brakes_tests PRIVATE src)
 add_test(NAME brakes_tests COMMAND brakes_tests)
+
+add_executable(pad_buttons_tests tests/pad_buttons_test.cpp)
+target_include_directories(pad_buttons_tests PRIVATE src)
+add_test(NAME pad_buttons_tests COMMAND pad_buttons_tests)
