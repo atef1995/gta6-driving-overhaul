@@ -1601,6 +1601,15 @@ DrawTextFontFn drawTextFontProc() {
     return proc;
 }
 
+void drawStyledText(const char* text, float px, float py, float size,
+                    std::uint32_t colour, int align, int font) {
+    const DrawTextFontFn proc = drawTextFontProc();
+    if (proc != nullptr)
+        proc(text, px, py, size, colour, align, font);
+    else
+        drawText(text, px, py, size, colour, align);
+}
+
 // Compact variant of drawAssistChip for the gauge corner: same colours and
 // labels, smaller box and text so two of them fit a narrower panel.
 void drawTinyChip(const char* name, int mode, float x, float y, float w) {
@@ -1651,7 +1660,7 @@ void drawGaugeHud() {
     drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
     drawRect(x, y, w, h, 0x0B0D10F2);
     drawRect(x, y, w, 0.003f, accent);
-    drawTextFontProc()(modeName, x + 0.007f, y + 0.004f, 0.008f, accent, 0, 2);
+    drawStyledText(modeName, x + 0.007f, y + 0.004f, 0.008f, accent, 0, 2);
 
     constexpr float kAspect = 1.7778f;
     constexpr float kPi = 3.1415926535f;
@@ -1728,7 +1737,7 @@ void drawGaugeHud() {
     for (int i = 0; i <= 8; i += 2) {
         const float a = angleAt(static_cast<float>(i) / 8.0f);
         std::snprintf(label, sizeof(label), "%d", i);
-        drawTextFontProc()(label, px(a, 1.30f), py(a, 1.30f) - 0.004f, 0.0075f,
+        drawStyledText(label, px(a, 1.30f), py(a, 1.30f) - 0.004f, 0.0075f,
                           i >= 8 ? 0xFF6B6BFF : 0x93A1B2FF, 1, 2);
     }
 
@@ -1746,12 +1755,12 @@ void drawGaugeHud() {
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
 
-    drawTextFontProc()(gearText, cx, y + 0.170f, 0.026f, 0xFFFFFFFF, 1, 2);
+    drawStyledText(gearText, cx, y + 0.170f, 0.026f, 0xFFFFFFFF, 1, 2);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawTextFontProc()(speedText, cx, y + 0.196f, 0.011f, 0xF2F6FFFF, 1, 3);
-    drawTextFontProc()(metric ? "KM/H" : "MPH", cx, y + 0.207f, 0.0060f,
+    drawStyledText(speedText, cx, y + 0.196f, 0.011f, 0xF2F6FFFF, 1, 3);
+    drawStyledText(metric ? "KM/H" : "MPH", cx, y + 0.207f, 0.0060f,
                        0x93A1B2FF, 1, 3);
 
     drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
@@ -1763,7 +1772,7 @@ void drawGaugeHud() {
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
-        drawTextFontProc()("LC", cx, y + h - 0.0195f, 0.0062f,
+        drawStyledText("LC", cx, y + h - 0.0195f, 0.0062f,
                            launchState == static_cast<int>(
                                                drivingoverhaul::LaunchState::Launched)
                                ? 0x32D74BFF
