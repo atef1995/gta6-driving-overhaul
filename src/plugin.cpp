@@ -2316,7 +2316,10 @@ void scriptMain() {
             static int lastBinding[3] = {-1, -1, -1};
             static bool held[3] = {false, false, false};
             static uint64_t lastToggle[3] = {0, 0, 0};
-            const bool blocked = launchActive ||
+            // On foot these buttons do nothing: drive mode, TC and SC are
+            // driving settings, and a stray press should not change them while
+            // walking, in a cutscene or in a menu.
+            const bool blocked = !seated || launchActive ||
                                  g_menuOpen.load(std::memory_order_relaxed);
             for (int i = 0; i < 3; ++i) {
                 if (bindings[i] != lastBinding[i]) {
