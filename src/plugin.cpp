@@ -1399,8 +1399,24 @@ void handleMenuPad(const VhPad& pad) {
         {drivingoverhaul::kPadButtonMenuRight, false},
         {drivingoverhaul::kPadButtonMenuButton, false}};
 
-    const bool modifier = drivingoverhaul::padButtonDown(
+    // Tabs: RB and LB on their own. RB is also the open/close modifier, so its
+    // tab change waits for the release and is skipped when A was pressed during
+    // that hold; LB has no combo and fires on press. The d-pad therefore never
+    // changes tabs, which keeps RB + right (ViceMenu's hardcoded combo) out of it.
+    static bool rbHeld = false;
+    static bool lbHeld = false;
+    const bool rbDown = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
+    const bool lbDown = drivingoverhaul::padButtonDown(
+        pad.buttons, drivingoverhaul::kPadButtonMenuTabPrev);
+    if (!rbDown && rbHeld && !g_padModeComboUsed)
+        changeMenuTab(1);
+    if (lbDown && !lbHeld)
+        changeMenuTab(-1);
+    rbHeld = rbDown;
+    lbHeld = lbDown;
+
+    const bool modifier = rbDown;
     for (MenuPadButton& button : buttons) {
         const bool down =
             drivingoverhaul::padButtonDown(pad.buttons, button.index);
@@ -1409,12 +1425,13 @@ void handleMenuPad(const VhPad& pad) {
                 moveMenuSelection(-1);
             else if (button.index == drivingoverhaul::kPadButtonMenuDown)
                 moveMenuSelection(1);
-            else if (button.index == drivingoverhaul::kPadButtonMenuLeft)
-                modifier ? changeMenuTab(-1)
-                         : adjustMenuItem(currentMenuItem(), -1);
-            else if (button.index == drivingoverhaul::kPadButtonMenuRight)
-                modifier ? changeMenuTab(1)
-                         : adjustMenuItem(currentMenuItem(), 1);
+            else if (button.index == drivingoverhaul::kPadButtonMenuLeft) {
+                if (!modifier)
+                    adjustMenuItem(currentMenuItem(), -1);
+            } else if (button.index == drivingoverhaul::kPadButtonMenuRight) {
+                if (!modifier)
+                    adjustMenuItem(currentMenuItem(), 1);
+            }
             else if (!modifier)
                 // RB+A is the open/close toggle and is handled before this, so
                 // A only lands here as Enter.
@@ -1666,7 +1683,7 @@ void drawMenu() {
     }
 
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    drawText("Tab: tab  Up/Down: select  Left/Right: value  A: enter  RB+A: close",
+    drawText("Up/Dn select  L/R value  A enter  RB/LB tab  RB+A close",
              x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
     // only cue that there are more rows in the direction you are not seeing.

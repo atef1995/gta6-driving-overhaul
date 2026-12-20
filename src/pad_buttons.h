@@ -38,10 +38,12 @@ inline constexpr int kPadButtonDefaultShiftUp = 5;   // B
 inline constexpr int kPadButtonDefaultShiftDown = 6; // X
 
 // Menu control on the pad. RB is the modifier: RB+A opens and closes the menu
-// and RB + D-pad left/right switches tabs. Without RB, A activates the selected
-// row (Enter) and the D-pad selects (up/down) and changes values (left/right).
-// RB + D-pad right is also ViceMenu's own combo, so it still opens ViceMenu.
-inline constexpr int kPadButtonMenuModifier = 0; // RB
+// and RB + D-pad up/down switches tabs. Without RB, A activates the selected row
+// (Enter) and the D-pad selects (up/down) and changes values (left/right).
+// RB + D-pad right stays unused here on purpose: it is ViceMenu's hardcoded open
+// combo, and a plugin cannot block another plugin from reading the pad.
+inline constexpr int kPadButtonMenuModifier = 0; // RB: tab forward, RB+A open/close
+inline constexpr int kPadButtonMenuTabPrev = 1;  // LB: tab back
 inline constexpr int kPadButtonMenuButton = 7;   // A: Enter, RB+A open/close
 inline constexpr int kPadButtonMenuUp = 10;      // D-pad up
 inline constexpr int kPadButtonMenuDown = 9;     // D-pad down
