@@ -687,7 +687,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store(g_hudStyle.load() == 0 ? 1 : 0);
+        g_hudStyle.store((g_hudStyle.load() + 1) % 3);
         g_configDirty.store(true);
         break;
     case 19:
@@ -1339,13 +1339,14 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.1f",
                           g_scSlipSport.load(std::memory_order_relaxed));
             break;
-        case 18:
+        case 18: {
             label = "HUD style";
+            const int style = g_hudStyle.load(std::memory_order_relaxed);
             std::snprintf(value, sizeof(value), "%s",
-                          g_hudStyle.load(std::memory_order_relaxed) == 0
-                              ? "Bar"
-                              : "Circular");
+                          style == 1 ? "Circular"
+                                     : (style == 2 ? "Gauge" : "Bar"));
             break;
+        }
         case 19:
             label = "Reset defaults";
             std::snprintf(value, sizeof(value), "Enter");
@@ -1569,12 +1570,141 @@ void drawCircularHud() {
     drawRect(throttleX, throttleY, throttleW * throttle, 0.004f, 0x35D07FFF);
 }
 
+// Needle gauge: the ring and needle are drawn as dense round dots, not the
+// axis-aligned rectangles the older circular style used, so the arc reads
+// smooth at HUD size. One x unit is wider than one y unit on a 16:9 window, so
+// every dot is made round with the 1.7778 aspect correction.
+void drawGaugeHud() {
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    const float rpm = clampValue(
+        g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
+    const bool metric = useMetricSpeed();
+    const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
+
+    const uint32_t accent = mode == kModeManual
+                                ? 0x00B4FFFF
+                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
+    const char* modeName = mode == kModeManual
+                               ? "MANUAL"
+                               : (mode == kModeSport ? "SPORT" : "NORMAL");
+
+    const float x = 0.790f;
+    const float y = 0.655f;
+    const float w = 0.200f;
+    const float h = 0.245f;
+
+    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
+    drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
+    drawRect(x, y, w, h, 0x0B0D10F2);
+    drawRect(x, y, w, 0.003f, accent);
+    drawText(modeName, x + w * 0.5f, y + 0.009f, 0.011f, accent, 1);
+
+    constexpr float kAspect = 1.7778f;
+    constexpr float kPi = 3.1415926535f;
+    constexpr float kStartDeg = 140.0f;
+    constexpr float kSweepDeg = 260.0f;
+
+    const float cx = x + w * 0.5f;
+    const float cy = y + 0.098f;
+    const float ry = 0.066f;
+    const float rx = ry / kAspect;
+
+    auto dot = [&](float px, float py, float size, uint32_t colour) {
+        drawRect(px - size * 0.5f, py - size * 0.5f * kAspect, size,
+                 size * kAspect, colour);
+    };
+
+    // Ring track and lit section.
+    const int segments = 72;
+    for (int i = 0; i < segments; ++i) {
+        const float t =
+            static_cast<float>(i) / static_cast<float>(segments - 1);
+        const float angle = (kStartDeg + t * kSweepDeg) * kPi / 180.0f;
+        const float px = cx + std::cos(angle) * rx;
+        const float py = cy + std::sin(angle) * ry;
+
+        uint32_t colour = 0x1B2026FF;
+        if (t > 0.88f)
+            colour = 0x2A1013FF;
+        if (t <= rpm) {
+            colour = 0x32D74BFF;
+            if (t > 0.88f)
+                colour = 0xFF1A1AFF;
+            else if (t > 0.75f)
+                colour = 0xFF8C00FF;
+        }
+        dot(px, py, 0.0042f, colour);
+    }
+
+    // Major ticks every eighth of the range.
+    for (int i = 0; i <= 8; ++i) {
+        const float t = static_cast<float>(i) / 8.0f;
+        const float angle = (kStartDeg + t * kSweepDeg) * kPi / 180.0f;
+        const float px = cx + std::cos(angle) * rx * 1.14f;
+        const float py = cy + std::sin(angle) * ry * 1.14f;
+        dot(px, py, 0.0030f, t > 0.88f ? 0xFF6B6BFF : 0x5A6674FF);
+    }
+
+    // Needle, tapering from the hub to the tip.
+    const float needleAngle = (kStartDeg + rpm * kSweepDeg) * kPi / 180.0f;
+    const float nx = std::cos(needleAngle);
+    const float ny = std::sin(needleAngle);
+    for (int i = 0; i < 18; ++i) {
+        const float f = 0.14f + 0.86f * (static_cast<float>(i) / 17.0f);
+        const float size = 0.0052f - 0.0030f * (static_cast<float>(i) / 17.0f);
+        dot(cx + nx * rx * f, cy + ny * ry * f, size, 0xFFF2E6FF);
+    }
+    dot(cx, cy, 0.0090f, 0x2B2E33FF);
+    dot(cx, cy, 0.0052f, accent);
+
+    char gearText[8] = {};
+    if (engaged < first)
+        std::snprintf(gearText, sizeof(gearText), "R");
+    else
+        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
+
+    drawText(gearText, cx, y + 0.163f, 0.030f, 0xFFFFFFFF, 1);
+
+    char speedText[16] = {};
+    std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
+    drawText(speedText, cx, y + 0.196f, 0.014f, 0xFFFFFFFF, 1);
+    drawText(metric ? "KM/H" : "MPH", cx, y + 0.212f, 0.0075f, 0x93A1B2FF, 1);
+
+    drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
+                   y + h - 0.022f, 0.045f);
+    drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
+                   x + w - 0.051f, y + h - 0.022f, 0.045f);
+
+    const int launchState = g_launchState.load(std::memory_order_relaxed);
+    if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
+        drawText("LC", cx, y + h - 0.021f, 0.0075f,
+                 launchState ==
+                         static_cast<int>(drivingoverhaul::LaunchState::Launched)
+                     ? 0x32D74BFF
+                     : 0xFF8C00FF,
+                 1);
+    }
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
         return;
 
-    if (g_hudStyle.load(std::memory_order_relaxed) == 1) {
+    const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    if (hudStyle == 2) {
+        drawGaugeHud();
+        return;
+    }
+    if (hudStyle == 1) {
         drawCircularHud();
         return;
     }

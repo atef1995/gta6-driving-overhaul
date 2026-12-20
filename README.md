@@ -101,7 +101,8 @@ to change a value, and **Enter** to toggle or bind a key.
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
-- **HUD style** — Bar or Circular (compact tachometer).
+- **HUD style** — Bar, Circular (compact tachometer) or Gauge (round dial with
+  a needle, smooth ring and redline band).
 - **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
 - **Reset defaults** — restores all settings.
 
