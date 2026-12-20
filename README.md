@@ -36,9 +36,10 @@ Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.
 - **Sport** holds automatic upshifts to the throttle-scaled RPM target.
 - **Manual** holds the selected gear; the upshift and downshift buttons are
-  configurable (PageUp/PageDown by default). The game's own clutch and shift
-  timing still work. A downshift that would go past 115% of the redline is
-  refused (a notification shows).
+  configurable (PageUp/PageDown by default) and the pad's **RB** and **LB**
+  shift as well, so Manual is playable on a controller alone. The game's own
+  clutch and shift timing still work. A downshift that would go past 115% of
+  the redline is refused (a notification shows).
 
 Press **F11** for the settings menu:
 
@@ -67,13 +68,21 @@ to change a value, and **Enter** to toggle or bind a key.
 
 - **Drive mode** — Normal, Sport or Manual.
 - **Mode button** — pad button that cycles the drive mode in game (default
-  **RB**; LB, RS, LS, Y, B, X, A, D-pad down/up/left/right or Off).
+  **D-pad up**; RB, LB, RS, LS, Y, B, X, A, D-pad down/up/left/right or Off).
 - **TC button** — pad button that cycles traction control (default **D-pad
   down**).
 - **SC button** — pad button that cycles stability control (default **D-pad
   right**).
-- The three pad buttons fire once per press (250 ms guard), and are ignored
-  while the F11 menu is open or launch control has the car.
+- **Shift up button / Shift down button** — pad buttons for the Manual
+  gearshift (default **RB** up, **LB** down). They only act in Manual mode and
+  shift one gear per press, with no repeat while the button is held.
+- The three settings buttons fire once per press (250 ms guard); the shifts
+  fire on every fresh press. All five are ignored while the F11 menu is open,
+  while launch control has the car, and while you are on foot.
+- One action per pad button: binding a button that another action already uses
+  moves the newer one to the next free button and says so in a notification.
+  The shifts win over the settings buttons, so a legacy settings file with the
+  mode toggle on **RB** has that toggle moved (to **RS**) on load.
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).

@@ -53,5 +53,62 @@ int main() {
     for (int i = 0; i < kPadButtonCount; ++i)
         CHECK(padButtonName(i) != nullptr && padButtonName(i)[0] != '\0');
 
+    // Defaults: bumpers shift, the whole D-pad toggles a setting.
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftUp),
+                      "RB") == 0);
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftDown),
+                      "LB") == 0);
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultMode),
+                      "D-pad up") == 0);
+    CHECK(padButtonDown(0x0001, drivingoverhaul::kPadButtonDefaultMode));
+
+    // The five defaults are distinct, so a fresh install needs no resolving.
+    {
+        int bindings[5] = {drivingoverhaul::kPadButtonDefaultShiftUp,
+                           drivingoverhaul::kPadButtonDefaultShiftDown,
+                           drivingoverhaul::kPadButtonDefaultMode,
+                           drivingoverhaul::kPadButtonDefaultTc,
+                           drivingoverhaul::kPadButtonDefaultSc};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0);
+        CHECK(bindings[0] == drivingoverhaul::kPadButtonDefaultShiftUp);
+        CHECK(bindings[2] == drivingoverhaul::kPadButtonDefaultMode);
+    }
+
+    // A legacy INI has the mode toggle on RB, which the upshift now owns: the
+    // settings binding yields and steps to the next free button (RS).
+    {
+        int bindings[5] = {0 /* RB up */, 1 /* LB down */, 0 /* RB mode */, 9, 8};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 1);
+        CHECK(bindings[0] == 0);
+        CHECK(bindings[1] == 1);
+        CHECK(bindings[2] == 2);
+        CHECK(bindings[3] == 9);
+        CHECK(bindings[4] == 8);
+    }
+
+    // Shift down duplicating shift up: the later entry moves forward to the
+    // next free button (RS), the earlier one keeps its button.
+    {
+        int bindings[5] = {1, 1, 10, 9, 8};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 1);
+        CHECK(bindings[0] == 1);
+        CHECK(bindings[1] == 2);
+    }
+
+    // Off never conflicts, however many actions are unbound.
+    {
+        int bindings[5] = {12, 12, 12, 12, 12};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0);
+        CHECK(bindings[3] == 12);
+    }
+
+    // Every real button taken: the duplicate is turned off instead of landing
+    // on an action that already has one.
+    {
+        int bindings[13] = {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 0};
+        CHECK(drivingoverhaul::resolvePadButtonConflicts(bindings, 13) == 1);
+        CHECK(bindings[12] == kPadButtonCount - 1);
+    }
+
     return failures == 0 ? 0 : 1;
 }

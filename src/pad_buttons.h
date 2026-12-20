@@ -28,9 +28,14 @@ inline constexpr PadButtonBinding kPadButtons[] = {
 };
 
 // Defaults, by name so a table edit cannot silently move them.
-inline constexpr int kPadButtonDefaultMode = 0;   // RB
+// The bumpers shift gears in Manual mode; the whole D-pad toggles the
+// settings, so mode, TC and SC form one cluster and the shifts are the only
+// bumper bindings.
+inline constexpr int kPadButtonDefaultMode = 10;  // D-pad up
 inline constexpr int kPadButtonDefaultTc = 9;     // D-pad down
 inline constexpr int kPadButtonDefaultSc = 8;     // D-pad right
+inline constexpr int kPadButtonDefaultShiftUp = 0;   // RB
+inline constexpr int kPadButtonDefaultShiftDown = 1; // LB
 
 inline constexpr int kPadButtonCount =
     static_cast<int>(sizeof(kPadButtons) / sizeof(kPadButtons[0]));
@@ -50,6 +55,55 @@ inline const char* padButtonName(int index) {
 inline bool padButtonDown(std::uint16_t buttons, int index) {
     const std::uint16_t mask = kPadButtons[padButtonIndexFromInt(index)].mask;
     return mask != 0 && (buttons & mask) != 0;
+}
+
+inline std::uint16_t padButtonMask(int index) {
+    return kPadButtons[padButtonIndexFromInt(index)].mask;
+}
+
+// Two actions on one button fire together, which reads in game as a double
+// action (RB both shifting up and cycling the drive mode). Bindings are
+// resolved in array order: the earlier entry keeps its button, a duplicate
+// steps forward through the table to the first free one, and is turned off
+// only when every other button is taken. Returns how many entries moved.
+inline int resolvePadButtonConflicts(int* bindings, int count) {
+    int moved = 0;
+    for (int i = 0; i < count; ++i) {
+        if (padButtonMask(bindings[i]) == 0)
+            continue;  // Off never conflicts
+        bool duplicate = false;
+        for (int j = 0; j < i; ++j) {
+            if (padButtonMask(bindings[j]) == padButtonMask(bindings[i])) {
+                duplicate = true;
+                break;
+            }
+        }
+        if (!duplicate)
+            continue;
+
+        bool found = false;
+        for (int step = 1; step < kPadButtonCount && !found; ++step) {
+            const int candidate =
+                (padButtonIndexFromInt(bindings[i]) + step) % kPadButtonCount;
+            if (padButtonMask(candidate) == 0)
+                continue;
+            bool taken = false;
+            for (int j = 0; j < i; ++j) {
+                if (padButtonMask(bindings[j]) == padButtonMask(candidate)) {
+                    taken = true;
+                    break;
+                }
+            }
+            if (!taken) {
+                bindings[i] = candidate;
+                found = true;
+            }
+        }
+        if (!found)
+            bindings[i] = kPadButtonCount - 1;  // Off
+        ++moved;
+    }
+    return moved;
 }
 
 }  // namespace drivingoverhaul

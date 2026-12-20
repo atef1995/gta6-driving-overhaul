@@ -118,6 +118,8 @@ Entity g_launchOverrideVehicle{};
 std::atomic<int> g_modeButton{drivingoverhaul::kPadButtonDefaultMode};
 std::atomic<int> g_tcButton{drivingoverhaul::kPadButtonDefaultTc};
 std::atomic<int> g_scButton{drivingoverhaul::kPadButtonDefaultSc};
+std::atomic<int> g_upshiftPad{drivingoverhaul::kPadButtonDefaultShiftUp};
+std::atomic<int> g_downshiftPad{drivingoverhaul::kPadButtonDefaultShiftDown};
 std::atomic<float> g_brakeStrength{1.0f};  // 1.0 = stock
 std::atomic<float> g_brakeBias{0.0f};      // 0 = stock, -1 rear, +1 front
 Entity g_brakeVehicle{};
@@ -281,7 +283,43 @@ void resetConfig() {
     g_modeButton.store(drivingoverhaul::kPadButtonDefaultMode);
     g_tcButton.store(drivingoverhaul::kPadButtonDefaultTc);
     g_scButton.store(drivingoverhaul::kPadButtonDefaultSc);
+    g_upshiftPad.store(drivingoverhaul::kPadButtonDefaultShiftUp);
+    g_downshiftPad.store(drivingoverhaul::kPadButtonDefaultShiftDown);
     g_configDirty.store(true);
+}
+
+// Keep the five pad bindings distinct: they resolve in priority order (shift
+// up, shift down, mode, TC, SC), so one press never fires two actions. Called
+// both after loading the INI (a legacy file still has the mode toggle on RB)
+// and after any menu edit that could create a duplicate.
+bool resolvePadBindings(int bindings[5]) {
+    if (drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0)
+        return false;
+    char message[192];
+    std::snprintf(message, sizeof(message),
+                  "Driving Overhaul: pad buttons resolved to shift %s/%s, mode %s",
+                  drivingoverhaul::padButtonName(bindings[0]),
+                  drivingoverhaul::padButtonName(bindings[1]),
+                  drivingoverhaul::padButtonName(bindings[2]));
+    logLine(message);
+    showNotification(message);
+    return true;
+}
+
+void resolvePadBindingAtomics() {
+    int bindings[5] = {g_upshiftPad.load(std::memory_order_relaxed),
+                       g_downshiftPad.load(std::memory_order_relaxed),
+                       g_modeButton.load(std::memory_order_relaxed),
+                       g_tcButton.load(std::memory_order_relaxed),
+                       g_scButton.load(std::memory_order_relaxed)};
+    if (!resolvePadBindings(bindings))
+        return;
+    g_upshiftPad.store(bindings[0], std::memory_order_relaxed);
+    g_downshiftPad.store(bindings[1], std::memory_order_relaxed);
+    g_modeButton.store(bindings[2], std::memory_order_relaxed);
+    g_tcButton.store(bindings[3], std::memory_order_relaxed);
+    g_scButton.store(bindings[4], std::memory_order_relaxed);
+    g_configDirty.store(true, std::memory_order_relaxed);
 }
 
 void loadConfig() {
@@ -322,6 +360,8 @@ void loadConfig() {
     int modeButton = drivingoverhaul::kPadButtonDefaultMode;
     int tcButton = drivingoverhaul::kPadButtonDefaultTc;
     int scButton = drivingoverhaul::kPadButtonDefaultSc;
+    int upshiftPad = drivingoverhaul::kPadButtonDefaultShiftUp;
+    int downshiftPad = drivingoverhaul::kPadButtonDefaultShiftDown;
 
     std::string line;
     while (std::getline(file, line)) {
@@ -392,6 +432,10 @@ void loadConfig() {
             tcButton = readInt(value, tcButton);
         else if (key == "sc_button")
             scButton = readInt(value, scButton);
+        else if (key == "upshift_pad")
+            upshiftPad = readInt(value, upshiftPad);
+        else if (key == "downshift_pad")
+            downshiftPad = readInt(value, downshiftPad);
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -416,6 +460,17 @@ void loadConfig() {
     modeButton = drivingoverhaul::padButtonIndexFromInt(modeButton);
     tcButton = drivingoverhaul::padButtonIndexFromInt(tcButton);
     scButton = drivingoverhaul::padButtonIndexFromInt(scButton);
+    upshiftPad = drivingoverhaul::padButtonIndexFromInt(upshiftPad);
+    downshiftPad = drivingoverhaul::padButtonIndexFromInt(downshiftPad);
+    int padBindings[5] = {upshiftPad, downshiftPad, modeButton, tcButton, scButton};
+    if (resolvePadBindings(padBindings)) {
+        upshiftPad = padBindings[0];
+        downshiftPad = padBindings[1];
+        modeButton = padBindings[2];
+        tcButton = padBindings[3];
+        scButton = padBindings[4];
+        g_configDirty.store(true);
+    }
     hudStyle = hudStyle < 0 || hudStyle > 2 ? 0 : hudStyle;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
@@ -461,6 +516,8 @@ void loadConfig() {
     g_modeButton.store(modeButton);
     g_tcButton.store(tcButton);
     g_scButton.store(scButton);
+    g_upshiftPad.store(upshiftPad);
+    g_downshiftPad.store(downshiftPad);
 }
 
 void saveConfig() {
@@ -505,6 +562,8 @@ void saveConfig() {
     file << "mode_button=" << g_modeButton.load() << "\n";
     file << "tc_button=" << g_tcButton.load() << "\n";
     file << "sc_button=" << g_scButton.load() << "\n";
+    file << "upshift_pad=" << g_upshiftPad.load() << "\n";
+    file << "downshift_pad=" << g_downshiftPad.load() << "\n";
     file.flush();
     const bool written = file.good();
     file.close();
@@ -721,16 +780,31 @@ void adjustMenuItem(int item, int direction) {
         g_modeButton.store((g_modeButton.load() + 1) %
                            drivingoverhaul::kPadButtonCount);
         g_configDirty.store(true);
+        resolvePadBindingAtomics();
         break;
     case 27:
         g_tcButton.store((g_tcButton.load() + 1) %
                          drivingoverhaul::kPadButtonCount);
         g_configDirty.store(true);
+        resolvePadBindingAtomics();
         break;
     case 28:
         g_scButton.store((g_scButton.load() + 1) %
                          drivingoverhaul::kPadButtonCount);
         g_configDirty.store(true);
+        resolvePadBindingAtomics();
+        break;
+    case 29:
+        g_upshiftPad.store((g_upshiftPad.load() + 1) %
+                           drivingoverhaul::kPadButtonCount);
+        g_configDirty.store(true);
+        resolvePadBindingAtomics();
+        break;
+    case 30:
+        g_downshiftPad.store((g_downshiftPad.load() + 1) %
+                             drivingoverhaul::kPadButtonCount);
+        g_configDirty.store(true);
+        resolvePadBindingAtomics();
         break;
     default:
         break;
@@ -1162,7 +1236,7 @@ constexpr int kPageItems[kPageCount][8] = {
     {8, 9, 20, 21, 14, 15, 16, 17},
     {23, 24, -1, -1, -1, -1, -1, -1},
     {7, 10, 11, 18, 22, 12, 13, -1},
-    {26, 27, 28, -1, -1, -1, -1, -1},
+    {26, 27, 28, 29, 30, -1, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1}
 };
 constexpr const char* kPageNames[kPageCount] = {
@@ -1396,6 +1470,18 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_scButton.load(std::memory_order_relaxed)));
+            break;
+        case 29:
+            label = "Shift up button";
+            std::snprintf(value, sizeof(value), "%s",
+                          drivingoverhaul::padButtonName(
+                              g_upshiftPad.load(std::memory_order_relaxed)));
+            break;
+        case 30:
+            label = "Shift down button";
+            std::snprintf(value, sizeof(value), "%s",
+                          drivingoverhaul::padButtonName(
+                              g_downshiftPad.load(std::memory_order_relaxed)));
             break;
         default:
             break;
@@ -2399,24 +2485,29 @@ void scriptMain() {
             launch.state == drivingoverhaul::LaunchState::Holding ||
             launch.state == drivingoverhaul::LaunchState::Launched;
 
-        // Configurable pad buttons: drive mode (RB), traction control (D-pad
-        // down) and stability control (D-pad right). Edge triggered with a
-        // 250 ms guard so a held button toggles once, ignored while the F11
-        // menu is open or launch control has the car.
+        // Configurable pad buttons: drive mode (D-pad up), traction control
+        // (D-pad down), stability control (D-pad right) and the two Manual
+        // gear shifts (RB up, LB down). Edge triggered, ignored while the F11
+        // menu is open or launch control has the car. The three settings get a
+        // 250 ms guard so a held button toggles once; a shift must fire on
+        // every distinct press, so it has none, and holding it shifts once
+        // because only the rising edge counts.
         {
-            const int bindings[3] = {
+            const int bindings[5] = {
                 g_modeButton.load(std::memory_order_relaxed),
                 g_tcButton.load(std::memory_order_relaxed),
-                g_scButton.load(std::memory_order_relaxed)};
-            static int lastBinding[3] = {-1, -1, -1};
-            static bool held[3] = {false, false, false};
+                g_scButton.load(std::memory_order_relaxed),
+                g_upshiftPad.load(std::memory_order_relaxed),
+                g_downshiftPad.load(std::memory_order_relaxed)};
+            static int lastBinding[5] = {-1, -1, -1, -1, -1};
+            static bool held[5] = {false, false, false, false, false};
             static uint64_t lastToggle[3] = {0, 0, 0};
-            // On foot these buttons do nothing: drive mode, TC and SC are
-            // driving settings, and a stray press should not change them while
-            // walking, in a cutscene or in a menu.
+            // On foot these buttons do nothing: drive mode, TC, SC and the
+            // shifts are driving controls, and a stray press should not change
+            // them while walking, in a cutscene or in a menu.
             const bool blocked = !seated || launchActive ||
                                  g_menuOpen.load(std::memory_order_relaxed);
-            for (int i = 0; i < 3; ++i) {
+            for (int i = 0; i < 5; ++i) {
                 if (bindings[i] != lastBinding[i]) {
                     lastBinding[i] = bindings[i];
                     held[i] = false;
@@ -2424,15 +2515,21 @@ void scriptMain() {
                 const bool down =
                     drivingoverhaul::padButtonDown(pad.buttons, bindings[i]);
                 if (down && !held[i] && !blocked) {
-                    const uint64_t now = GetTickCount64();
-                    if (now - lastToggle[i] >= 250) {
-                        lastToggle[i] = now;
-                        if (i == 0)
-                            cycleMode();
-                        else if (i == 1)
-                            cycleTcMode();
-                        else
-                            cycleScMode();
+                    if (i == 3) {
+                        adjustManualGear(1);
+                    } else if (i == 4) {
+                        adjustManualGear(-1);
+                    } else {
+                        const uint64_t now = GetTickCount64();
+                        if (now - lastToggle[i] >= 250) {
+                            lastToggle[i] = now;
+                            if (i == 0)
+                                cycleMode();
+                            else if (i == 1)
+                                cycleTcMode();
+                            else
+                                cycleScMode();
+                        }
                     }
                 }
                 held[i] = down;
@@ -2663,10 +2760,27 @@ void scriptMain() {
 
         if (g_notify.exchange(false, std::memory_order_relaxed)) {
             const int current = g_mode.load(std::memory_order_relaxed);
-            showNotification(current == kModeManual
-                                 ? "Driving Overhaul: Manual (PageUp/PageDown)"
-                                 : (current == kModeSport ? "Driving Overhaul: Sport"
-                                                          : "Driving Overhaul: Normal"));
+            if (current == kModeManual) {
+                // Name the pad shifts only when they are actually bound: an
+                // "RB/LB" hint on a controller with both set to Off is a lie.
+                const int upPad = g_upshiftPad.load(std::memory_order_relaxed);
+                const int downPad = g_downshiftPad.load(std::memory_order_relaxed);
+                char text[160];
+                if (drivingoverhaul::padButtonMask(upPad) != 0 &&
+                    drivingoverhaul::padButtonMask(downPad) != 0) {
+                    std::snprintf(text, sizeof(text),
+                                  "Driving Overhaul: Manual (PageUp/PageDown, %s/%s)",
+                                  drivingoverhaul::padButtonName(upPad),
+                                  drivingoverhaul::padButtonName(downPad));
+                } else {
+                    std::snprintf(text, sizeof(text),
+                                  "Driving Overhaul: Manual (PageUp/PageDown)");
+                }
+                showNotification(text);
+            } else {
+                showNotification(current == kModeSport ? "Driving Overhaul: Sport"
+                                                       : "Driving Overhaul: Normal");
+            }
         }
 
         if (g_hudNotify.exchange(false, std::memory_order_relaxed))
