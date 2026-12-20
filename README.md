@@ -66,19 +66,16 @@ The F11 menu is six tabs — **Drive**, **Assists**, **Brakes**, **Display**,
 **Controls** and **System**. Press **Tab** to change tab, **Up/Down** to
 select, **Left/Right** to change a value, and **Enter** to toggle or bind a key.
 
-The menu works on the pad alone: **RB + A** opens and closes it, **A** is Enter,
+The menu works on the pad alone: **B + A** opens and closes it, **A** is Enter,
 **D-pad up/down** selects a row, **D-pad left/right** changes its value and
-**RB** / **LB** on their own switches to the next / previous tab. **F11** and
-**Tab** do the same from the keyboard. While the menu is open the pad presses are
-kept from the game, and each one acts once however long it is held. Binding a
-*keyboard* key still needs the keyboard, so A on such a row says so instead of
-sitting on "Press...".
+**B + D-pad left/right** switches tabs. **F11** and **Tab** do the same from the
+keyboard. While the menu is open those pad presses are kept from the game, and
+each one acts once however long it is held.
 
-The tab advance on **RB** happens when the button is *released* and is skipped if
-A was pressed while it was held, so RB+A (close) never also changes tab; the same
-release rule is why the drive-mode cycle does not fire while the menu is open. Do
-not use **RB + D-pad right**: that is ViceMenu's hardcoded open combo, and blocking
-game input does not stop another plugin reading the pad.
+The bumpers are deliberately unused for the menu: ViceHook can only keep the
+d-pad, **A** and **B** from the game, so **RB fires the weapon on foot** and every
+bumper-driven menu action would be a shot. Binding a *keyboard* key still needs
+the keyboard, so A on such a row says so instead of sitting on "Press...".
 
 **Drive** — the gearbox and its keys:
 

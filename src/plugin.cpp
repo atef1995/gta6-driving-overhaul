@@ -145,10 +145,6 @@ void* g_playerGearbox = nullptr;
 void* g_manualGearbox = nullptr;
 uint64_t g_lastHoldLog = 0;
 
-// Set while RB+A is used for the menu during the current RB hold, so releasing
-// RB does not also cycle the drive mode: one combo, one action.
-bool g_padModeComboUsed = false;
-
 template <typename T>
 T loadValue(const void* base, int offset) {
     T value;
@@ -1361,9 +1357,9 @@ int currentMenuItem() {
                       g_menuIndex.load(std::memory_order_relaxed));
 }
 
-// RB+A opens and closes the menu, so it never needs the keyboard. Fired on the
-// A rising edge while RB is held; the same frame the game is denied the d-pad
-// and A/B, so opening the menu cannot also jump or enter a car.
+// B+A opens and closes the menu, so it never needs the keyboard. B and A are the
+// two face buttons ViceHook can keep from the game, so the combo is silent: no
+// jump, no weapon. Fired on the A rising edge with B held.
 void handleMenuPadToggle(const VhPad& pad) {
     static bool aHeld = false;
     const bool modifier = drivingoverhaul::padButtonDown(
@@ -1371,7 +1367,6 @@ void handleMenuPadToggle(const VhPad& pad) {
     const bool aDown = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuButton);
     if (aDown && !aHeld && modifier) {
-        g_padModeComboUsed = true;
         g_menuOpen.store(!g_menuOpen.load(std::memory_order_relaxed),
                          std::memory_order_relaxed);
         blockGameInput(VH_BLOCK_PAD_NAV);
@@ -1399,24 +1394,12 @@ void handleMenuPad(const VhPad& pad) {
         {drivingoverhaul::kPadButtonMenuRight, false},
         {drivingoverhaul::kPadButtonMenuButton, false}};
 
-    // Tabs: RB and LB on their own. RB is also the open/close modifier, so its
-    // tab change waits for the release and is skipped when A was pressed during
-    // that hold; LB has no combo and fires on press. The d-pad therefore never
-    // changes tabs, which keeps RB + right (ViceMenu's hardcoded combo) out of it.
-    static bool rbHeld = false;
-    static bool lbHeld = false;
-    const bool rbDown = drivingoverhaul::padButtonDown(
+    // Everything here rides on B, one of the pad buttons ViceHook blocks from
+    // the game while the menu is open. RB/LB are not blockable - a bumper tab
+    // means a fired weapon on foot - so the bumpers stay out of the menu.
+    const bool modifier = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
-    const bool lbDown = drivingoverhaul::padButtonDown(
-        pad.buttons, drivingoverhaul::kPadButtonMenuTabPrev);
-    if (!rbDown && rbHeld && !g_padModeComboUsed)
-        changeMenuTab(1);
-    if (lbDown && !lbHeld)
-        changeMenuTab(-1);
-    rbHeld = rbDown;
-    lbHeld = lbDown;
-
-    const bool modifier = rbDown;
+    const bool tabModifier = modifier;
     for (MenuPadButton& button : buttons) {
         const bool down =
             drivingoverhaul::padButtonDown(pad.buttons, button.index);
@@ -1426,10 +1409,14 @@ void handleMenuPad(const VhPad& pad) {
             else if (button.index == drivingoverhaul::kPadButtonMenuDown)
                 moveMenuSelection(1);
             else if (button.index == drivingoverhaul::kPadButtonMenuLeft) {
-                if (!modifier)
+                if (tabModifier)
+                    changeMenuTab(-1);
+                else if (!modifier)
                     adjustMenuItem(currentMenuItem(), -1);
             } else if (button.index == drivingoverhaul::kPadButtonMenuRight) {
-                if (!modifier)
+                if (tabModifier)
+                    changeMenuTab(1);
+                else if (!modifier)
                     adjustMenuItem(currentMenuItem(), 1);
             }
             else if (!modifier)
@@ -1683,7 +1670,7 @@ void drawMenu() {
     }
 
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    drawText("Up/Dn select  L/R value  A enter  RB/LB tab  RB+A close",
+    drawText("Up/Dn select  L/R value  A enter  B+L/R tab  B+A close",
              x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
     // only cue that there are more rows in the direction you are not seeing.
@@ -2694,18 +2681,6 @@ void scriptMain() {
                 }
                 const bool down =
                     drivingoverhaul::padButtonDown(pad.buttons, bindings[i]);
-                if (i == 0) {
-                    // RB cycles the drive mode on release, not on press:
-                    // holding it is also the menu modifier, and RB+A must open
-                    // the menu without also changing the mode.
-                    if (!down) {
-                        if (held[i] && !g_padModeComboUsed && !blocked)
-                            cycleMode();
-                        g_padModeComboUsed = false;
-                    }
-                    held[i] = down;
-                    continue;
-                }
                 if (down && !held[i] && !blocked) {
                     if (i == 3) {
                         adjustManualGear(1);

@@ -64,13 +64,29 @@ int main() {
     CHECK(padButtonDown(0x2000, drivingoverhaul::kPadButtonDefaultShiftUp));
     CHECK(padButtonDown(0x4000, drivingoverhaul::kPadButtonDefaultShiftDown));
 
-    // Menu control: RB is the modifier, A is Enter and RB+A opens/closes.
+    // Menu control: B is the modifier, A is Enter and B+A opens/closes.
+    using drivingoverhaul::padButtonMask;
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonMenuModifier),
-                      "RB") == 0);
+                      "B") == 0);
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonMenuButton),
                       "A") == 0);
+    CHECK(padButtonDown(0x2000, drivingoverhaul::kPadButtonMenuModifier));
     CHECK(padButtonDown(0x1000, drivingoverhaul::kPadButtonMenuButton));
-    CHECK(padButtonDown(0x0200, drivingoverhaul::kPadButtonMenuModifier));
+    CHECK(drivingoverhaul::kPadButtonMenuModifier !=
+          drivingoverhaul::kPadButtonMenuButton);
+
+    // The menu may only use buttons blockGameInput(VH_BLOCK_PAD_NAV) can keep
+    // from the game: A, B and the d-pad. Anything else (RB fires the weapon on
+    // foot) leaks into the game. Guards against a future "nicer" rebind.
+    const int menuMasks[] = {
+        padButtonMask(drivingoverhaul::kPadButtonMenuModifier),
+        padButtonMask(drivingoverhaul::kPadButtonMenuButton),
+        padButtonMask(drivingoverhaul::kPadButtonMenuUp),
+        padButtonMask(drivingoverhaul::kPadButtonMenuDown),
+        padButtonMask(drivingoverhaul::kPadButtonMenuLeft),
+        padButtonMask(drivingoverhaul::kPadButtonMenuRight)};
+    for (int mask : menuMasks)
+        CHECK(mask == 0x1000 || mask == 0x2000 || (mask & 0x000F) != 0);
 
     // The five defaults are distinct, so a fresh install and every settings
     // file written before the shifts existed load without a move. Order is
