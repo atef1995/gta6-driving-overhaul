@@ -62,34 +62,24 @@ RPM bar flashes; the rest of the HUD keeps its normal colours.
 
 Menu values:
 
-The F11 menu is three tabs — **Drive**, **HUD** and **System**. Press **Tab**
-to change tab, **Up/Down** to select, **Left/Right** to change a value, and
-**Enter** to toggle or bind. Each setting appears once: a pad button sits on
-the row under the feature it drives. The Drive tab is longer than the panel, so
-it scrolls; the `n/22` counter in the footer shows where you are.
+The F11 menu is six tabs — **Drive**, **Assists**, **Brakes**, **Display**,
+**Controls** and **System**. Press **Tab** to change tab, **Up/Down** to
+select, **Left/Right** to change a value, and **Enter** to toggle or bind a key.
 
-**Drive** — everything that changes how the car behaves:
+**Drive** — the gearbox and its keys:
 
 - **Drive mode** — Normal, Sport or Manual.
-- **Mode pad** — pad button that cycles the drive mode in game (default
-  **D-pad up**; RB, LB, RS, LS, Y, B, X, A, D-pad down/up/left/right or Off).
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).
 - **Hold first gear** — off by default; on can stop the car pulling away.
 - **Upshift key / Downshift key** — press Enter, then the key you want
   (default Page Up / Page Down).
-- **Upshift pad / Downshift pad** — pad buttons for the Manual gearshift
-  (default **B** up, **X** down). They only act in Manual mode and shift one
-  gear per press, with no repeat while the button is held.
+
+**Assists** — traction, stability and launch:
+
 - **Traction control** — Default, Normal, Sport or Off.
-- **TC pad** — pad button that cycles traction control (default **D-pad
-  down**).
-- **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
 - **Stability control** — Default, Normal, Sport or Off.
-- **SC pad** — pad button that cycles stability control (default **D-pad
-  right**).
-- **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it
   holds. Release LT with RT still held to launch; release RT first and the
@@ -98,26 +88,40 @@ it scrolls; the `n/22` counter in the footer shows where you are.
   away without a burnout.
 - **Launch RPM** — revs launch control holds, as a share of the redline
   (default 0.60, range 0.40-0.90).
+- **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
+- **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
+
+**Brakes**:
+
 - **Brake strength** — 0.50-3.00 (stock 1.00) multiplies the brake input; above
   1.00 it also bleeds speed, so the extra force is real deceleration.
 - **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves stopping
   authority forward; past -0.35 it pulses the handbrake for rotation. Both at
   stock values leave the car untouched.
-**HUD** — what the overlay shows and how often it is logged:
 
+**Display** — the overlay and its logging:
+
+- **Show HUD** — show or hide the driving overlay.
+- **HUD key** — press Enter, then the key you want (default F9).
+- **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD style** — Bar, Circular (compact tachometer) or Gauge (round dial with
   a needle, smooth ring and redline band). Gauge uses ViceHook's line and polygon
   calls, so it needs 0.16 or newer; on an older loader it draws the Circular style.
-- **Show HUD** — show or hide the driving overlay.
-- **HUD key** — press Enter, then the key you want (default F9).
 - **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
-
-**System** — the install itself:
-
-- **Hood camera key** — press Enter, then the key you want (default F10).
 - **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
-- **Reset defaults** — restores all settings.
+
+**Controls** — the pad bindings:
+
+- **Mode pad** — pad button that cycles the drive mode in game (default
+  **RB**; LB, RS, LS, Y, B, X, A, D-pad down/up/left/right or Off).
+- **TC pad** — pad button that cycles traction control (default **D-pad
+  down**).
+- **SC pad** — pad button that cycles stability control (default **D-pad
+  right**).
+- **Upshift pad / Downshift pad** — pad buttons for the Manual gearshift
+  (default **B** up, **X** down). They only act in Manual mode and shift one
+  gear per press, with no repeat while the button is held.
 
 The five pad bindings fire on a fresh press only, and are ignored while the F11
 menu is open, while launch control has the car and while you are on foot. The
@@ -126,6 +130,10 @@ One action per pad button: binding a button that another action already uses
 moves the later row to the next free button and says so in a notification. The
 settings keep their buttons, so mode stays on **RB** and a settings file written
 before the shifts existed loads unchanged.
+
+**System**:
+
+- **Reset defaults** — restores all settings.
 
 ### Telemetry log
 

@@ -1225,25 +1225,35 @@ void onUnload() {
 
 enum MenuPage {
     kPageDrive = 0,
-    kPageHud = 1,
-    kPageSystem = 2,
-    kPageCount = 3
+    kPageAssists = 1,
+    kPageBrakes = 2,
+    kPageDisplay = 3,
+    kPageControls = 4,
+    kPageSystem = 5,
+    kPageCount = 6
 };
 
-// Three tabs, each one story: how the car drives, what the HUD shows, and the
-// install's own settings. A pad button sits directly under the feature it
-// drives, so no setting is split across two tabs. Drive holds more rows than
-// the panel shows, so the list scrolls inside the tab.
+// Six tabs, the grouping the player already knows: gearbox, assists, brakes,
+// HUD, bindings and the install itself. Every tab fits the eight-row panel, so
+// none of them scrolls; the window code stays for the tabs that will grow
+// (ABS, presets) rather than being re-invented then.
 constexpr int kMenuCapacity = 24;
 constexpr int kMenuVisibleRows = 8;
 constexpr int kPageItems[kPageCount][kMenuCapacity] = {
-    {0, 26, 1, 2, 3, 4, 5, 6, 29, 30, 8, 27, 14, 15, 9, 28,
-     16, 17, 20, 21, 23, 24, -1, -1},
-    {18, 7, 10, 22, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1},
-    {11, 13, 19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1}};
-constexpr const char* kPageNames[kPageCount] = {"Drive", "HUD", "System"};
+    {0, 1, 2, 3, 4, 5, 6, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {8, 9, 20, 21, 14, 15, 16, 17, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {7, 10, 11, 18, 22, 12, 13, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
+constexpr const char* kPageNames[kPageCount] = {
+    "Drive", "Assists", "Brakes", "Display", "Controls", "System"};
 
 int pageItemCount(int page) {
     if (page < 0 || page >= kPageCount)
