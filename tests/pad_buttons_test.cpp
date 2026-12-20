@@ -64,6 +64,14 @@ int main() {
     CHECK(padButtonDown(0x2000, drivingoverhaul::kPadButtonDefaultShiftUp));
     CHECK(padButtonDown(0x4000, drivingoverhaul::kPadButtonDefaultShiftDown));
 
+    // Menu control: RB is the modifier, A is Enter and RB+A opens/closes.
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonMenuModifier),
+                      "RB") == 0);
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonMenuButton),
+                      "A") == 0);
+    CHECK(padButtonDown(0x1000, drivingoverhaul::kPadButtonMenuButton));
+    CHECK(padButtonDown(0x0200, drivingoverhaul::kPadButtonMenuModifier));
+
     // The five defaults are distinct, so a fresh install and every settings
     // file written before the shifts existed load without a move. Order is
     // priority: mode, TC, SC, then the shifts.

@@ -145,6 +145,10 @@ void* g_playerGearbox = nullptr;
 void* g_manualGearbox = nullptr;
 uint64_t g_lastHoldLog = 0;
 
+// Set while RB+A is used for the menu during the current RB hold, so releasing
+// RB does not also cycle the drive mode: one combo, one action.
+bool g_padModeComboUsed = false;
+
 template <typename T>
 T loadValue(const void* base, int offset) {
     T value;
@@ -1342,14 +1346,42 @@ void moveMenuSelection(int delta) {
     scrollToSelection();
 }
 
+void changeMenuTab(int delta) {
+    const int page = g_menuPage.load(std::memory_order_relaxed);
+    int next = (page + delta) % kPageCount;
+    if (next < 0)
+        next += kPageCount;
+    g_menuPage.store(next, std::memory_order_relaxed);
+    g_menuIndex.store(0, std::memory_order_relaxed);
+    g_menuScroll.store(0, std::memory_order_relaxed);
+}
+
 int currentMenuItem() {
     return pageItemAt(g_menuPage.load(std::memory_order_relaxed),
                       g_menuIndex.load(std::memory_order_relaxed));
 }
 
+// RB+A opens and closes the menu, so it never needs the keyboard. Fired on the
+// A rising edge while RB is held; the same frame the game is denied the d-pad
+// and A/B, so opening the menu cannot also jump or enter a car.
+void handleMenuPadToggle(const VhPad& pad) {
+    static bool aHeld = false;
+    const bool modifier = drivingoverhaul::padButtonDown(
+        pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
+    const bool aDown = drivingoverhaul::padButtonDown(
+        pad.buttons, drivingoverhaul::kPadButtonMenuButton);
+    if (aDown && !aHeld && modifier) {
+        g_padModeComboUsed = true;
+        g_menuOpen.store(!g_menuOpen.load(std::memory_order_relaxed),
+                         std::memory_order_relaxed);
+        blockGameInput(VH_BLOCK_PAD_NAV);
+    }
+    aHeld = aDown;
+}
+
 // Menu control on the pad. While the menu is open the game loses the d-pad and
 // A/B every frame (a blockGameInput call lapses on its own), so those presses
-// steer the menu only: the d-pad selects a row and changes its value, RB+A
+// steer the menu only: the d-pad selects a row and changes its value, RB+X
 // activates it the way Enter does on the keyboard. Buttons are edge triggered,
 // so holding one does not repeat. RB + d-pad right is ViceMenu's own combo and
 // still opens ViceMenu on the way through; everything else lands here.
@@ -1365,7 +1397,7 @@ void handleMenuPad(const VhPad& pad) {
         {drivingoverhaul::kPadButtonMenuDown, false},
         {drivingoverhaul::kPadButtonMenuLeft, false},
         {drivingoverhaul::kPadButtonMenuRight, false},
-        {drivingoverhaul::kPadButtonMenuConfirm, false}};
+        {drivingoverhaul::kPadButtonMenuButton, false}};
 
     const bool modifier = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
@@ -1378,10 +1410,14 @@ void handleMenuPad(const VhPad& pad) {
             else if (button.index == drivingoverhaul::kPadButtonMenuDown)
                 moveMenuSelection(1);
             else if (button.index == drivingoverhaul::kPadButtonMenuLeft)
-                adjustMenuItem(currentMenuItem(), -1);
+                modifier ? changeMenuTab(-1)
+                         : adjustMenuItem(currentMenuItem(), -1);
             else if (button.index == drivingoverhaul::kPadButtonMenuRight)
-                adjustMenuItem(currentMenuItem(), 1);
-            else if (modifier)
+                modifier ? changeMenuTab(1)
+                         : adjustMenuItem(currentMenuItem(), 1);
+            else if (!modifier)
+                // RB+A is the open/close toggle and is handled before this, so
+                // A only lands here as Enter.
                 activateMenuItem(currentMenuItem(), true);
         }
         button.held = down;
@@ -1630,7 +1666,7 @@ void drawMenu() {
     }
 
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    drawText("Tab: category  Up/Down: select  Left/Right: change  RB+A: Enter",
+    drawText("Tab: tab  Up/Down: select  Left/Right: value  A: enter  RB+A: close",
              x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
     // only cue that there are more rows in the direction you are not seeing.
@@ -2292,9 +2328,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     const int item = pageItemAt(page, selected);
     switch (key) {
     case VK_TAB:
-        g_menuPage.store((page + 1) % kPageCount, std::memory_order_relaxed);
-        g_menuIndex.store(0, std::memory_order_relaxed);
-        g_menuScroll.store(0, std::memory_order_relaxed);
+        changeMenuTab(1);
         break;
     case VK_UP:
         moveMenuSelection(-1);
@@ -2610,6 +2644,10 @@ void scriptMain() {
             launch.state == drivingoverhaul::LaunchState::Holding ||
             launch.state == drivingoverhaul::LaunchState::Launched;
 
+        // RB+A opens and closes the menu whether or not it is already open, so
+        // it runs before the bindings loop (which then sees the new state).
+        handleMenuPadToggle(pad);
+
         // Configurable pad buttons: drive mode (RB), traction control (D-pad
         // down), stability control (D-pad right) and the two Manual gear
         // shifts (B up, X down). Edge triggered, ignored while the F11
@@ -2639,6 +2677,18 @@ void scriptMain() {
                 }
                 const bool down =
                     drivingoverhaul::padButtonDown(pad.buttons, bindings[i]);
+                if (i == 0) {
+                    // RB cycles the drive mode on release, not on press:
+                    // holding it is also the menu modifier, and RB+A must open
+                    // the menu without also changing the mode.
+                    if (!down) {
+                        if (held[i] && !g_padModeComboUsed && !blocked)
+                            cycleMode();
+                        g_padModeComboUsed = false;
+                    }
+                    held[i] = down;
+                    continue;
+                }
                 if (down && !held[i] && !blocked) {
                     if (i == 3) {
                         adjustManualGear(1);

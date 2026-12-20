@@ -37,12 +37,12 @@ inline constexpr int kPadButtonDefaultSc = 8;        // D-pad right
 inline constexpr int kPadButtonDefaultShiftUp = 5;   // B
 inline constexpr int kPadButtonDefaultShiftDown = 6; // X
 
-// Menu control on the pad: hold RB (the modifier) and press A to activate the
-// selected row. The d-pad selects and changes values while the menu is open.
-// A d-pad press that also holds RB is ViceMenu's own RB+d-pad-right combo, so
-// forward "RB + right" to the player rather than pretending it cannot happen.
+// Menu control on the pad. RB is the modifier: RB+A opens and closes the menu
+// and RB + D-pad left/right switches tabs. Without RB, A activates the selected
+// row (Enter) and the D-pad selects (up/down) and changes values (left/right).
+// RB + D-pad right is also ViceMenu's own combo, so it still opens ViceMenu.
 inline constexpr int kPadButtonMenuModifier = 0; // RB
-inline constexpr int kPadButtonMenuConfirm = 7;  // A
+inline constexpr int kPadButtonMenuButton = 7;   // A: Enter, RB+A open/close
 inline constexpr int kPadButtonMenuUp = 10;      // D-pad up
 inline constexpr int kPadButtonMenuDown = 9;     // D-pad down
 inline constexpr int kPadButtonMenuLeft = 11;    // D-pad left
