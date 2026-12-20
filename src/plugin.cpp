@@ -69,6 +69,7 @@ std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear}
 std::atomic<bool> g_menuOpen{false};
 std::atomic<int> g_menuIndex{0};
 std::atomic<int> g_menuPage{0};
+std::atomic<int> g_menuScroll{0};
 std::atomic<bool> g_configDirty{false};
 std::atomic<bool> g_configLoaded{false};
 
@@ -1222,31 +1223,32 @@ void onUnload() {
 }
 
 enum MenuPage {
-    kPageDriving = 0,
-    kPageAssists = 1,
-    kPageBrakes = 2,
-    kPageDisplay = 3,
-    kPageControls = 4,
-    kPageSystem = 5,
-    kPageCount = 6
+    kPageDrive = 0,
+    kPageHud = 1,
+    kPageSystem = 2,
+    kPageCount = 3
 };
 
-constexpr int kPageItems[kPageCount][8] = {
-    {0, 1, 2, 3, 4, 5, 6, -1},
-    {8, 9, 20, 21, 14, 15, 16, 17},
-    {23, 24, -1, -1, -1, -1, -1, -1},
-    {7, 10, 11, 18, 22, 12, 13, -1},
-    {26, 27, 28, 29, 30, -1, -1, -1},
-    {19, -1, -1, -1, -1, -1, -1, -1}
-};
-constexpr const char* kPageNames[kPageCount] = {
-    "Drive", "Assists", "Brakes", "Display", "Controls", "System"};
+// Three tabs, each one story: how the car drives, what the HUD shows, and the
+// install's own settings. A pad button sits directly under the feature it
+// drives, so no setting is split across two tabs. Drive holds more rows than
+// the panel shows, so the list scrolls inside the tab.
+constexpr int kMenuCapacity = 24;
+constexpr int kMenuVisibleRows = 8;
+constexpr int kPageItems[kPageCount][kMenuCapacity] = {
+    {0, 26, 1, 2, 3, 4, 5, 6, 29, 30, 8, 27, 14, 15, 9, 28,
+     16, 17, 20, 21, 23, 24, -1, -1},
+    {18, 7, 10, 22, 12, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1},
+    {11, 13, 19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1}};
+constexpr const char* kPageNames[kPageCount] = {"Drive", "HUD", "System"};
 
 int pageItemCount(int page) {
     if (page < 0 || page >= kPageCount)
         return 0;
     int count = 0;
-    while (count < 8 && kPageItems[page][count] >= 0)
+    while (count < kMenuCapacity && kPageItems[page][count] >= 0)
         ++count;
     return count;
 }
@@ -1255,6 +1257,52 @@ int pageItemAt(int page, int index) {
     if (page < 0 || page >= kPageCount || index < 0)
         return -1;
     return index < pageItemCount(page) ? kPageItems[page][index] : -1;
+}
+
+// The selection is an absolute index within the tab; the scroll offset only
+// decides which rows are drawn. Called after every index or tab change, so the
+// window follows the selection in both directions and never runs past the end.
+void scrollToSelection() {
+    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
+    if (count <= 0) {
+        g_menuIndex.store(0, std::memory_order_relaxed);
+        g_menuScroll.store(0, std::memory_order_relaxed);
+        return;
+    }
+
+    int selected = g_menuIndex.load(std::memory_order_relaxed);
+    if (selected < 0)
+        selected = 0;
+    if (selected > count - 1)
+        selected = count - 1;
+
+    int offset = g_menuScroll.load(std::memory_order_relaxed);
+    if (selected < offset)
+        offset = selected;
+    if (selected >= offset + kMenuVisibleRows)
+        offset = selected - kMenuVisibleRows + 1;
+
+    const int maxOffset =
+        count > kMenuVisibleRows ? count - kMenuVisibleRows : 0;
+    if (offset < 0)
+        offset = 0;
+    if (offset > maxOffset)
+        offset = maxOffset;
+
+    g_menuIndex.store(selected, std::memory_order_relaxed);
+    g_menuScroll.store(offset, std::memory_order_relaxed);
+}
+
+void moveMenuSelection(int delta) {
+    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
+    if (count <= 0)
+        return;
+    const int selected = g_menuIndex.load(std::memory_order_relaxed);
+    int next = (selected + delta) % count;
+    if (next < 0)
+        next += count;
+    g_menuIndex.store(next, std::memory_order_relaxed);
+    scrollToSelection();
 }
 
 void drawMenu() {
@@ -1284,9 +1332,12 @@ void drawMenu() {
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
     const int binding = g_bindingItem.load(std::memory_order_relaxed);
     const int count = pageItemCount(page);
-    for (int i = 0; i < count; ++i) {
+    const int scroll = g_menuScroll.load(std::memory_order_relaxed);
+    const int lastVisible =
+        scroll + kMenuVisibleRows > count ? count : scroll + kMenuVisibleRows;
+    for (int i = scroll; i < lastVisible; ++i) {
         const int item = pageItemAt(page, i);
-        const float lineY = y + 0.078f + static_cast<float>(i) * 0.030f;
+        const float lineY = y + 0.078f + static_cast<float>(i - scroll) * 0.030f;
         if (i == selected)
             drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f,
                      0x1C222BFF);
@@ -1329,7 +1380,7 @@ void drawMenu() {
                                                                         : "No");
             break;
         case 5:
-            label = "Upshift button";
+            label = "Upshift key";
             if (binding == 5)
                 std::snprintf(value, sizeof(value), "Press...");
             else
@@ -1338,7 +1389,7 @@ void drawMenu() {
                                        labelBuffer, sizeof(labelBuffer)));
             break;
         case 6:
-            label = "Downshift button";
+            label = "Downshift key";
             if (binding == 6)
                 std::snprintf(value, sizeof(value), "Press...");
             else
@@ -1454,31 +1505,31 @@ void drawMenu() {
                           g_brakeBias.load(std::memory_order_relaxed));
             break;
         case 26:
-            label = "Mode button";
+            label = "Mode pad";
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_modeButton.load(std::memory_order_relaxed)));
             break;
         case 27:
-            label = "TC button";
+            label = "TC pad";
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_tcButton.load(std::memory_order_relaxed)));
             break;
         case 28:
-            label = "SC button";
+            label = "SC pad";
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_scButton.load(std::memory_order_relaxed)));
             break;
         case 29:
-            label = "Shift up button";
+            label = "Upshift pad";
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_upshiftPad.load(std::memory_order_relaxed)));
             break;
         case 30:
-            label = "Shift down button";
+            label = "Downshift pad";
             std::snprintf(value, sizeof(value), "%s",
                           drivingoverhaul::padButtonName(
                               g_downshiftPad.load(std::memory_order_relaxed)));
@@ -1498,6 +1549,13 @@ void drawMenu() {
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
     drawText("Tab: category   Up/Down: select   Left/Right: change",
              x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
+    // Long tabs scroll instead of growing past the panel; the counter is the
+    // only cue that there are more rows in the direction you are not seeing.
+    if (count > kMenuVisibleRows) {
+        char counter[16];
+        std::snprintf(counter, sizeof(counter), "%d/%d", selected + 1, count);
+        drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 2);
+    }
 }
 
 uint32_t assistColour(int mode) {
@@ -2148,22 +2206,18 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
 
     const int page = g_menuPage.load(std::memory_order_relaxed);
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
-    const int count = pageItemCount(page);
     const int item = pageItemAt(page, selected);
     switch (key) {
     case VK_TAB:
         g_menuPage.store((page + 1) % kPageCount, std::memory_order_relaxed);
         g_menuIndex.store(0, std::memory_order_relaxed);
+        g_menuScroll.store(0, std::memory_order_relaxed);
         break;
     case VK_UP:
-        if (count > 0)
-            g_menuIndex.store((selected + count - 1) % count,
-                              std::memory_order_relaxed);
+        moveMenuSelection(-1);
         break;
     case VK_DOWN:
-        if (count > 0)
-            g_menuIndex.store((selected + 1) % count,
-                              std::memory_order_relaxed);
+        moveMenuSelection(1);
         break;
     case VK_LEFT:
         adjustMenuItem(item, -1);
@@ -2175,7 +2229,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
             item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
             item == 22 || item == 23 || item == 24 || item == 26 ||
-            item == 27 || item == 28 || (item >= 14 && item <= 18))
+            item == 27 || item == 28 || item == 29 || item == 30 ||
+            (item >= 14 && item <= 18))
             adjustMenuItem(item, 1);
         else if (item == 5 || item == 6 || item == 10 || item == 11)
             g_bindingItem.store(item, std::memory_order_relaxed);

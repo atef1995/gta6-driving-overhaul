@@ -62,36 +62,33 @@ RPM bar flashes; the rest of the HUD keeps its normal colours.
 
 Menu values:
 
-The F11 menu is split into six tabs — **Drive**, **Assists**, **Brakes**,
-**Display**, **Controls** and **System**. Press **Tab** to change tab, **Up/Down** to select, **Left/Right**
-to change a value, and **Enter** to toggle or bind a key.
+The F11 menu is three tabs — **Drive**, **HUD** and **System**. Press **Tab**
+to change tab, **Up/Down** to select, **Left/Right** to change a value, and
+**Enter** to toggle or bind. Each setting appears once: a pad button sits on
+the row under the feature it drives. The Drive tab is longer than the panel, so
+it scrolls; the `n/22` counter in the footer shows where you are.
+
+**Drive** — everything that changes how the car behaves:
 
 - **Drive mode** — Normal, Sport or Manual.
-- **Mode button** — pad button that cycles the drive mode in game (default
+- **Mode pad** — pad button that cycles the drive mode in game (default
   **D-pad up**; RB, LB, RS, LS, Y, B, X, A, D-pad down/up/left/right or Off).
-- **TC button** — pad button that cycles traction control (default **D-pad
-  down**).
-- **SC button** — pad button that cycles stability control (default **D-pad
-  right**).
-- **Shift up button / Shift down button** — pad buttons for the Manual
-  gearshift (default **RB** up, **LB** down). They only act in Manual mode and
-  shift one gear per press, with no repeat while the button is held.
-- The three settings buttons fire once per press (250 ms guard); the shifts
-  fire on every fresh press. All five are ignored while the F11 menu is open,
-  while launch control has the car, and while you are on foot.
-- One action per pad button: binding a button that another action already uses
-  moves the newer one to the next free button and says so in a notification.
-  The shifts win over the settings buttons, so a legacy settings file with the
-  mode toggle on **RB** has that toggle moved (to **RS**) on load.
 - **Min shift RPM** — target at zero throttle (default 0.32).
 - **Max shift RPM** — target at full throttle (default 0.85).
 - **Throttle floor** — below this the gearbox is left alone (default 0.08).
 - **Hold first gear** — off by default; on can stop the car pulling away.
-- **Upshift button / Downshift button** — press Enter, then the button you want.
-- **Show HUD** — show or hide the driving overlay.
+- **Upshift key / Downshift key** — press Enter, then the key you want
+  (default Page Up / Page Down).
+- **Upshift pad / Downshift pad** — pad buttons for the Manual gearshift
+  (default **RB** up, **LB** down). They only act in Manual mode and shift one
+  gear per press, with no repeat while the button is held.
 - **Traction control** — Default, Normal, Sport or Off.
-- **Stability control** — Default, Normal, Sport or Off.
+- **TC pad** — pad button that cycles traction control (default **D-pad
+  down**).
 - **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
+- **Stability control** — Default, Normal, Sport or Off.
+- **SC pad** — pad button that cycles stability control (default **D-pad
+  right**).
 - **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it
@@ -106,15 +103,29 @@ to change a value, and **Enter** to toggle or bind a key.
 - **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves stopping
   authority forward; past -0.35 it pulses the handbrake for rotation. Both at
   stock values leave the car untouched.
-- **Hood camera key** — press Enter, then the key you want (default F10).
-- **HUD key** — press Enter, then the key you want (default F9).
-- **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
-- **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
+**HUD** — what the overlay shows and how often it is logged:
+
 - **HUD style** — Bar, Circular (compact tachometer) or Gauge (round dial with
   a needle, smooth ring and redline band). Gauge uses ViceHook's line and polygon
   calls, so it needs 0.16 or newer; on an older loader it draws the Circular style.
+- **Show HUD** — show or hide the driving overlay.
+- **HUD key** — press Enter, then the key you want (default F9).
 - **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
+- **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
+
+**System** — the install itself:
+
+- **Hood camera key** — press Enter, then the key you want (default F10).
+- **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
 - **Reset defaults** — restores all settings.
+
+The five pad bindings fire on a fresh press only, and are ignored while the F11
+menu is open, while launch control has the car and while you are on foot. The
+three settings buttons also carry a 250 ms guard so a held button toggles once.
+One action per pad button: binding a button that another action already uses
+moves the newer one to the next free button and says so in a notification. The
+shifts win over the settings buttons, so a legacy settings file with the mode
+toggle on **RB** has that toggle moved (to **RS**) on load.
 
 ### Telemetry log
 
