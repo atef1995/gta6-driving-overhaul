@@ -72,6 +72,11 @@ The menu works on the pad alone: **B + A** opens and closes it, **A** is Enter,
 keyboard. While the menu is open those pad presses are kept from the game, and
 each one acts once however long it is held.
 
+Edits need a car. On foot the pad only opens and closes the menu, so a d-pad press
+while walking cannot change the drive mode or the assists behind your back; the footer
+says so when the menu is open outside a vehicle. The keyboard still edits anywhere, and
+the driving bindings (mode, assists, shifts) are vehicle-only too.
+
 The bumpers are deliberately unused for the menu: ViceHook can only keep the
 d-pad, **A** and **B** from the game, so **RB fires the weapon on foot** and every
 bumper-driven menu action would be a shot. Binding a *keyboard* key still needs

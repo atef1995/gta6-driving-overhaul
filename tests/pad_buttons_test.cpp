@@ -128,5 +128,16 @@ int main() {
         CHECK(bindings[12] == kPadButtonCount - 1);
     }
 
+    // On foot the pad may only open and close the menu: the driving bindings
+    // and the menu's own d-pad/A are dropped, so walking cannot change (and
+    // save) a setting.
+    CHECK(!drivingoverhaul::padDrivingActionsAllowed(false, false, false));
+    CHECK(!drivingoverhaul::padDrivingActionsAllowed(false, true, false));
+    CHECK(drivingoverhaul::padDrivingActionsAllowed(true, false, false));
+    CHECK(!drivingoverhaul::padDrivingActionsAllowed(true, true, false));
+    CHECK(!drivingoverhaul::padDrivingActionsAllowed(true, false, true));
+    CHECK(!drivingoverhaul::padMenuEditAllowed(false));
+    CHECK(drivingoverhaul::padMenuEditAllowed(true));
+
     return failures == 0 ? 0 : 1;
 }

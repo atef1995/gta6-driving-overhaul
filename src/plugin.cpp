@@ -1380,8 +1380,13 @@ void handleMenuPadToggle(const VhPad& pad) {
 // activates it the way Enter does on the keyboard. Buttons are edge triggered,
 // so holding one does not repeat. RB + d-pad right is ViceMenu's own combo and
 // still opens ViceMenu on the way through; everything else lands here.
-void handleMenuPad(const VhPad& pad) {
+void handleMenuPad(const VhPad& pad, bool seated) {
     blockGameInput(VH_BLOCK_PAD_NAV);
+
+    // Edits need a car. On foot the presses are still consumed and their edges
+    // tracked, so a button held while walking cannot fire the moment the player
+    // gets in, but nothing changes.
+    const bool editAllowed = drivingoverhaul::padMenuEditAllowed(seated);
 
     struct MenuPadButton {
         int index;
@@ -1403,7 +1408,7 @@ void handleMenuPad(const VhPad& pad) {
     for (MenuPadButton& button : buttons) {
         const bool down =
             drivingoverhaul::padButtonDown(pad.buttons, button.index);
-        if (down && !button.held) {
+        if (down && !button.held && editAllowed) {
             if (button.index == drivingoverhaul::kPadButtonMenuUp)
                 moveMenuSelection(-1);
             else if (button.index == drivingoverhaul::kPadButtonMenuDown)
@@ -1670,8 +1675,14 @@ void drawMenu() {
     }
 
     drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    drawText("Up/Dn select  L/R value  A enter  B+L/R tab  B+A close",
-             x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
+    // On foot the pad can close the menu but not edit it, so say that instead of
+    // advertising keys that do nothing.
+    if (g_inVehicle.load(std::memory_order_relaxed))
+        drawText("Up/Dn select  L/R value  A enter  B+L/R tab  B+A close",
+                 x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
+    else
+        drawText("In a car to change settings  keyboard works  B+A close",
+                 x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
     // only cue that there are more rows in the direction you are not seeing.
     if (count > kMenuVisibleRows) {
@@ -2672,8 +2683,8 @@ void scriptMain() {
             // On foot these buttons do nothing: drive mode, TC, SC and the
             // shifts are driving controls, and a stray press should not change
             // them while walking, in a cutscene or in a menu.
-            const bool blocked = !seated || launchActive ||
-                                 g_menuOpen.load(std::memory_order_relaxed);
+            const bool blocked = !drivingoverhaul::padDrivingActionsAllowed(
+                seated, g_menuOpen.load(std::memory_order_relaxed), launchActive);
             for (int i = 0; i < 5; ++i) {
                 if (bindings[i] != lastBinding[i]) {
                     lastBinding[i] = bindings[i];
@@ -2967,7 +2978,7 @@ void scriptMain() {
             blockGameKey(VK_BACK);
             blockGameKey(VK_ESCAPE);
             blockGameKey(VK_F11);
-            handleMenuPad(pad);
+            handleMenuPad(pad, seated);
             drawMenu();
         }
 

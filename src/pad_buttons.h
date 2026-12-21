@@ -52,6 +52,22 @@ inline constexpr int kPadButtonMenuDown = 9;     // D-pad down
 inline constexpr int kPadButtonMenuLeft = 11;    // D-pad left
 inline constexpr int kPadButtonMenuRight = 8;    // D-pad right
 
+// What the pad is allowed to do, decided once per frame and shared by the two
+// pad handlers in plugin.cpp. On foot the mod listens to exactly one gesture:
+// the menu open/close combo. Everything else is dropped, so a d-pad press while
+// walking cannot nudge a setting (drive mode, traction control) that then saves
+// itself to the INI.
+inline bool padDrivingActionsAllowed(bool seatedInVehicle, bool menuOpen,
+                                     bool launchActive) {
+    return seatedInVehicle && !menuOpen && !launchActive;
+}
+
+// Menu navigation and edits (d-pad, A, B + d-pad) need a car. On foot the menu
+// may be opened and closed and nothing else.
+inline bool padMenuEditAllowed(bool seatedInVehicle) {
+    return seatedInVehicle;
+}
+
 inline constexpr int kPadButtonCount =
     static_cast<int>(sizeof(kPadButtons) / sizeof(kPadButtons[0]));
 
