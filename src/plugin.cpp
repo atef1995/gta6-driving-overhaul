@@ -9,6 +9,7 @@
 #include "brakes.h"
 #include "pad_buttons.h"
 #include "slip_ratio.h"
+#include "menu_help.h"
 
 #include <atomic>
 #include <cmath>
@@ -1724,6 +1725,28 @@ void drawMenu() {
         char counter[16];
         std::snprintf(counter, sizeof(counter), "%d/%d", selected + 1, count);
         drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 2);
+    }
+
+    // Tooltip for the selected row. It sits under the panel instead of inside
+    // it: two lines of explanation never fit between the last row and the key
+    // hint, and growing the panel would push the rows off the same footprint.
+    {
+        char lines[3][drivingoverhaul::kMenuHelpMaxChars];
+        const int lineCount = drivingoverhaul::wrapHelp(
+            drivingoverhaul::menuItemHelp(currentMenuItem()), lines, 3, 58);
+        if (lineCount > 0) {
+            const float tipX = x;
+            const float tipY = y + h + 0.006f;
+            const float tipH = 0.012f + static_cast<float>(lineCount) * 0.017f;
+            drawRect(tipX - 0.003f, tipY - 0.003f, w + 0.006f, tipH + 0.006f,
+                     0x00000090);
+            drawRect(tipX, tipY, w, tipH, 0x14181EEE);
+            drawRect(tipX, tipY, 0.002f, tipH, 0xE8C56AFF);
+            for (int line = 0; line < lineCount; ++line)
+                drawText(lines[line], tipX + 0.010f,
+                         tipY + 0.006f + static_cast<float>(line) * 0.017f,
+                         0.009f, 0xAFC0D6FF, 0);
+        }
     }
 }
 

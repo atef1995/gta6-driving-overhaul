@@ -71,3 +71,7 @@ add_test(NAME pad_buttons_tests COMMAND pad_buttons_tests)
 add_executable(slip_ratio_tests tests/slip_ratio_test.cpp)
 target_include_directories(slip_ratio_tests PRIVATE src)
 add_test(NAME slip_ratio_tests COMMAND slip_ratio_tests)
+
+add_executable(menu_help_tests tests/menu_help_test.cpp)
+target_include_directories(menu_help_tests PRIVATE src)
+add_test(NAME menu_help_tests COMMAND menu_help_tests)

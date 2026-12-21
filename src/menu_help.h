@@ -1,0 +1,155 @@
+#pragma once
+
+// One line of help per settings row, shown as a tooltip under the F11 panel for
+// whatever row is selected. Ids match the item numbers used by kPageItems in
+// plugin.cpp; adding a row there without adding it here leaves the player with a
+// blank tooltip, which menu_help_tests catches.
+
+#include <cstring>
+
+namespace drivingoverhaul {
+
+inline constexpr int kMenuHelpCount = 31;
+inline constexpr int kMenuHelpMaxChars = 56;
+
+inline const char* menuItemHelp(int item) {
+    switch (item) {
+    case 0:
+        return "Normal is stock. Sport holds upshifts to a throttle-scaled RPM "
+               "target. Manual gives you the shifts.";
+    case 1:
+        return "Sport holds a gear until the revs reach this share of the "
+               "redline. Lower it to shift sooner.";
+    case 2:
+        return "Top end of the same range. The closer to 1.00, the longer Sport "
+               "holds the gear.";
+    case 3:
+        return "Throttle below this counts as coasting, so Sport lets the stock "
+               "gearbox do the shifting.";
+    case 4:
+        return "Hold first gear instead of letting the game clutch out from a "
+               "standstill.";
+    case 5:
+        return "Key that shifts up in Manual. Enter, then press the key. Esc "
+               "cancels.";
+    case 6:
+        return "Key that shifts down in Manual. A shift that would pass the "
+               "redline is refused.";
+    case 7:
+        return "Draw the driving HUD. F9 toggles it in game.";
+    case 8:
+        return "Default leaves the game alone. Normal cuts hard on wheelspin, "
+               "Sport cuts later, Off disables the cut.";
+    case 9:
+        return "Trims engine power when the car slides. Normal is stricter than "
+               "Sport; Off disables it.";
+    case 10:
+        return "Key for the hood camera. It only works while seated in a car.";
+    case 11:
+        return "Key that shows and hides the HUD.";
+    case 12:
+        return "Write a 10 Hz CSV next to the INI, for tuning the assists with "
+               "real numbers.";
+    case 13:
+        return "Show the dev overlay: hood-camera offsets and the current model "
+               "id.";
+    case 14:
+        return "Power multiplier traction control applies in Normal. Lower cuts "
+               "harder.";
+    case 15:
+        return "The same for Sport. Keep it above Normal so Sport stays the "
+               "looser assist.";
+    case 16:
+        return "Slip angle in degrees at which stability control starts "
+               "trimming power in Normal.";
+    case 17:
+        return "Slip angle for Sport. Higher means the car slides further before "
+               "it is trimmed.";
+    case 18:
+        return "Bar, Circular or Gauge. Gauge needs ViceHook 0.16 or newer for "
+               "its line and polygon calls.";
+    case 19:
+        return "Put every setting in this menu back to its default and save.";
+    case 20:
+        return "Hold LT and RT at a standstill to sit on Launch RPM, then release "
+               "the brake to go.";
+    case 21:
+        return "Target revs for launch control, as a share of the redline.";
+    case 22:
+        return "Auto follows the game's own metric setting.";
+    case 23:
+        return "Multiplier on brake force, 0.50 to 3.00. Above 1.00 it also "
+               "drains speed, which is what shortens the stop.";
+    case 24:
+        return "Negative moves braking force forward, positive rearward. Past "
+               "-0.35 the handbrake pulses to help the car rotate.";
+    case 26:
+        return "Pad button that cycles the drive mode while driving.";
+    case 27:
+        return "Pad button that cycles traction control.";
+    case 28:
+        return "Pad button that cycles stability control.";
+    case 29:
+        return "Pad button that shifts up in Manual.";
+    case 30:
+        return "Pad button that shifts down in Manual.";
+    default:
+        return "";
+    }
+}
+
+// Greedy word wrap into `lines`, each at most maxChars characters. Long words are
+// hard-broken. Returns how many lines were written (0 when the text is empty),
+// never more than maxLines: text past the last line is dropped, so author the
+// strings to fit.
+inline int wrapHelp(const char* text, char lines[][kMenuHelpMaxChars],
+                    int maxLines, int maxChars = 52) {
+    if (text == nullptr || maxLines <= 0 || maxChars <= 1)
+        return 0;
+    if (maxChars >= kMenuHelpMaxChars)
+        maxChars = kMenuHelpMaxChars - 1;
+
+    int written = 0;
+    const char* cursor = text;
+    while (*cursor != '\0' && written < maxLines) {
+        while (*cursor == ' ')
+            ++cursor;
+        if (*cursor == '\0')
+            break;
+
+        // Measure up to the last space that still fits.
+        int fit = 0;
+        int lastSpace = -1;
+        while (cursor[fit] != '\0' && fit < maxChars) {
+            if (cursor[fit] == ' ')
+                lastSpace = fit;
+            ++fit;
+        }
+
+        int take = fit;
+        if (cursor[fit] != '\0') {
+            if (lastSpace > 0)
+                take = lastSpace;
+            else if (fit == 0)
+                take = 1;
+        }
+
+        int n = 0;
+        while (n < take && cursor[n] != '\0') {
+            lines[written][n] = cursor[n];
+            ++n;
+        }
+        // Never leave a dangling space at the break.
+        while (n > 0 && lines[written][n - 1] == ' ')
+            --n;
+        lines[written][n] = '\0';
+        ++written;
+
+        cursor += take;
+        while (*cursor == ' ')
+            ++cursor;
+    }
+    return written;
+}
+
+}  // namespace drivingoverhaul
