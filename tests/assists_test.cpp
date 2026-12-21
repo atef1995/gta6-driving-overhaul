@@ -80,5 +80,22 @@ int main() {
     CHECK(handbrake.powerScale == 1.0f);
     CHECK(handbrake.stabilityCut == 0.0f);
 
+    // Dashboard lamps: lit only while the assist is actually intervening, and
+    // only in Normal or Sport. Default (untouched game behaviour) and Off show
+    // nothing, which is what the real car does.
+    using drivingoverhaul::AssistLamp;
+    using drivingoverhaul::assistLamp;
+    CHECK(assistLamp(AssistMode::Normal, true) == AssistLamp::Active);
+    CHECK(assistLamp(AssistMode::Sport, true) == AssistLamp::Active);
+    CHECK(assistLamp(AssistMode::Normal, false) == AssistLamp::Standby);
+    CHECK(assistLamp(AssistMode::Sport, false) == AssistLamp::Standby);
+    CHECK(assistLamp(AssistMode::Off, true) == AssistLamp::Off);
+    CHECK(assistLamp(AssistMode::Default, true) == AssistLamp::Off);
+
+    // The flash is a square wave at a readable rate: half the period on.
+    CHECK(drivingoverhaul::lampFlashOn(0));
+    CHECK(!drivingoverhaul::lampFlashOn(90));
+    CHECK(drivingoverhaul::lampFlashOn(180));
+
     return failures == 0 ? 0 : 1;
 }

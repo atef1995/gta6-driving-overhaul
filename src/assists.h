@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cmath>
+#include <cstdint>
 
 namespace drivingoverhaul {
 
@@ -56,6 +57,30 @@ inline const char* assistModeName(AssistMode mode) {
     default:
         return "Default";
     }
+}
+
+// Dashboard lamp states: Off (nothing to show), Standby (armed but not working),
+// Active (correcting the car right now).
+enum class AssistLamp {
+    Off = 0,
+    Standby = 1,
+    Active = 2
+};
+
+// Default means "the game's own behaviour", which this plugin never changes, so
+// it has no lamp; Off is switched off; only Normal and Sport can light up.
+inline AssistLamp assistLamp(AssistMode mode, bool intervening) {
+    if (mode != AssistMode::Normal && mode != AssistMode::Sport)
+        return AssistLamp::Off;
+    return intervening ? AssistLamp::Active : AssistLamp::Standby;
+}
+
+// Square wave for a lit lamp: on for the first half of every period. 90 ms is
+// about 5.5 flashes a second, close to the TC lamp on a real dashboard.
+inline bool lampFlashOn(std::uint64_t nowMs, std::uint64_t periodMs = 90) {
+    if (periodMs == 0)
+        return true;
+    return ((nowMs / periodMs) % 2) == 0;
 }
 
 inline float clamp01(float value) {
