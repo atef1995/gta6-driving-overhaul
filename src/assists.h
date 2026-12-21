@@ -83,6 +83,18 @@ inline bool lampFlashOn(std::uint64_t nowMs, std::uint64_t periodMs = 90) {
     return ((nowMs / periodMs) % 2) == 0;
 }
 
+// A lamp stays lit for a moment after the assist stops cutting. The traction
+// probe flickers frame to frame at speed, and without the hold the lamp reads as
+// "off" exactly when the car is spinning hardest.
+inline bool lampLit(bool intervening, std::uint64_t nowMs,
+                    std::uint64_t lastActiveMs, std::uint64_t holdMs = 250) {
+    if (intervening)
+        return true;
+    if (lastActiveMs == 0 || nowMs < lastActiveMs)
+        return false;
+    return nowMs - lastActiveMs < holdMs;
+}
+
 inline float clamp01(float value) {
     if (value < 0.0f)
         return 0.0f;

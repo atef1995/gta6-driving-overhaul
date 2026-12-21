@@ -2832,11 +2832,25 @@ void scriptMain() {
                                                 assistConfig);
 
             // The lamps report the assist's own output, before launch control
-            // and the brake assist get a say.
-            g_tcCutting.store(assist.powerScale < 0.999f,
-                              std::memory_order_relaxed);
-            g_scCutting.store(assist.stabilityCut > 0.0f,
-                              std::memory_order_relaxed);
+            // and the brake assist get a say. Held for a moment after the cut
+            // ends: the traction probe flickers frame to frame at speed, and
+            // without the hold the lamp reads as off while the car is still
+            // spinning hardest.
+            static std::uint64_t tcLastActive = 0;
+            static std::uint64_t scLastActive = 0;
+            const std::uint64_t lampNow = GetTickCount64();
+            const bool tcCutting = assist.powerScale < 0.999f;
+            const bool scCutting = assist.stabilityCut > 0.0f;
+            if (tcCutting)
+                tcLastActive = lampNow;
+            if (scCutting)
+                scLastActive = lampNow;
+            g_tcCutting.store(
+                drivingoverhaul::lampLit(tcCutting, lampNow, tcLastActive),
+                std::memory_order_relaxed);
+            g_scCutting.store(
+                drivingoverhaul::lampLit(scCutting, lampNow, scLastActive),
+                std::memory_order_relaxed);
 
             float targetPower = assist.powerScale;
             if (assist.stabilityCut > 0.0f) {

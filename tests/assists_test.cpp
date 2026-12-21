@@ -97,5 +97,13 @@ int main() {
     CHECK(!drivingoverhaul::lampFlashOn(90));
     CHECK(drivingoverhaul::lampFlashOn(180));
 
+    // A cut that pulses frame to frame must still read as one intervention, so
+    // the lamp holds for 250 ms after the last frame it was cutting.
+    CHECK(drivingoverhaul::lampLit(true, 1000, 1000));
+    CHECK(drivingoverhaul::lampLit(false, 1100, 1000));
+    CHECK(drivingoverhaul::lampLit(false, 1249, 1000));
+    CHECK(!drivingoverhaul::lampLit(false, 1250, 1000));
+    CHECK(!drivingoverhaul::lampLit(false, 5000, 0));
+
     return failures == 0 ? 0 : 1;
 }
