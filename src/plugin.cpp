@@ -619,9 +619,14 @@ void openTelemetry() {
         std::ifstream reader(g_telemetryPath);
         std::getline(reader, firstLine);
     }
-    const std::string expected(drivingoverhaul::kTelemetryHeader);
-    if (!firstLine.empty() &&
-        expected.compare(0, firstLine.size(), firstLine) == 0)
+    // Compare the whole line, not a prefix: an older build's header is a prefix
+    // of this one, and a prefix test happily accepts it.
+    std::string expected(drivingoverhaul::kTelemetryHeader);
+    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r'))
+        expected.pop_back();
+    while (!firstLine.empty() && (firstLine.back() == '\r'))
+        firstLine.pop_back();
+    if (!firstLine.empty() && expected == firstLine)
         return;
 
     g_telemetryFile.close();
@@ -2858,6 +2863,7 @@ void scriptMain() {
             slipInput.speedKph = speed * 3.6f;
             slipInput.throttle =
                 std::isfinite(throttleInput) ? throttleInput : 0.0f;
+            slipInput.nowMs = GetTickCount64();
             const drivingoverhaul::SlipResult slipResult =
                 drivingoverhaul::updateSlipRatio(g_slipState, slipInput);
             const bool wheelspin = slipResult.spinning;

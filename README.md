@@ -196,15 +196,21 @@ control. Off means Driving Overhaul is not helping; it does not prove that GTA V
 no hidden assist of its own. Stability control applies a centre-of-mass lateral
 damping force, not per-wheel brakes.
 
-Traction control does not trust `_GET_VEHICLE_WHEEL_TRACTION`: on this game build the
-probe returns a constant 1.0, measured over a full 10 Hz telemetry log, so a cut
-based on it would never fire above the launch limiter. Instead the plugin compares
-engine rpm to road speed in each gear, learns the grip ratio from part-throttle
-driving (median of stable-gear samples, so a shift-point blip cannot poison it), and
-cuts power when the current ratio is more than about 15% above that reference. The cut
-deepens with the size of the excess, down to 0.05 in Normal, because a fixed multiplier
-is ignored by a car that spins anyway. That is what catches a powerful car spinning its
-tyres at 200 km/h; the `wheelspin` column in the telemetry log shows when it triggers.
+Traction control does not trust two things. `_GET_VEHICLE_WHEEL_TRACTION` returns a
+constant 1.0 on this game build, measured over a full 10 Hz telemetry log, so a cut keyed
+on it never fires above the launch limiter. The absolute rpm-to-road-speed ratio does not
+work either: at full throttle it sits 11-27% above the same gear's part-throttle ratio, in
+every gear, because the game's own drivetrain takes up slip under load. A reference learned
+at part throttle therefore reports "spinning" during any hard pull, up to and including
+top gear at 260 km/h.
+
+What the plugin measures instead is how fast the engine gains against how fast the road
+speed does, over a rolling 400 ms window. With grip the two rise together and the
+difference is zero; when the tyres break loose the engine climbs faster. That comparison
+cancels the load offset, needs no per-car gearing, and ignores a gear change by starting a
+fresh window. The cut deepens with the size of the excess, down to 0.05 in Normal, because
+a fixed multiplier is ignored by a car that keeps spinning anyway. The `wheelspin` column
+in the telemetry log shows when it triggers.
 
 The binding accepts any key ViceHook reports, including standard pad buttons
 (A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput

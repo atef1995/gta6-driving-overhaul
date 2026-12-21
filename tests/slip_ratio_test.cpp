@@ -12,122 +12,130 @@ static int failures = 0;
         }                                                                  \
     } while (0)
 
-static drivingoverhaul::SlipRatioInput sample(int gear, float rpm,
-                                              float kph, float throttle) {
+static drivingoverhaul::SlipRatioInput sample(int gear, float rpm, float kph,
+                                              float throttle,
+                                              unsigned long long nowMs) {
     drivingoverhaul::SlipRatioInput in;
     in.gear = gear;
     in.firstGear = 1;
     in.rpmShare = rpm;
     in.speedKph = kph;
     in.throttle = throttle;
+    in.nowMs = nowMs;
     return in;
-}
-
-// Feed `count` samples of the same values, returning the last result.
-static drivingoverhaul::SlipResult feed(drivingoverhaul::SlipRatioState& state,
-                                        int count,
-                                        const drivingoverhaul::SlipRatioInput& in) {
-    drivingoverhaul::SlipResult last;
-    for (int i = 0; i < count; ++i)
-        last = drivingoverhaul::updateSlipRatio(state, in);
-    return last;
 }
 
 int main() {
     using drivingoverhaul::SlipRatioState;
     using drivingoverhaul::updateSlipRatio;
 
-    // Nothing is reported until the grip ratio for that gear is known: the gear
-    // has to sit still for a few frames and five part-throttle samples have to
-    // land in the history.
-    CHECK(!updateSlipRatio(SlipRatioState{}, sample(4, 0.55f, 100.0f, 1.0f))
-               .spinning);
+    // Nothing is reported before the first window has elapsed.
     {
         SlipRatioState state;
-        CHECK(!feed(state, 6, sample(4, 0.55f, 100.0f, 0.4f)).spinning);
-        // Six samples is enough history, but the first three only arm the
-        // stability counter, so this one still has nothing to compare against.
-        CHECK(!updateSlipRatio(state, sample(4, 0.80f, 100.0f, 1.0f)).spinning);
+        CHECK(!updateSlipRatio(state, sample(4, 0.60f, 100.0f, 1.0f, 0)).spinning);
+        CHECK(!updateSlipRatio(state, sample(4, 0.75f, 102.0f, 1.0f, 200)).spinning);
     }
 
-    // Part throttle teaches the grip ratio; a full-throttle sample 18% above it
-    // is spinning, one 2% above it is not.
+    // Grip: engine and road speed rise by the same fraction over the window, so
+    // there is no slip to report however high the load is.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.55f, 100.0f, 0.4f));
-        CHECK(!updateSlipRatio(state, sample(4, 0.56f, 100.0f, 1.0f)).spinning);
-        const auto spin = updateSlipRatio(state, sample(4, 0.65f, 100.0f, 1.0f));
+        updateSlipRatio(state, sample(4, 0.60f, 100.0f, 1.0f, 0));
+        CHECK(!updateSlipRatio(state, sample(4, 0.66f, 110.0f, 1.0f, 400)).spinning);
+    }
+
+    // Spin: rpm climbs 25% while the road speed barely moves.
+    {
+        SlipRatioState state;
+        updateSlipRatio(state, sample(2, 0.60f, 100.0f, 1.0f, 0));
+        const auto spin = updateSlipRatio(state, sample(2, 0.75f, 102.0f, 1.0f, 400));
         CHECK(spin.spinning);
-        CHECK(spin.severity > 0.0f);
-        CHECK(spin.severity < 0.10f);  // 18% over is just past the 15% trigger
+        CHECK(spin.severity > 0.50f && spin.severity < 1.0f);
     }
 
-    // Severity grows with slip and saturates: half way to 75% over the
-    // reference is about 0.5, and 75% over is a full cut.
+    // A car sitting on the limiter in top gear is not spinning: rpm is flat
+    // while the road speed still creeps up. This is the case an absolute ratio
+    // reference got wrong.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.55f, 100.0f, 0.4f));
-        const float half = updateSlipRatio(state, sample(4, 0.82f, 100.0f, 1.0f)).severity;
-        const float full = updateSlipRatio(state, sample(4, 0.98f, 100.0f, 1.0f)).severity;
-        CHECK(half > 0.35f && half < 0.65f);
-        CHECK(full >= 0.99f);
+        updateSlipRatio(state, sample(8, 0.99f, 260.0f, 1.0f, 0));
+        CHECK(!updateSlipRatio(state, sample(8, 0.99f, 261.0f, 1.0f, 400)).spinning);
     }
 
-    // The reference is the median of the history, so a single frame of noise or
-    // a shift-point dip cannot drag it down and fake a spin.
+    // rpm falling while the speed rises is engine braking, never spin.
     {
         SlipRatioState state;
-        feed(state, 12, sample(4, 0.55f, 100.0f, 0.4f));
-        feed(state, 1, sample(4, 0.30f, 100.0f, 0.2f));  // one wild dip
-        CHECK(!updateSlipRatio(state, sample(4, 0.58f, 100.0f, 1.0f)).spinning);
+        updateSlipRatio(state, sample(4, 0.90f, 100.0f, 0.1f, 0));
+        CHECK(!updateSlipRatio(state, sample(4, 0.70f, 104.0f, 0.1f, 400)).spinning);
     }
 
-    // Grip is learned per gear: fourth says nothing about second.
+    // The verdict holds between windows: the next window has not elapsed yet,
+    // but a spin the last one saw must keep reporting, or the cut and the lamp
+    // pulse once per window instead of staying on.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.55f, 100.0f, 0.4f));
-        CHECK(!updateSlipRatio(state, sample(2, 0.65f, 30.0f, 1.0f)).spinning);
+        updateSlipRatio(state, sample(2, 0.60f, 100.0f, 1.0f, 0));
+        CHECK(updateSlipRatio(state, sample(2, 0.75f, 102.0f, 1.0f, 400)).spinning);
+        CHECK(updateSlipRatio(state, sample(2, 0.78f, 103.0f, 1.0f, 500)).spinning);
+        CHECK(!updateSlipRatio(state, sample(2, 0.80f, 112.0f, 1.0f, 800)).spinning);
     }
 
-    // A gear change drops the stability counter, so the first frames in a new
-    // gear are not used as teaching material.
+    // The window rolls: a lasting spin is reported again on the next window, and
+    // a clean window afterwards clears it.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.55f, 100.0f, 0.4f));
-        const auto justChanged =
-            updateSlipRatio(state, sample(5, 0.40f, 110.0f, 0.4f));
-        CHECK(!justChanged.spinning);
-        CHECK(state.count[drivingoverhaul::slipGearSlot(5)] == 0);
+        updateSlipRatio(state, sample(2, 0.60f, 100.0f, 1.0f, 0));
+        CHECK(updateSlipRatio(state, sample(2, 0.75f, 102.0f, 1.0f, 400)).spinning);
+        CHECK(updateSlipRatio(state, sample(2, 0.90f, 104.0f, 1.0f, 800)).spinning);
+        CHECK(!updateSlipRatio(state, sample(2, 0.96f, 114.0f, 1.0f, 1200)).spinning);
     }
 
-    // Reverse and neutral are not geared: never learn, never report.
+    // A gear change throws the window away: the ratio steps for honest reasons.
     {
         SlipRatioState state;
-        for (int i = 0; i < 10; ++i)
-            CHECK(!updateSlipRatio(state, sample(0, 0.90f, 10.0f, 0.4f)).spinning);
+        updateSlipRatio(state, sample(4, 0.60f, 100.0f, 1.0f, 0));
+        // The first frame in the new gear re-anchors instead of comparing.
+        // 0.60 at 100 kph in fourth would be 0.45 at 100 kph in fifth only if the
+        // comparison survived the shift, and it must not.
+        CHECK(!updateSlipRatio(state, sample(5, 0.45f, 100.0f, 1.0f, 400)).spinning);
+        CHECK(state.lastGear == 5);
+        // From there the window is honest again: 0.45 -> 0.48 rpm (+6.7%) while
+        // 100 -> 106 kph (+6.0%) is grip, not spin.
+        CHECK(!updateSlipRatio(state, sample(5, 0.48f, 106.0f, 1.0f, 800)).spinning);
     }
 
-    // Too slow to trust the ratio (clutch slip, gear changes).
+    // Off throttle there is nothing to cut, however odd the numbers look.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.20f, 15.0f, 0.4f));
-        CHECK(!updateSlipRatio(state, sample(4, 0.60f, 15.0f, 1.0f)).spinning);
+        updateSlipRatio(state, sample(4, 0.60f, 100.0f, 0.0f, 0));
+        CHECK(!updateSlipRatio(state, sample(4, 0.90f, 100.0f, 0.0f, 400)).spinning);
     }
 
-    // Full throttle never teaches the reference: that is exactly when the tyres
-    // light up, so a spinning sample must not become the baseline.
+    // Too slow to arm: clutch slip and gear changes dominate down there.
     {
         SlipRatioState state;
-        for (int i = 0; i < 12; ++i)
-            CHECK(!updateSlipRatio(state, sample(4, 0.80f, 100.0f, 1.0f)).spinning);
-        CHECK(state.count[drivingoverhaul::slipGearSlot(4)] == 0);
+        for (int i = 0; i < 6; ++i)
+            CHECK(!updateSlipRatio(state, sample(1, 0.50f, 15.0f, 1.0f, i * 400ULL))
+                       .spinning);
+        CHECK(!state.armed);
     }
 
-    // Coasting reports nothing, however odd the ratio looks.
+    // Reverse and neutral are not geared.
     {
         SlipRatioState state;
-        feed(state, 10, sample(4, 0.55f, 100.0f, 0.4f));
-        CHECK(!updateSlipRatio(state, sample(4, 0.90f, 100.0f, 0.0f)).spinning);
+        for (int i = 0; i < 6; ++i)
+            CHECK(!updateSlipRatio(state, sample(0, 0.90f, 10.0f, 1.0f, i * 400ULL))
+                       .spinning);
+        CHECK(!state.armed);
+    }
+
+    // The severity saturates: a big rate of change is a full-strength cut.
+    {
+        SlipRatioState state;
+        updateSlipRatio(state, sample(1, 0.40f, 40.0f, 1.0f, 0));
+        const auto spin = updateSlipRatio(state, sample(1, 0.80f, 40.0f, 1.0f, 400));
+        CHECK(spin.spinning);
+        CHECK(spin.severity >= 0.99f);
     }
 
     return failures == 0 ? 0 : 1;

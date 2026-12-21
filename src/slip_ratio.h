@@ -1,40 +1,40 @@
 #pragma once
 
-// Longitudinal wheelspin from engine rpm versus road speed.
+// Longitudinal wheelspin, measured from how engine rpm moves against road
+// speed over a short window.
 //
-// The obvious signal is missing: _GET_VEHICLE_WHEEL_TRACTION
-// (0x44D7211106D733B8) returns a constant 1.0 on 1.0.2.1, measured over a full
-// telemetry log, so the traction-probe branch in assists.h can never fire. What
-// is left is the gearbox itself: in one gear the ratio of engine rpm to road
-// speed is fixed while the tyres grip, and rises the moment they break loose.
+// Two things do NOT work on GTA VI 1.0.2.1, both measured:
+//   - _GET_VEHICLE_WHEEL_TRACTION (0x44D7211106D733B8) returns a constant 1.0,
+//     so a cut keyed on it never fires.
+//   - The absolute rpm/road-speed ratio is load dependent: at full throttle it
+//     sits 11-27% above the same gear's part-throttle ratio, in every gear, even
+//     in top at 260 km/h where the car cannot be spinning. A reference ratio
+//     learned at part throttle therefore reports spin during any hard pull.
 //
-// The grip ratio has to be learned, because it depends on the car's gearing.
-// Two lessons from real telemetry:
-//   - Part throttle is the teaching signal. Full throttle is where tyres light
-//     up, so a full-throttle sample must never become the reference.
-//   - The reference is the *median* of recent samples, not the minimum: one
-//     frame of noise or a shift-point dip drags a minimum down and fakes a spin
-//     for the rest of the session.
+// What does work is the differential: with grip, rpm and speed rise together, so
+// their fractional changes over a window match. When the tyres break loose, rpm
+// climbs faster than the road speed does. That comparison is self-calibrating,
+// because the load offset cancels out of the difference.
 
 #include <cmath>
 #include <cstdint>
 
 namespace drivingoverhaul {
 
-inline constexpr int kSlipGearSlots = 32;
-inline constexpr int kSlipGearOffset = 8;  // gear 0 lands in the middle
-inline constexpr int kSlipHistory = 15;    // samples per gear for the median
-inline constexpr int kSlipLearnSamples = 5;
-inline constexpr int kSlipStableFrames = 3;
-// Excess over the reference at which the cut is as deep as it goes.
-inline constexpr float kSlipSeveritySpan = 0.60f;
+inline constexpr float kSlipDefaultTrigger = 0.06f;  // rpm outrunning speed by 6%
+inline constexpr float kSlipSeveritySpan = 0.20f;    // window rate at full cut
+inline constexpr std::uint64_t kSlipDefaultWindowMs = 400;
 
 struct SlipRatioState {
-    float history[kSlipGearSlots][kSlipHistory] = {};
-    int count[kSlipGearSlots] = {};
-    int next[kSlipGearSlots] = {};
     int lastGear = -1000;
-    int stableFrames = 0;
+    float anchorRpm = 0.0f;
+    float anchorKph = 0.0f;
+    std::uint64_t anchorMs = 0;
+    bool armed = false;
+    // Latched between windows so a spin that lasts seconds reports every frame
+    // instead of blinking once per window.
+    bool spinning = false;
+    float severity = 0.0f;
 };
 
 struct SlipRatioInput {
@@ -43,44 +43,15 @@ struct SlipRatioInput {
     float rpmShare = 0.0f;  // engine speed / redline, 0..1
     float speedKph = 0.0f;
     float throttle = 0.0f;  // driver demand, 0..1
+    std::uint64_t nowMs = 0;
 };
 
 struct SlipResult {
     bool spinning = false;
-    // 0.0 at the trigger, 1.0 once the excess reaches kSlipSeveritySpan, so the
-    // assist can cut harder the worse the spin is instead of stepping onto one
-    // fixed multiplier that a very powerful car simply ignores.
+    // 0.0 at the trigger, 1.0 once rpm outruns speed by trigger +
+    // kSlipSeveritySpan, so the assist can cut harder the worse the spin is.
     float severity = 0.0f;
 };
-
-inline int slipGearSlot(int gear) {
-    const int slot = gear + kSlipGearOffset;
-    if (slot < 0)
-        return 0;
-    if (slot >= kSlipGearSlots)
-        return kSlipGearSlots - 1;
-    return slot;
-}
-
-inline float slipMedian(const float* values, int count) {
-    if (count <= 0)
-        return 0.0f;
-    float sorted[kSlipHistory];
-    const int n = count < kSlipHistory ? count : kSlipHistory;
-    for (int i = 0; i < n; ++i)
-        sorted[i] = values[i];
-    for (int i = 1; i < n; ++i) {
-        const float value = sorted[i];
-        int j = i - 1;
-        while (j >= 0 && sorted[j] > value) {
-            sorted[j + 1] = sorted[j];
-            --j;
-        }
-        sorted[j + 1] = value;
-    }
-    return (n % 2 == 1) ? sorted[n / 2]
-                        : 0.5f * (sorted[n / 2 - 1] + sorted[n / 2]);
-}
 
 inline float slipClamp01(float value) {
     if (value < 0.0f)
@@ -90,62 +61,75 @@ inline float slipClamp01(float value) {
     return value;
 }
 
-// Returns the spin state and severity. Also learns, so call it every frame this
-// is meaningful (seated, on the ground).
-inline SlipResult updateSlipRatio(SlipRatioState& state, const SlipRatioInput& in,
-                                  float trigger = 0.15f) {
+// Returns the spin state and severity. Call it every frame; it re-anchors on its
+// own, so a spin that lasts seconds is reported on every window, not once.
+inline SlipResult updateSlipRatio(
+    SlipRatioState& state, const SlipRatioInput& in,
+    float trigger = kSlipDefaultTrigger,
+    std::uint64_t windowMs = kSlipDefaultWindowMs) {
     SlipResult result;
 
     // Reverse, neutral and anything below first has no useful ratio.
     if (in.gear < in.firstGear) {
+        state.armed = false;
+        state.spinning = false;
+        state.severity = 0.0f;
         state.lastGear = in.gear;
-        state.stableFrames = 0;
         return result;
     }
 
-    if (in.gear == state.lastGear) {
-        if (state.stableFrames < 1000)
-            ++state.stableFrames;
-    } else {
+    // A gear change invalidates the window: the ratio steps for honest reasons.
+    if (in.gear != state.lastGear) {
         state.lastGear = in.gear;
-        state.stableFrames = 1;
+        state.armed = false;
+        state.spinning = false;
+        state.severity = 0.0f;
     }
 
-    // Below about 20 kph the clutch, the torque converter and gear changes all
-    // move the ratio for honest reasons.
-    if (!(in.speedKph > 20.0f) || !(in.rpmShare > 0.20f))
+    if (!state.armed) {
+        if (!(in.speedKph > 20.0f) || !(in.rpmShare > 0.20f))
+            return result;
+        state.armed = true;
+        state.anchorRpm = in.rpmShare;
+        state.anchorKph = in.speedKph;
+        state.anchorMs = in.nowMs;
         return result;
-
-    const float ratio = in.rpmShare / in.speedKph;
-    if (!std::isfinite(ratio) || ratio <= 0.0f)
-        return result;
-
-    const int slot = slipGearSlot(in.gear);
-
-    // Part throttle teaches the grip ratio, and only once the gear has stopped
-    // changing: the frames either side of a shift carry the wrong ratio.
-    if (in.throttle <= 0.85f && state.stableFrames >= kSlipStableFrames) {
-        state.history[slot][state.next[slot]] = ratio;
-        state.next[slot] = (state.next[slot] + 1) % kSlipHistory;
-        if (state.count[slot] < kSlipHistory)
-            ++state.count[slot];
     }
 
-    if (state.count[slot] < kSlipLearnSamples)
+    // Between windows the last verdict stands, so the assist and the lamp see a
+    // steady state rather than a pulse every windowMs.
+    result.spinning = state.spinning;
+    result.severity = state.severity;
+
+    if (in.rpmShare <= 0.0f || in.speedKph <= 0.0f)
         return result;
-    if (!(in.throttle > 0.50f))
+    if (in.nowMs < state.anchorMs || in.nowMs - state.anchorMs < windowMs)
         return result;
 
-    const float reference = slipMedian(state.history[slot], state.count[slot]);
-    if (reference <= 0.0f)
-        return result;
+    const float rpmChange = (in.rpmShare - state.anchorRpm) / state.anchorRpm;
+    const float speedChange = (in.speedKph - state.anchorKph) / state.anchorKph;
 
-    const float excess = ratio / reference - 1.0f;
-    if (excess <= trigger)
-        return result;
+    // Rolling window: whatever the verdict, this sample becomes the new anchor.
+    state.anchorRpm = in.rpmShare;
+    state.anchorKph = in.speedKph;
+    state.anchorMs = in.nowMs;
 
-    result.spinning = true;
-    result.severity = slipClamp01((excess - trigger) / kSlipSeveritySpan);
+    // How much faster the engine is gaining than the road speed is. Grip keeps
+    // this at zero; a lit-up tyre pushes it positive. The verdict replaces the
+    // latch either way, so a spin ends as soon as a window comes back clean.
+    state.spinning = false;
+    state.severity = 0.0f;
+    if (in.throttle > 0.50f && in.speedKph > 20.0f) {
+        const float excess = rpmChange - speedChange;
+        if (std::isfinite(excess) && excess > trigger) {
+            state.spinning = true;
+            state.severity =
+                slipClamp01((excess - trigger) / kSlipSeveritySpan);
+        }
+    }
+
+    result.spinning = state.spinning;
+    result.severity = state.severity;
     return result;
 }
 
