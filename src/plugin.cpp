@@ -66,6 +66,11 @@ std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};
 std::atomic<float> g_throttleFloor{drivingoverhaul::kDefaultConfig.throttleFloor};
 std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear};
 
+// Set every frame by the assist block, read by the HUD: true while traction
+// control is cutting power / stability control is trimming it.
+std::atomic<bool> g_tcCutting{false};
+std::atomic<bool> g_scCutting{false};
+
 std::atomic<bool> g_menuOpen{false};
 std::atomic<int> g_menuIndex{0};
 std::atomic<int> g_menuPage{0};
@@ -2725,6 +2730,11 @@ void scriptMain() {
             lastTcMode = static_cast<int>(tcMode);
         }
 
+        // Cleared here, set again below if an assist bites this frame, so the
+        // lamps cannot stay lit after the car comes back under control.
+        g_tcCutting.store(false, std::memory_order_relaxed);
+        g_scCutting.store(false, std::memory_order_relaxed);
+
         if (seated && vehicle.valid()) {
             // Engine speed and gear straight from the game's fields: no
             // gearbox-hook identification needed, so the HUD, assists and
@@ -2794,6 +2804,13 @@ void scriptMain() {
             const drivingoverhaul::AssistOutput assist =
                 drivingoverhaul::computeAssists(tcMode, scMode, assistInput,
                                                 assistConfig);
+
+            // The lamps report the assist's own output, before launch control
+            // and the brake assist get a say.
+            g_tcCutting.store(assist.powerScale < 0.999f,
+                              std::memory_order_relaxed);
+            g_scCutting.store(assist.stabilityCut > 0.0f,
+                              std::memory_order_relaxed);
 
             float targetPower = assist.powerScale;
             if (assist.stabilityCut > 0.0f) {
