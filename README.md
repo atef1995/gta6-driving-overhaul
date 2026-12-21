@@ -67,6 +67,8 @@ Menu values:
 The F11 menu is six tabs — **Drive**, **Assists**, **Brakes**, **Display**,
 **Controls** and **System**. Press **Tab** to change tab, **Up/Down** to
 select, **Left/Right** to change a value, and **Enter** to toggle or bind a key.
+Whatever row is selected gets a short explanation under the panel, so a setting
+like `TC cut Normal` says what it does without a trip to this file.
 
 The menu works on the pad alone: **B + A** opens and closes it, **A** is Enter,
 **D-pad up/down** selects a row, **D-pad left/right** changes its value and
