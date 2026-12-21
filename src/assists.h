@@ -23,6 +23,9 @@ struct AssistInput {
     // slip_ratio.h): the traction probe is a constant on 1.0.2.1, so this is the
     // only signal that catches a car spinning its tyres at speed.
     bool wheelspin = false;
+    // How far past the spin trigger the tyres are, 0..1. The cut deepens with
+    // it, because one fixed multiplier is ignored by a car that spins anyway.
+    float slipSeverity = 0.0f;
 };
 
 struct AssistConfig {
@@ -131,10 +134,15 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
                                  : config.tcCutSport;
         } else if (in.wheelspin) {
             // Ratio slip is honest at any speed, so this replaces the probe for
-            // straight-line spin.
-            out.powerScale = tc == AssistMode::Normal
-                                 ? config.tcCutNormal
-                                 : config.tcCutSport;
+            // straight-line spin. The deeper the slip, the harder the cut: a
+            // fixed 0.25 multiplier is ignored by a car that keeps spinning on
+            // it (measured: ten seconds at 0.25 with the tyres still lit).
+            const float base = tc == AssistMode::Normal ? config.tcCutNormal
+                                                        : config.tcCutSport;
+            const float floor =
+                tc == AssistMode::Normal ? 0.05f : config.tcCutSport;
+            out.powerScale = std::fmax(
+                floor, base * (1.0f - clamp01(in.slipSeverity)));
         } else {
             const float launchSpeed = tc == AssistMode::Normal ? 12.0f : 6.0f;
             const float launchFloor = tc == AssistMode::Normal ? 0.45f : 0.65f;

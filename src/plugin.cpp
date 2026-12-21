@@ -606,7 +606,27 @@ void openTelemetry() {
     if (!g_telemetryFile)
         return;
     g_telemetryFile.seekp(0, std::ios::end);
-    if (g_telemetryFile.tellp() == 0)
+    if (g_telemetryFile.tellp() == 0) {
+        g_telemetryFile << drivingoverhaul::kTelemetryHeader;
+        return;
+    }
+
+    // A log written by an older build has the wrong columns. Start a new one
+    // instead of appending rows that its header does not describe.
+    g_telemetryFile.flush();
+    std::string firstLine;
+    {
+        std::ifstream reader(g_telemetryPath);
+        std::getline(reader, firstLine);
+    }
+    const std::string expected(drivingoverhaul::kTelemetryHeader);
+    if (!firstLine.empty() &&
+        expected.compare(0, firstLine.size(), firstLine) == 0)
+        return;
+
+    g_telemetryFile.close();
+    g_telemetryFile.open(g_telemetryPath, std::ios::trunc);
+    if (g_telemetryFile)
         g_telemetryFile << drivingoverhaul::kTelemetryHeader;
 }
 
@@ -2838,9 +2858,11 @@ void scriptMain() {
             slipInput.speedKph = speed * 3.6f;
             slipInput.throttle =
                 std::isfinite(throttleInput) ? throttleInput : 0.0f;
-            const bool wheelspin =
+            const drivingoverhaul::SlipResult slipResult =
                 drivingoverhaul::updateSlipRatio(g_slipState, slipInput);
+            const bool wheelspin = slipResult.spinning;
             assistInput.wheelspin = wheelspin;
+            assistInput.slipSeverity = slipResult.severity;
 
             const drivingoverhaul::AssistConfig assistConfig{
                 g_tcCutNormal.load(std::memory_order_relaxed),

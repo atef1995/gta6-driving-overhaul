@@ -200,9 +200,11 @@ Traction control does not trust `_GET_VEHICLE_WHEEL_TRACTION`: on this game buil
 probe returns a constant 1.0, measured over a full 10 Hz telemetry log, so a cut
 based on it would never fire above the launch limiter. Instead the plugin compares
 engine rpm to road speed in each gear, learns the grip ratio from part-throttle
-driving, and cuts power when the current ratio is more than about 15% above that
-reference. That is what catches a powerful car spinning its tyres at 200 km/h; the
-`wheelspin` column in the telemetry log shows when it triggers.
+driving (median of stable-gear samples, so a shift-point blip cannot poison it), and
+cuts power when the current ratio is more than about 15% above that reference. The cut
+deepens with the size of the excess, down to 0.05 in Normal, because a fixed multiplier
+is ignored by a car that spins anyway. That is what catches a powerful car spinning its
+tyres at 200 km/h; the `wheelspin` column in the telemetry log shows when it triggers.
 
 The binding accepts any key ViceHook reports, including standard pad buttons
 (A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput

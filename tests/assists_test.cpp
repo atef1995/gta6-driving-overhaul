@@ -104,6 +104,23 @@ int main() {
         idleSpin.wheelspin = true;
         CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, idleSpin)
                   .powerScale == 1.0f);
+
+        // The cut deepens with the severity of the spin. Normal can go almost
+        // to nothing; Sport keeps a floor so it stays the looser setting.
+        auto hardSpin = spinning;
+        hardSpin.slipSeverity = 1.0f;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, hardSpin)
+                  .powerScale <= 0.06f);
+        CHECK(computeAssists(AssistMode::Sport, AssistMode::Off, hardSpin)
+                  .powerScale >= 0.59f);
+
+        // Just past the trigger it is still the configured cut.
+        auto mildSpin = spinning;
+        mildSpin.slipSeverity = 0.0f;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, mildSpin)
+                  .powerScale < 0.50f);
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, mildSpin)
+                  .powerScale > 0.20f);
     }
 
     // Dashboard lamps: lit only while the assist is actually intervening, and
