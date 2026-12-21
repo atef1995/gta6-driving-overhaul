@@ -1723,13 +1723,24 @@ const char* assistShortName(int mode) {
     }
 }
 
-void drawAssistChip(const char* name, int mode, float x, float y, float w) {
+// A chip that behaves like a dashboard lamp: dim while armed, bright amber and
+// flashing while the system is actually working, quiet when it cannot be lit.
+void drawAssistChip(const char* name, int mode, float x, float y, float w,
+                    bool intervening = false) {
     const uint32_t accent = assistColour(mode);
-    drawRect(x, y, w, 0.018f, 0x1A1E24FF);
-    drawRect(x, y, 0.0025f, 0.018f, accent);
-    drawText(name, x + 0.008f, y + 0.003f, 0.0075f, 0x93A1B2FF, 0);
+    const bool lit =
+        drivingoverhaul::assistLamp(drivingoverhaul::assistModeFromInt(mode),
+                                    intervening) ==
+        drivingoverhaul::AssistLamp::Active;
+    const bool flash = lit && drivingoverhaul::lampFlashOn(GetTickCount64());
+
+    drawRect(x, y, w, 0.018f, lit ? (flash ? 0x4A3410FF : 0x2A1E0AFF)
+                                 : 0x1A1E24FF);
+    drawRect(x, y, 0.0025f, 0.018f, lit ? 0xFFC24BFF : accent);
+    drawText(name, x + 0.008f, y + 0.003f, 0.0075f,
+             lit ? 0xFFC24BFF : 0x93A1B2FF, 0);
     drawText(assistShortName(mode), x + w - 0.008f, y + 0.003f, 0.0075f,
-             accent, 2);
+             lit ? 0xFFFFFFFF : accent, 2);
 }
 
 bool useMetricSpeed() {
@@ -1777,9 +1788,11 @@ void drawCircularHud() {
     drawRect(x, y, w, 0.003f, accent);
     drawText(modeName, cx, y + 0.010f, 0.011f, accent, 1);
     drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
-                   y + 0.006f, 0.045f);
+                   y + 0.006f, 0.045f,
+                   g_tcCutting.load(std::memory_order_relaxed));
     drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
-                   x + w - 0.051f, y + 0.006f, 0.045f);
+                   x + w - 0.051f, y + 0.006f, 0.045f,
+                   g_scCutting.load(std::memory_order_relaxed));
     const int launchState = g_launchState.load(std::memory_order_relaxed);
     const char* launchText =
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding)
@@ -1895,13 +1908,22 @@ void drawStyledText(const char* text, float px, float py, float size,
 
 // Compact variant of drawAssistChip for the gauge corner: same colours and
 // labels, smaller box and text so two of them fit a narrower panel.
-void drawTinyChip(const char* name, int mode, float x, float y, float w) {
+void drawTinyChip(const char* name, int mode, float x, float y, float w,
+                  bool intervening = false) {
     const uint32_t accent = assistColour(mode);
-    drawRect(x, y, w, 0.013f, 0x1A1E24FF);
-    drawRect(x, y, 0.002f, 0.013f, accent);
-    drawText(name, x + 0.005f, y + 0.0025f, 0.0055f, 0x93A1B2FF, 0);
+    const bool lit =
+        drivingoverhaul::assistLamp(drivingoverhaul::assistModeFromInt(mode),
+                                    intervening) ==
+        drivingoverhaul::AssistLamp::Active;
+    const bool flash = lit && drivingoverhaul::lampFlashOn(GetTickCount64());
+
+    drawRect(x, y, w, 0.013f, lit ? (flash ? 0x4A3410FF : 0x2A1E0AFF)
+                                  : 0x1A1E24FF);
+    drawRect(x, y, 0.002f, 0.013f, lit ? 0xFFC24BFF : accent);
+    drawText(name, x + 0.005f, y + 0.0025f, 0.0055f,
+             lit ? 0xFFC24BFF : 0x93A1B2FF, 0);
     drawText(assistShortName(mode), x + w - 0.005f, y + 0.0025f, 0.0055f,
-             accent, 2);
+             lit ? 0xFFFFFFFF : accent, 2);
 }
 
 // Needle gauge drawn with ViceHook's line and polygon calls (0.16+): a real
@@ -2050,9 +2072,11 @@ void drawGaugeHud() {
                    0x93A1B2FF, 1, 3);
 
     drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
-                 y + h - 0.021f, 0.034f);
+                 y + h - 0.021f, 0.034f,
+                 g_tcCutting.load(std::memory_order_relaxed));
     drawTinyChip("SC", g_scMode.load(std::memory_order_relaxed),
-                 x + w - 0.040f, y + h - 0.021f, 0.034f);
+                 x + w - 0.040f, y + h - 0.021f, 0.034f,
+                 g_scCutting.load(std::memory_order_relaxed));
 
     const int launchState = g_launchState.load(std::memory_order_relaxed);
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
@@ -2142,9 +2166,11 @@ void drawHud() {
                           : 0)),
         x + w - 0.014f - 0.156f, y + 0.009f, 0.048f);
     drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed),
-                   x + w - 0.014f - 0.104f, y + 0.009f, 0.048f);
+                   x + w - 0.014f - 0.104f, y + 0.009f, 0.048f,
+                   g_tcCutting.load(std::memory_order_relaxed));
     drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
-                   x + w - 0.014f - 0.052f, y + 0.009f, 0.048f);
+                   x + w - 0.014f - 0.052f, y + 0.009f, 0.048f,
+                   g_scCutting.load(std::memory_order_relaxed));
     drawRect(x + 0.014f, y + 0.031f, w - 0.028f, 0.001f, 0x2B2E33FF);
 
     char gearText[8] = {};

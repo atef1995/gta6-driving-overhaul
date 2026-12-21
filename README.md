@@ -57,7 +57,9 @@ The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
 and throttle; it only appears while seated in a vehicle. Compact **TC** and
 **SC** chips show the active assist mode (`D` default, `N` normal, `S` sport,
-`OFF`). When the revs first hit 95% of the redline, only the red zone of the
+`OFF`). Those chips double as dashboard lamps: dim while armed, bright amber and flashing
+while that assist is actually correcting the car (wheels spinning, or the car sliding), and
+never lit on `D` or `OFF`. When the revs first hit 95% of the redline, only the red zone of the
 RPM bar flashes; the rest of the HUD keeps its normal colours.
 
 Menu values:
