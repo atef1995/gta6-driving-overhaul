@@ -19,6 +19,10 @@ struct AssistInput {
     float wheelTraction;
     bool onGround;
     bool handbrake;
+    // Longitudinal wheelspin, measured outside from the rpm/speed ratio (see
+    // slip_ratio.h): the traction probe is a constant on 1.0.2.1, so this is the
+    // only signal that catches a car spinning its tyres at speed.
+    bool wheelspin = false;
 };
 
 struct AssistConfig {
@@ -122,6 +126,12 @@ inline AssistOutput computeAssists(AssistMode tc, AssistMode sc,
                                    in.wheelTraction <= 1.25f;
         if (tractionKnown && in.wheelTraction <
                                  (tc == AssistMode::Normal ? 0.45f : 0.30f)) {
+            out.powerScale = tc == AssistMode::Normal
+                                 ? config.tcCutNormal
+                                 : config.tcCutSport;
+        } else if (in.wheelspin) {
+            // Ratio slip is honest at any speed, so this replaces the probe for
+            // straight-line spin.
             out.powerScale = tc == AssistMode::Normal
                                  ? config.tcCutNormal
                                  : config.tcCutSport;

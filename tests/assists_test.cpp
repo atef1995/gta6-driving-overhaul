@@ -80,6 +80,32 @@ int main() {
     CHECK(handbrake.powerScale == 1.0f);
     CHECK(handbrake.stabilityCut == 0.0f);
 
+    // Wheelspin from the rpm/speed ratio is a TC trigger on its own: the
+    // traction probe returns a constant on 1.0.2.1, so this is the branch that
+    // works at speed.
+    {
+        auto spinning = input(1.0f, 60.0f, 0.0f, 1.0f, true);
+        spinning.wheelspin = true;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, spinning)
+                  .powerScale < 0.50f);
+        CHECK(computeAssists(AssistMode::Sport, AssistMode::Off, spinning)
+                  .powerScale < 0.90f);
+        CHECK(computeAssists(AssistMode::Off, AssistMode::Off, spinning)
+                  .powerScale == 1.0f);
+        CHECK(computeAssists(AssistMode::Default, AssistMode::Off, spinning)
+                  .powerScale == 1.0f);
+
+        auto handbrakeSpin = spinning;
+        handbrakeSpin.handbrake = true;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, handbrakeSpin)
+                  .powerScale == 1.0f);
+
+        auto idleSpin = input(0.10f, 60.0f, 0.0f, 1.0f, true);
+        idleSpin.wheelspin = true;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, idleSpin)
+                  .powerScale == 1.0f);
+    }
+
     // Dashboard lamps: lit only while the assist is actually intervening, and
     // only in Normal or Sport. Default (untouched game behaviour) and Off show
     // nothing, which is what the real car does.

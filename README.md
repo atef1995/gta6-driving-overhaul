@@ -184,9 +184,9 @@ Each key changes the offset by 0.01 m and saves immediately to
 Both assists are independent of the gearbox mode.
 
 - **Default** leaves the game's own handling alone. Driving Overhaul writes nothing.
-- **Normal** is the strongest assist. Traction control cuts engine torque on
-  wheel slip and limits launch power below 12 m/s; stability control damps
-  lateral slide above about 4 degrees.
+- **Normal** is the strongest assist. Traction control cuts engine torque when the
+  driven wheels spin, at any speed, and limits launch power below 12 m/s; stability
+  control damps lateral slide above about 4 degrees.
 - **Sport** is a lighter version: less torque cut, higher slip threshold.
 - **Off** applies no assist. Traction control also explicitly restores stock
   engine torque (1.0) so a previous cut cannot stick.
@@ -195,6 +195,14 @@ Normal and Sport are a scripted assist layer, not the game's factory traction
 control. Off means Driving Overhaul is not helping; it does not prove that GTA VI has
 no hidden assist of its own. Stability control applies a centre-of-mass lateral
 damping force, not per-wheel brakes.
+
+Traction control does not trust `_GET_VEHICLE_WHEEL_TRACTION`: on this game build the
+probe returns a constant 1.0, measured over a full 10 Hz telemetry log, so a cut
+based on it would never fire above the launch limiter. Instead the plugin compares
+engine rpm to road speed in each gear, learns the grip ratio from part-throttle
+driving, and cuts power when the current ratio is more than about 15% above that
+reference. That is what catches a powerful car spinning its tyres at 200 km/h; the
+`wheelspin` column in the telemetry log shows when it triggers.
 
 The binding accepts any key ViceHook reports, including standard pad buttons
 (A/B/X/Y, LB/RB, d-pad). Extra paddles such as L4/R4 are not standard XInput

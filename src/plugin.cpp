@@ -8,6 +8,7 @@
 #include "launch_control.h"
 #include "brakes.h"
 #include "pad_buttons.h"
+#include "slip_ratio.h"
 
 #include <atomic>
 #include <cmath>
@@ -70,6 +71,9 @@ std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear}
 // control is cutting power / stability control is trimming it.
 std::atomic<bool> g_tcCutting{false};
 std::atomic<bool> g_scCutting{false};
+
+// Learned per-gear grip ratios for the rpm/speed wheelspin detector.
+drivingoverhaul::SlipRatioState g_slipState{};
 
 std::atomic<bool> g_menuOpen{false};
 std::atomic<int> g_menuIndex{0};
@@ -609,7 +613,7 @@ void openTelemetry() {
 void writeTelemetry(Entity vehicle, float speed, float slip,
                     const drivingoverhaul::AssistOutput& assist,
                     std::uint32_t model, int gear, int firstGear,
-                    int tc, int sc) {
+                    int tc, int sc, bool wheelspin) {
     if (!g_telemetryEnabled.load(std::memory_order_relaxed)) {
         closeTelemetry();
         return;
@@ -642,6 +646,7 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
     sample.stabilityCut = assist.stabilityCut;
     sample.hoodCamera = g_hoodCamActive;
     sample.launchState = g_launchState.load(std::memory_order_relaxed);
+    sample.wheelspin = wheelspin ? 1 : 0;
     g_telemetryFile << drivingoverhaul::telemetryLine(sample);
     g_telemetryFile.flush();
 }
@@ -2822,6 +2827,21 @@ void scriptMain() {
             assistInput.onGround = onGround;
             assistInput.handbrake = vehicleHandbrake(vehicle) > 0.1f;
 
+            // Straight-line spin, from the gearbox itself: the traction probe
+            // returns a constant on this build, so the rpm/speed ratio is the
+            // only signal that survives at speed.
+            drivingoverhaul::SlipRatioInput slipInput;
+            slipInput.gear = g_telemetryGear.load(std::memory_order_relaxed);
+            slipInput.firstGear =
+                g_telemetryFirst.load(std::memory_order_relaxed);
+            slipInput.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
+            slipInput.speedKph = speed * 3.6f;
+            slipInput.throttle =
+                std::isfinite(throttleInput) ? throttleInput : 0.0f;
+            const bool wheelspin =
+                drivingoverhaul::updateSlipRatio(g_slipState, slipInput);
+            assistInput.wheelspin = wheelspin;
+
             const drivingoverhaul::AssistConfig assistConfig{
                 g_tcCutNormal.load(std::memory_order_relaxed),
                 g_tcCutSport.load(std::memory_order_relaxed),
@@ -2882,7 +2902,8 @@ void scriptMain() {
                            g_telemetryModel.load(std::memory_order_relaxed),
                            g_telemetryGear.load(std::memory_order_relaxed),
                            g_telemetryFirst.load(std::memory_order_relaxed),
-                           static_cast<int>(tcMode), static_cast<int>(scMode));
+                           static_cast<int>(tcMode), static_cast<int>(scMode),
+                           wheelspin);
 
             // Only write the torque multiplier while the assist is actually
             // cutting power. Calling it with 1.0 every frame can override a
