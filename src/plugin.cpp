@@ -3307,6 +3307,27 @@ void scriptMain() {
                     clusterValue > 0.5f,
                 std::memory_order_relaxed);
 
+            // Say once per session which of them this build answered. Without
+            // this line a missing needle is indistinguishable from a wrong field
+            // name, and the answer costs one log entry instead of a guessing game.
+            static bool loggedClusterSources = false;
+            if (!loggedClusterSources) {
+                loggedClusterSources = true;
+                char line[320] = {};
+                std::snprintf(line, sizeof(line),
+                              "cluster sources: fuel=%s coolant=%s left=%s "
+                              "right=%s",
+                              fuelField != nullptr ? fuelField : "none",
+                              coolantField != nullptr ? coolantField : "none",
+                              indicatorLeftField != nullptr
+                                  ? indicatorLeftField
+                                  : "none",
+                              indicatorRightField != nullptr
+                                  ? indicatorRightField
+                                  : "none");
+                logLine(line);
+            }
+
             if (g_clusterProbe.load(std::memory_order_relaxed)) {
                 static std::uint64_t lastProbe = 0;
                 const std::uint64_t nowMs = GetTickCount64();
