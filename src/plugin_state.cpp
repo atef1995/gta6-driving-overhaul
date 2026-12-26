@@ -10,9 +10,20 @@
 
 #include <cstdio>
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+
 // Definitions of the state src/plugin_state.h declares. The plugin shell owns every
 // write; this file only gives the HUD component somewhere to link against, so a
 // style can be drawn without including the plugin's internals.
+
+// The INI this install reads and writes, built from the module path in DllMain.
+char g_iniPath[MAX_PATH] = {};
 
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
@@ -336,3 +347,18 @@ void notify(const char* text) {
     else
         logLine(text);
 }
+
+// Runtime state of the assist/launch/brake layer in the script fiber. Defined
+// here so the modules that read it (telemetry, HUD) link without the shell.
+std::atomic<float> g_coolantC{-1000.0f};  // Celsius
+Entity g_launchOverrideVehicle{};
+// Locks the TC/SC pad shortcuts so a long drive cannot change them by accident.
+// Off by default: the player asked for the shortcuts, so they work until they say
+// otherwise. The menu rows keep working either way.
+Entity g_brakeVehicle{};
+bool g_brakeApplied = false;
+bool g_brakeHandbrakePulsed = false;
+Entity g_lastAssistVehicle{};
+Entity g_powerCutVehicle{};
+bool g_powerCutActive = false;
+

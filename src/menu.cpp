@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include "assists.h"
+#include "config.h"
 #include "hud_layout.h"
 #include "hud_text.h"
 #include "menu_help.h"

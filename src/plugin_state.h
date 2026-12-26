@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "hud_layout.h"
+#include "types.h"  // Entity
 
 // Vehicle and drive state.
 extern std::atomic<int> g_mode;
@@ -62,6 +63,9 @@ int tachoTexture();
 int amgTexture();
 int amg2Texture();
 
+// Path of the plugin INI, built from the module path at load.
+extern char g_iniPath[260];
+
 // Tunables: written by the settings table (src/settings.h) and edited by the menu.
 extern std::atomic<float> g_minRpm;
 extern std::atomic<float> g_maxRpm;
@@ -98,6 +102,16 @@ extern std::atomic<unsigned> g_telemetryModel;
 extern bool g_hoodCamActive;
 extern float g_smoothedPowerScale;
 
+// Assist/launch/brake runtime state, owned by the script fiber.
+extern std::atomic<float> g_coolantC;
+extern Entity g_launchOverrideVehicle;
+extern Entity g_brakeVehicle;
+extern bool g_brakeApplied;
+extern bool g_brakeHandbrakePulsed;
+extern Entity g_lastAssistVehicle;
+extern Entity g_powerCutVehicle;
+extern bool g_powerCutActive;
+
 // Driving and input state.
 extern std::atomic<float> g_rightTrigger;
 extern std::atomic<int> g_manualGear;
@@ -130,6 +144,4 @@ bool reservedActionKey(int key);
 
 // Owned by the plugin shell, called from the menu.
 void notify(const char* text);
-void resetConfig();
-void resolvePadBindingAtomics();
 void closeTelemetry();
