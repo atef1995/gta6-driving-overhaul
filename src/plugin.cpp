@@ -3251,8 +3251,27 @@ void scriptMain() {
                 "vehicle.lights.indicator_right", "vehicle.lights.indicator",
                 "vehicle.lights.hazard"};
 
+            // Fuel: VISE's 1.0.2.1 RE lists exactly one reader,
+            // _GET_VEHICLE_PETROL_CAPACITY_AND_LEVEL (0x9D3825FF88C2ACF0), and
+            // it returns through two out pointers. A plugin VM normally hands the
+            // native a pointer to its own argument cell rather than ours, so try
+            // it, log what came back, and only trust a sane capacity.
             float clusterValue = 0.0f;
-            if (fuelField == nullptr) {
+            float fuelCapacity = 0.0f;
+            float fuelLevelRaw = 0.0f;
+            static const bool fuelNativeExists =
+                nativeExists(0x9D3825FF88C2ACF0ull) != 0;
+            if (fuelNativeExists) {
+                vh::invoke<void>(
+                    0x9D3825FF88C2ACF0ull, vehicle,
+                    reinterpret_cast<std::uintptr_t>(&fuelCapacity),
+                    reinterpret_cast<std::uintptr_t>(&fuelLevelRaw));
+            }
+            const bool fuelFromNative = fuelCapacity > 0.0f &&
+                                        std::isfinite(fuelCapacity) &&
+                                        std::isfinite(fuelLevelRaw);
+
+            if (fuelField == nullptr && !fuelFromNative) {
                 for (const char* name : kFuelNames) {
                     if (readVehicleField(vehicle, name, clusterValue)) {
                         fuelField = name;
@@ -3260,11 +3279,18 @@ void scriptMain() {
                     }
                 }
             }
-            g_fuelLevel.store(fuelField != nullptr &&
-                                      readVehicleField(vehicle, fuelField, clusterValue)
-                                  ? clampValue(clusterValue, 0.0f, 1.0f)
-                                  : -1.0f,
-                              std::memory_order_relaxed);
+            if (fuelFromNative) {
+                g_fuelLevel.store(
+                    clampValue(fuelLevelRaw / fuelCapacity, 0.0f, 1.0f),
+                    std::memory_order_relaxed);
+            } else {
+                g_fuelLevel.store(fuelField != nullptr &&
+                                          readVehicleField(vehicle, fuelField,
+                                                           clusterValue)
+                                      ? clampValue(clusterValue, 0.0f, 1.0f)
+                                      : -1.0f,
+                                  std::memory_order_relaxed);
+            }
 
             if (coolantField == nullptr) {
                 for (const char* name : kCoolantNames) {
@@ -3315,9 +3341,10 @@ void scriptMain() {
                 loggedClusterSources = true;
                 char line[320] = {};
                 std::snprintf(line, sizeof(line),
-                              "cluster sources: fuel=%s coolant=%s left=%s "
-                              "right=%s",
+                              "cluster sources: fuel_field=%s fuel_native=%s "
+                              "coolant=%s left=%s right=%s",
                               fuelField != nullptr ? fuelField : "none",
+                              fuelFromNative ? "ok" : "no",
                               coolantField != nullptr ? coolantField : "none",
                               indicatorLeftField != nullptr
                                   ? indicatorLeftField
