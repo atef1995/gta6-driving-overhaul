@@ -2203,10 +2203,6 @@ void drawImageGauge() {
     const uint32_t accent = mode == kModeManual
                                 ? 0x00B4FFFF
                                 : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
-    const char* modeName = mode == kModeManual
-                               ? "MANUAL"
-                               : (mode == kModeSport ? "SPORT" : "NORMAL");
-
     constexpr float kAspect = drivingoverhaul::kDialAspect;
     const float w = 0.150f;          // x extent of the artwork
     const float hImg = w * kAspect;  // same width in pixels once y is corrected
@@ -2255,12 +2251,20 @@ void drawImageGauge() {
     line(hubX, hubY, hubX + ca * 0.0075f, hubY + sa * 0.0075f * kAspect, 0.0030f,
          accent);
 
+    // Read like a real BMW cluster: D in normal, S in sport, and the gear number
+    // in front of an M when you are shifting yourself.
     char gearText[8] = {};
-    if (engaged < first)
-        std::snprintf(gearText, sizeof(gearText), "R");
-    else
-        std::snprintf(gearText, sizeof(gearText), "%d",
-                      engaged - first + 1);
+    if (mode == kModeManual) {
+        if (engaged < first)
+            std::snprintf(gearText, sizeof(gearText), "MR");
+        else
+            std::snprintf(gearText, sizeof(gearText), "M%d",
+                          engaged - first + 1);
+    } else if (mode == kModeSport) {
+        std::snprintf(gearText, sizeof(gearText), "S");
+    } else {
+        std::snprintf(gearText, sizeof(gearText), "D");
+    }
     const float lcdY = y + hImg * 0.760f;
     drawStyledText(gearText, x + w * 0.375f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
@@ -2287,7 +2291,8 @@ void drawImageGauge() {
     // Drive mode sits in the gap between the ends of the printed scale, above the
     // LCD. The assists are warning lights in the LCD instead of a second copy of
     // their state here.
-    drawText(modeName, x + w * 0.500f, y + hImg * 0.706f, 0.0078f, accent, 1);
+    // The drive mode is in the gear field now (D / S / M1), so nothing repeats it
+    // above the LCD.
 
     const int launchState = g_launchState.load(std::memory_order_relaxed);
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
