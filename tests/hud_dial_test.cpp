@@ -21,18 +21,19 @@ static float degOf(float kmh) {
     return drivingoverhaul::dialNeedleAngle(kmh) * 180.0f / 3.1415926535f + 90.0f;
 }
 
+static float degOfScale(const drivingoverhaul::DialScale& scale, float value) {
+    return drivingoverhaul::scaleAngle(scale, value) * 180.0f / 3.1415926535f + 90.0f;
+}
+
 int main() {
     using namespace drivingoverhaul;
 
     // Every printed number lands exactly on its measured angle. This is the test
-    // that matters: a needle pointing at the wrong label is the whole bug.
+    // that matters: a needle pointing at the wrong label is the whole bug. The
+    // table already stores the sweep unwrapped past twelve o'clock.
     for (std::size_t i = 0; i < kDialPointCount; ++i) {
-        const DialPoint& point = kDialPoints[i];
-        float expected = point.degFromTwelve;
-        // Angles past twelve o'clock come back unwrapped (360-439 degrees).
-        if (i >= 7)
-            expected += 360.0f;
-        CHECK(near(degOf(point.kmh), expected, 0.01f));
+        const ScalePoint& point = kDialPoints[i];
+        CHECK(near(degOf(point.value), point.degFromTwelve, 0.01f));
     }
 
     // Between two printed numbers the needle is halfway, which is how the dial
@@ -53,6 +54,39 @@ int main() {
         CHECK(angle >= previous);
         previous = angle;
     }
+
+    // The cluster's four scales: each starts bottom left, passes twelve o'clock
+    // mid- sweep and ends at the bottom right, so the needle only ever turns
+    // clockwise as the value rises.
+    auto sweepIsClockwise = [](const DialScale& scale) {
+        const float start = scaleAngle(scale, scale.points[0].value);
+        const float end = scaleAngle(scale, scale.points[scale.count - 1].value);
+        if (!(end > start))
+            return false;
+        float previous = start;
+        const float maxValue = scale.points[scale.count - 1].value;
+        for (int i = 1; i <= 40; ++i) {
+            const float a = scaleAngle(scale, maxValue * static_cast<float>(i) / 40.0f);
+            if (a < previous)
+                return false;
+            previous = a;
+        }
+        return true;
+    };
+    CHECK(sweepIsClockwise(kClusterSpeed));
+    CHECK(sweepIsClockwise(kClusterRpm));
+    CHECK(sweepIsClockwise(kClusterFuel));
+    CHECK(sweepIsClockwise(kClusterTemp));
+
+    // The cluster's mid-scale is straight up: 90 mph and 4k rpm both point at
+    // twelve o'clock, which is where the artwork prints them.
+    CHECK(near(degOfScale(kClusterSpeed, 90.0f), 360.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterRpm, 4.0f), 360.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterFuel, 0.5f), 360.0f, 0.01f));
+
+    // Full and empty clamp to the printed ends rather than overshooting.
+    CHECK(near(degOfScale(kClusterSpeed, 400.0f), 495.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterFuel, -1.0f), 250.0f, 0.01f));
 
     return failures == 0 ? 0 : 1;
 }

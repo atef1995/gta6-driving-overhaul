@@ -101,6 +101,9 @@ int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
 std::atomic<bool> g_devMode{false};
+// Logs every candidate fuel/coolant/indicator field name once a second, so one
+// drive shows which of them this build actually answers.
+std::atomic<bool> g_clusterProbe{false};
 std::atomic<float> g_hoodOffsetForward{0.05f};
 std::atomic<float> g_hoodOffsetSide{0.0f};
 std::atomic<float> g_hoodOffsetUp{0.15f};
@@ -123,6 +126,13 @@ std::atomic<float> g_scSlipSport{9.0f};
 std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
+char g_clusterImagePath[260] = "dial_cluster.png";
+// Fuel and coolant: negative means the game did not give us a reading, in which
+// case the needle is left off rather than parked at a made-up value.
+std::atomic<float> g_fuelLevel{-1.0f};    // 0..1
+std::atomic<float> g_coolantC{-1000.0f};  // Celsius
+std::atomic<bool> g_indicatorLeft{false};
+std::atomic<bool> g_indicatorRight{false};
 std::atomic<int> g_speedUnit{0}; // 0 auto, 1 km/h, 2 mph
 std::atomic<bool> g_launchEnabled{false};
 std::atomic<float> g_launchRpm{0.60f};
@@ -287,10 +297,13 @@ void resetConfig() {
     g_scSlipSport.store(9.0f);
     g_hudStyle.store(0);
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "dial_m5.png");
+    std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath),
+                  "dial_cluster.png");
     g_speedUnit.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
     g_devMode.store(false);
+    g_clusterProbe.store(false);
     g_hoodOffsetForward.store(0.05f);
     g_hoodOffsetSide.store(0.0f);
     g_hoodOffsetUp.store(0.15f);
@@ -369,9 +382,11 @@ void loadConfig() {
     int speedUnit = 0;
     bool lockAssistButtons = false;
     std::string dialImage(g_dialImagePath);
+    std::string clusterImage(g_clusterImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
+    bool clusterProbe = false;
     float hoodOffsetForward = 0.05f;
     float hoodOffsetSide = 0.0f;
     float hoodOffsetUp = 0.15f;
@@ -433,12 +448,18 @@ void loadConfig() {
             speedUnit = readInt(value, speedUnit);
         else if (key == "lock_assist_buttons")
             lockAssistButtons = readBool(value, lockAssistButtons);
+        else if (key == "cluster_image") {
+            if (!value.empty())
+                clusterImage = value;
+        }
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
         else if (key == "hud_key")
             hudKey = readInt(value, hudKey);
         else if (key == "dev_mode")
             devMode = readBool(value, devMode);
+        else if (key == "cluster_probe")
+            clusterProbe = readBool(value, clusterProbe);
         else if (key == "hood_offset_forward")
             hoodOffsetForward = readFloat(value, hoodOffsetForward);
         else if (key == "hood_offset_side")
@@ -500,7 +521,7 @@ void loadConfig() {
         downshiftPad = padBindings[4];
         g_configDirty.store(true);
     }
-    hudStyle = hudStyle < 0 || hudStyle > 3 ? 0 : hudStyle;
+    hudStyle = hudStyle < 0 || hudStyle > 4 ? 0 : hudStyle;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
@@ -533,10 +554,13 @@ void loadConfig() {
     g_lockAssistButtons.store(lockAssistButtons);
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "%s",
                   dialImage.c_str());
+    std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath), "%s",
+                  clusterImage.c_str());
     g_speedUnit.store(speedUnit);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
     g_devMode.store(devMode);
+    g_clusterProbe.store(clusterProbe);
     g_hoodOffsetForward.store(hoodOffsetForward);
     g_hoodOffsetSide.store(hoodOffsetSide);
     g_hoodOffsetUp.store(hoodOffsetUp);
@@ -580,10 +604,12 @@ void saveConfig() {
     file << "sc_slip_sport=" << g_scSlipSport.load() << "\n";
     file << "hud_style=" << g_hudStyle.load() << "\n";
     file << "dial_image=" << g_dialImagePath << "\n";
+    file << "cluster_image=" << g_clusterImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
     file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
+    file << "cluster_probe=" << (g_clusterProbe.load() ? 1 : 0) << "\n";
     file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
     file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
     file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
@@ -807,7 +833,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store((g_hudStyle.load() + 1) % 4);
+        g_hudStyle.store((g_hudStyle.load() + 1) % 5);
         g_configDirty.store(true);
         break;
     case 19:
@@ -1678,7 +1704,9 @@ void drawMenu() {
                           style == 1 ? "Circular"
                                      : (style == 2 ? "Gauge"
                                                    : (style == 3 ? "Image"
-                                                                 : "Bar")));
+                                                                 : (style == 4
+                                                                        ? "Cluster"
+                                                                        : "Bar"))));
             break;
         }
         case 19:
@@ -2200,25 +2228,32 @@ void drawGaugeHud() {
 // only blits it once a frame and draws the needle over the printed 0-300 km/h
 // sweep, with the digits in the artwork's own LCD window. A missing file falls
 // back to the drawn gauge instead of an empty panel.
-int dialTexture() {
-    static int cached = -2;
-    static char cachedPath[260] = {};
+int cachedTexture(int slot, const char* path) {
+    static int cached[2] = {-2, -2};
+    static char cachedPath[2][260] = {};
+    if (slot < 0 || slot > 1)
+        return -1;
 
-    if (cached != -2 && std::strcmp(cachedPath, g_dialImagePath) == 0)
-        return cached;
+    if (cached[slot] != -2 && std::strcmp(cachedPath[slot], path) == 0)
+        return cached[slot];
 
-    std::snprintf(cachedPath, sizeof(cachedPath), "%s", g_dialImagePath);
-    cached = createTexture(g_dialImagePath);
-    if (cached < 0) {
+    std::snprintf(cachedPath[slot], sizeof(cachedPath[slot]), "%s", path);
+    cached[slot] = createTexture(path);
+    if (cached[slot] < 0) {
         char message[320] = {};
         std::snprintf(message, sizeof(message),
-                      "Driving Overhaul: dial image %s not found next to "
-                      "ViceHook.dll, using the drawn gauge",
-                      g_dialImagePath);
+                      "Driving Overhaul: image %s not found next to "
+                      "ViceHook.dll, that HUD style falls back to the drawn "
+                      "gauge",
+                      path);
         logLine(message);
     }
-    return cached;
+    return cached[slot];
 }
+
+int dialTexture() { return cachedTexture(0, g_dialImagePath); }
+
+int clusterTexture() { return cachedTexture(1, g_clusterImagePath); }
 
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
@@ -2355,12 +2390,145 @@ void drawImageGauge() {
     }
 }
 
+// Wide cluster artwork: two big dials, two small ones, the indicator arrows and
+// the segment strip. One blit, then needles; a reading the game does not expose
+// leaves its needle off instead of parking it at a made-up value.
+void drawClusterHud() {
+    const DrawLineFn line = drawLineProc();
+    const DrawPolyFn poly = drawPolyProc();
+    const int texture = clusterTexture();
+    if (texture < 1 || line == nullptr || poly == nullptr) {
+        drawGaugeHud();
+        return;
+    }
+
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    constexpr float kImageAspect = 2.265f;  // 1024 x 452
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float w = 0.40f;
+    const float hImg = w * kAspect / kImageAspect;
+    const float x = 0.50f - w * 0.5f;
+    const float y = 0.97f - hImg;
+    drawImage(texture, x, y, w, hImg, 1.0f);
+
+    // Needle: widest at the hub, tapering to both ends, placed by fractions of
+    // the artwork so recalibrating a dial only moves numbers.
+    auto needle = [&](float hubFx, float hubFy, float lengthFrac, float angle,
+                      float halfWidth, uint32_t colour) {
+        const float hubX = x + w * hubFx;
+        const float hubY = y + hImg * hubFy;
+        const float radius = w * lengthFrac;
+        const float ca = std::cos(angle);
+        const float sa = std::sin(angle);
+        const float ox = -sa * halfWidth;
+        const float oy = ca * halfWidth * kAspect;
+        const float tipX = hubX + ca * radius * 0.96f;
+        const float tipY = hubY + sa * radius * 0.96f * kAspect;
+        const float tailX = hubX - ca * radius * 0.12f;
+        const float tailY = hubY - sa * radius * 0.12f * kAspect;
+        const float points[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
+                                  hubX + ox,          hubY + oy,
+                                  tipX + ox * 0.18f,  tipY + oy * 0.18f,
+                                  tipX - ox * 0.18f,  tipY - oy * 0.18f,
+                                  hubX - ox,          hubY - oy,
+                                  tailX - ox * 0.25f, tailY - oy * 0.25f};
+        poly(points, 6, colour);
+    };
+
+    const unsigned long long nowMs = GetTickCount64();
+    const float mph =
+        g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
+    needle(0.3486f, 0.4602f, 0.127f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
+           0.0016f, 0xFFF4EAFF);
+
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    needle(0.6455f, 0.4558f, 0.127f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
+                                       rpm * drivingoverhaul::kClusterRpmMax),
+           0.0016f, 0xFFF4EAFF);
+
+    const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
+    if (fuel >= 0.0f)
+        needle(0.1387f, 0.5796f, 0.046f,
+               drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
+               0.0011f, 0xFFE9C8FF);
+
+    // Coolant is a needle over a cold/hot band, so map the reading across the
+    // usual running span rather than raw Celsius.
+    const float coolant = g_coolantC.load(std::memory_order_relaxed);
+    if (coolant > -100.0f) {
+        const float t = clampValue((coolant - 40.0f) / 90.0f, 0.0f, 1.0f);
+        needle(0.8789f, 0.5796f, 0.046f,
+               drivingoverhaul::scaleAngle(drivingoverhaul::kClusterTemp, t),
+               0.0011f, 0xFFE9C8FF);
+    }
+
+    // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
+    // is on.
+    const bool blink = ((nowMs / 380ull) % 2ull) == 0ull;
+    if (blink && g_indicatorLeft.load(std::memory_order_relaxed))
+        drawStyledText("<", x + w * 0.181f, y + hImg * 0.392f, 0.016f,
+                       0x2FFF6AFF, 1, 3);
+    if (blink && g_indicatorRight.load(std::memory_order_relaxed))
+        drawStyledText(">", x + w * 0.819f, y + hImg * 0.392f, 0.016f,
+                       0x2FFF6AFF, 1, 3);
+
+    char gearText[8] = {};
+    if (mode == kModeManual) {
+        if (engaged < first)
+            std::snprintf(gearText, sizeof(gearText), "MR");
+        else
+            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
+    } else if (mode == kModeSport) {
+        std::snprintf(gearText, sizeof(gearText), "S");
+    } else {
+        std::snprintf(gearText, sizeof(gearText), "D");
+    }
+    drawStyledText(gearText, x + w * 0.245f, y + hImg * 0.812f, 0.010f,
+                   0xFFC078FF, 1, 3);
+
+    auto assistLabel = [&](const char* name, int assistMode, bool cutting,
+                           float atX) {
+        const drivingoverhaul::AssistMode value =
+            drivingoverhaul::assistModeFromInt(assistMode);
+        char label[12] = {};
+        uint32_t colour = 0;
+        if (value == drivingoverhaul::AssistMode::Off) {
+            std::snprintf(label, sizeof(label), "%s OFF", name);
+            colour = 0x9A4A4AFF;
+        } else if (drivingoverhaul::assistLamp(value, cutting) ==
+                   drivingoverhaul::AssistLamp::Active) {
+            std::snprintf(label, sizeof(label), "%s", name);
+            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
+        } else {
+            return;
+        }
+        drawStyledText(label, x + w * atX, y + hImg * 0.812f, 0.0072f, colour, 1,
+                       3);
+    };
+    assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
+                g_tcCutting.load(std::memory_order_relaxed), 0.470f);
+    assistLabel("SC", g_scMode.load(std::memory_order_relaxed),
+                g_scCutting.load(std::memory_order_relaxed), 0.560f);
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
         return;
 
     const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    if (hudStyle == 4) {
+        drawClusterHud();
+        return;
+    }
     if (hudStyle == 3) {
         drawImageGauge();
         return;
@@ -2857,6 +3025,14 @@ void scriptMain() {
         const bool seated = PED::IS_PED_SITTING_IN_ANY_VEHICLE(player) &&
                             !PED::IS_PED_ON_FOOT(player);
         g_inVehicle.store(seated, std::memory_order_relaxed);
+        if (!seated) {
+            // Out of the car the cluster readings mean nothing: unknown, so no
+            // needle is drawn rather than the last car's fuel level.
+            g_fuelLevel.store(-1.0f, std::memory_order_relaxed);
+            g_coolantC.store(-1000.0f, std::memory_order_relaxed);
+            g_indicatorLeft.store(false, std::memory_order_relaxed);
+            g_indicatorRight.store(false, std::memory_order_relaxed);
+        }
 
         float speed = 0.0f;
         float slip = 0.0f;
@@ -3053,6 +3229,110 @@ void scriptMain() {
             if (readVehicleField(vehicle, "vehicle.gearbox.first_forward_gear", fieldValue))
                 g_telemetryFirst.store(static_cast<int>(fieldValue),
                                        std::memory_order_relaxed);
+
+            // Fuel, coolant and indicator state are not in the SDK's native
+            // table, so the build is asked for candidate field names once and the
+            // first that answers is remembered. A source that never answers
+            // leaves the reading unknown, and the HUD draws no needle for it.
+            static const char* fuelField = nullptr;
+            static const char* coolantField = nullptr;
+            static const char* indicatorLeftField = nullptr;
+            static const char* indicatorRightField = nullptr;
+            static const char* const kFuelNames[] = {
+                "vehicle.engine.fuel", "vehicle.engine.fuel_level",
+                "vehicle.fuel", "vehicle.fuel.level"};
+            static const char* const kCoolantNames[] = {
+                "vehicle.engine.temperature", "vehicle.engine.coolant_temperature",
+                "vehicle.coolant.temperature"};
+            static const char* const kIndicatorLeftNames[] = {
+                "vehicle.lights.indicator_left", "vehicle.lights.indicator",
+                "vehicle.lights.hazard"};
+            static const char* const kIndicatorRightNames[] = {
+                "vehicle.lights.indicator_right", "vehicle.lights.indicator",
+                "vehicle.lights.hazard"};
+
+            float clusterValue = 0.0f;
+            if (fuelField == nullptr) {
+                for (const char* name : kFuelNames) {
+                    if (readVehicleField(vehicle, name, clusterValue)) {
+                        fuelField = name;
+                        break;
+                    }
+                }
+            }
+            g_fuelLevel.store(fuelField != nullptr &&
+                                      readVehicleField(vehicle, fuelField, clusterValue)
+                                  ? clampValue(clusterValue, 0.0f, 1.0f)
+                                  : -1.0f,
+                              std::memory_order_relaxed);
+
+            if (coolantField == nullptr) {
+                for (const char* name : kCoolantNames) {
+                    if (readVehicleField(vehicle, name, clusterValue)) {
+                        coolantField = name;
+                        break;
+                    }
+                }
+            }
+            g_coolantC.store(coolantField != nullptr &&
+                                     readVehicleField(vehicle, coolantField, clusterValue)
+                                 ? clusterValue
+                                 : -1000.0f,
+                             std::memory_order_relaxed);
+
+            if (indicatorLeftField == nullptr) {
+                for (const char* name : kIndicatorLeftNames) {
+                    if (readVehicleField(vehicle, name, clusterValue)) {
+                        indicatorLeftField = name;
+                        break;
+                    }
+                }
+            }
+            if (indicatorRightField == nullptr) {
+                for (const char* name : kIndicatorRightNames) {
+                    if (readVehicleField(vehicle, name, clusterValue)) {
+                        indicatorRightField = name;
+                        break;
+                    }
+                }
+            }
+            g_indicatorLeft.store(
+                indicatorLeftField != nullptr &&
+                    readVehicleField(vehicle, indicatorLeftField, clusterValue) &&
+                    clusterValue > 0.5f,
+                std::memory_order_relaxed);
+            g_indicatorRight.store(
+                indicatorRightField != nullptr &&
+                    readVehicleField(vehicle, indicatorRightField, clusterValue) &&
+                    clusterValue > 0.5f,
+                std::memory_order_relaxed);
+
+            if (g_clusterProbe.load(std::memory_order_relaxed)) {
+                static std::uint64_t lastProbe = 0;
+                const std::uint64_t nowMs = GetTickCount64();
+                if (nowMs - lastProbe >= 1000) {
+                    lastProbe = nowMs;
+                    static const char* const kProbeNames[] = {
+                        "vehicle.engine.fuel", "vehicle.engine.fuel_level",
+                        "vehicle.fuel", "vehicle.fuel.level",
+                        "vehicle.engine.temperature",
+                        "vehicle.engine.coolant_temperature",
+                        "vehicle.coolant.temperature",
+                        "vehicle.lights.indicator_left",
+                        "vehicle.lights.indicator_right",
+                        "vehicle.lights.indicator", "vehicle.lights.hazard",
+                        "vehicle.lights.indicator_state"};
+                    for (const char* name : kProbeNames) {
+                        float value = 0.0f;
+                        if (!readVehicleField(vehicle, name, value))
+                            continue;
+                        char line[160] = {};
+                        std::snprintf(line, sizeof(line),
+                                      "cluster probe: %s = %.3f", name, value);
+                        logLine(line);
+                    }
+                }
+            }
 
             static bool loggedRpmSource = false;
             if (!loggedRpmSource) {

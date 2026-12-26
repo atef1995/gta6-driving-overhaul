@@ -66,8 +66,9 @@ inline const char* menuItemHelp(int item) {
         return "Slip angle for Sport. Higher means the car slides further before "
                "it is trimmed.";
     case 18:
-        return "Bar, Circular, Gauge or Image. Image draws dial_m5.png from the "
-               "mods folder as the dial face and puts the needle on it.";
+        return "Bar, Circular, Gauge, Image or Cluster. Image uses dial_m5.png "
+               "and Cluster uses dial_cluster.png from the mods folder, with "
+               "needles drawn over the artwork.";
     case 19:
         return "Put every setting in this menu back to its default and save.";
     case 20:
