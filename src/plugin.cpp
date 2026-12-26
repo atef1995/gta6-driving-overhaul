@@ -1627,11 +1627,13 @@ void stopHoodCam() {
     CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
 }
 
-void logHoodPlacement(const char* detail) {
+// key is what decides "already logged": the logged detail carries a live
+// distance, so comparing the detail itself logs every frame the car moves.
+void logHoodPlacement(const char* key, const char* detail) {
     static char logged[96] = {};
-    if (std::strcmp(logged, detail) == 0)
+    if (std::strcmp(logged, key) == 0)
         return;
-    std::snprintf(logged, sizeof(logged), "%s", detail);
+    std::snprintf(logged, sizeof(logged), "%s", key);
 
     char message[160];
     std::snprintf(message, sizeof(message),
@@ -1672,7 +1674,7 @@ Vector3 hoodCamPosition(Entity vehicle) {
                       samples[chosen].name,
                       drivingoverhaul::longitudinalOffset(samples[chosen].position,
                                                           centre, forward));
-        logHoodPlacement(detail);
+        logHoodPlacement(samples[chosen].name, detail);
 
         Vector3 position = samples[chosen].position;
         position.x += forward.x * forwardOffset + right.x * sideOffset;
@@ -1683,7 +1685,7 @@ Vector3 hoodCamPosition(Entity vehicle) {
 
     // Fallback for models without a front lid bone. The configured offsets are
     // applied to this fixed base too, so dev mode still has an effect.
-    logHoodPlacement("no front lid bone; using the fixed offset");
+    logHoodPlacement("none", "no front lid bone; using the fixed offset");
     const auto setup = drivingoverhaul::hoodCamSetup();
     return Vector3{centre.x + forward.x * (setup.offset.y + forwardOffset) +
                        right.x * sideOffset,
