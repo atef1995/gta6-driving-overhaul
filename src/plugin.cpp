@@ -72,6 +72,8 @@ std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear}
 // Set every frame by the assist block, read by the HUD: true while traction
 // control is cutting power / stability control is trimming it.
 std::atomic<bool> g_tcCutting{false};
+// Handbrake input, published for the AMG2 screen's parking-brake lamp.
+std::atomic<bool> g_handbrakeOn{false};
 std::atomic<bool> g_scCutting{false};
 
 // Learned per-gear grip ratios for the rpm/speed wheelspin detector.
@@ -123,13 +125,258 @@ std::atomic<float> g_tcCutNormal{0.25f};
 std::atomic<float> g_tcCutSport{0.60f};
 std::atomic<float> g_scSlipNormal{5.0f};
 std::atomic<float> g_scSlipSport{9.0f};
-std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
+// Default is the M5 twin pair; see hudStyleName() for the index map.
+std::atomic<int> g_hudStyle{5};
 // Size and corner of the picture-dial pairs (Twin). The artwork is a bitmap, so
 // both have to be settings rather than constants for this screen.
 std::atomic<float> g_twinScale{0.75f};
 std::atomic<int> g_twinCorner{0};  // 0 bottom right, 1 bottom left, 2 top right, 3 top left
-// Bar, Circular, Gauge, Image, Cluster, Twin, AMG.
-constexpr int kHudStyleCount = 7;
+// Bar, (retired), Gauge, Image, Cluster, Twin, AMG, AMG2.
+constexpr int kHudStyleCount = 8;
+// Styles that place a TC/SC warning light on their own artwork.
+constexpr int kStyleImage = 3;
+constexpr int kStyleCluster = 4;
+constexpr int kStyleTwin = 5;
+constexpr int kStyleAmg = 6;
+constexpr int kStyleAmg2 = 7;
+
+// Where the TC/SC warning lights sit on the picture styles, as window fractions
+// added to each style's own anchor. One pair per style so a lamp moved on the
+// cluster stays put on the Twin; the dev-mode editor writes them and they save
+// as lamp_tc_x_<style> and friends.
+struct Placement {
+    float x = 0.0f;     // window-fraction offset from the style's own anchor
+    float y = 0.0f;
+    // Multiplier on the designed size: text height, or needle length on the
+    // needle slots.
+    float size = 1.0f;
+    // Degrees clockwise, for the arcs only (the fuel bar): rotates its span so
+    // it can be matched to a printed scale whose centre is off.
+    float rot = 0.0f;
+};
+// One editable placement per readout per style. Dev mode moves and resizes the
+// selected one, and the values persist as dev_<slot>_<axis>_<style> keys.
+constexpr int kSlotTc = 0;
+constexpr int kSlotSc = 1;
+constexpr int kSlotGear = 2;
+constexpr int kSlotClock = 3;
+constexpr int kSlotSpeed = 4;
+constexpr int kSlotBrake = 5;
+// One per needle, in draw order: speed first, then the tacho, then any small
+// gauge (the Cluster's fuel needle).
+constexpr int kSlotNeedle1 = 6;
+constexpr int kSlotNeedle2 = 7;
+constexpr int kSlotNeedle3 = 8;
+// The printed fuel bar on the AMG speedo (x/y move its centre, size its radius).
+constexpr int kSlotFuel = 9;
+constexpr int kSlotCount = 10;
+Placement g_devOffset[kSlotCount][kHudStyleCount];
+
+// Tuned in game and baked in, so a release ships the layout that was actually
+// dialled in rather than the first guess. `Reset defaults` restores these too.
+struct DevPlacementDefault {
+    int slot;
+    int style;
+    Placement value;
+};
+constexpr DevPlacementDefault kDevPlacementDefaults[] = {
+    {kSlotTc, kStyleCluster, {-0.022f, 0.004f, 1.00f}},
+    {kSlotSc, kStyleCluster, {-0.032f, 0.004f, 1.00f}},
+    {kSlotClock, kStyleCluster, {0.054f, -0.002f, 1.00f}},
+    {kSlotNeedle3, kStyleCluster, {0.000f, 0.024f, 1.00f}},
+    {kSlotTc, kStyleTwin, {-0.002f, 0.000f, 1.02f}},
+    {kSlotSc, kStyleTwin, {-0.004f, 0.000f, 1.02f}},
+    {kSlotClock, kStyleTwin, {0.000f, 0.002f, 0.96f}},
+    {kSlotTc, kStyleImage, {0.006f, 0.000f, 1.06f}},
+    {kSlotSc, kStyleImage, {-0.006f, 0.010f, 1.02f}},
+    {kSlotFuel, kStyleAmg, {-0.002f, 0.012f, 1.00f}},
+    {kSlotFuel, kStyleAmg2, {-0.002f, 0.014f, 1.00f, 5.5f}},
+    {kSlotNeedle1, kStyleAmg2, {0.000f, 0.004f, 1.00f}},
+    {kSlotTc, kStyleAmg2, {-0.008f, -0.008f, 1.00f}},
+    {kSlotSc, kStyleAmg2, {-0.008f, -0.008f, 1.00f}},
+    {kSlotClock, kStyleAmg2, {0.018f, -0.024f, 1.14f}},
+    {kSlotSpeed, kStyleAmg2, {0.000f, 0.016f, 1.06f}},
+    {kSlotBrake, kStyleAmg2, {0.000f, 0.004f, 1.00f}},
+};
+
+Placement devPlacementDefault(int slot, int style) {
+    for (const DevPlacementDefault& entry : kDevPlacementDefaults) {
+        if (entry.slot == slot && entry.style == style)
+            return entry.value;
+    }
+    return Placement{};
+}
+
+// Restores every placement to its designed value. Called before the INI is
+// read, so a saved file still wins, and by Reset defaults.
+void applyDevPlacementDefaults() {
+    for (int slot = 0; slot < kSlotCount; ++slot) {
+        for (int style = 0; style < kHudStyleCount; ++style)
+            g_devOffset[slot][style] = devPlacementDefault(slot, style);
+    }
+}
+// Which readout the dev-mode editor moves.
+constexpr int kEditTc = 0;
+constexpr int kEditSc = 1;
+constexpr int kEditGear = 2;
+constexpr int kEditClock = 3;
+constexpr int kEditSpeed = 4;
+constexpr int kEditBrake = 5;
+constexpr int kEditNeedle1 = 6;
+constexpr int kEditNeedle2 = 7;
+constexpr int kEditNeedle3 = 8;
+constexpr int kEditFuel = 9;
+constexpr int kEditCount = 10;
+std::atomic<int> g_lampEditTarget{kEditTc};
+
+const char* devSlotName(int slot) {
+    static const char* const kNames[kSlotCount] = {
+        "tc",   "sc",      "gear",   "clock",    "speed",
+        "p",    "needle1", "needle2", "needle3", "fuel"};
+    return slot >= 0 && slot < kSlotCount ? kNames[slot] : "tc";
+}
+
+int devSlotFromName(const std::string& name) {
+    for (int slot = 0; slot < kSlotCount; ++slot) {
+        if (name == devSlotName(slot))
+            return slot;
+    }
+    return -1;
+}
+
+const char* devEditName(int target) {
+    switch (target) {
+    case kEditSc:
+        return "SC";
+    case kEditGear:
+        return "gear";
+    case kEditClock:
+        return "clock";
+    case kEditSpeed:
+        return "speed";
+    case kEditBrake:
+        return "P";
+    case kEditNeedle1:
+        return "needle 1";
+    case kEditNeedle2:
+        return "needle 2";
+    case kEditNeedle3:
+        return "needle 3";
+    case kEditFuel:
+        return "fuel bar";
+    default:
+        return "TC";
+    }
+}
+
+// How many needles the style actually draws; the editor only offers those.
+int needleCountForStyle(int style) {
+    switch (style) {
+    case kStyleImage:
+        return 1;
+    case kStyleCluster:
+        return 3;
+    case kStyleTwin:
+    case kStyleAmg:
+    case kStyleAmg2:
+        return 2;
+    default:
+        return 0;
+    }
+}
+
+// Only the picture styles draw these lamps; Bar and Gauge lay their
+// chips out against their own panel.
+bool styleDrawsAssistLamps(int style) {
+    return style == kStyleImage || style == kStyleCluster ||
+           style == kStyleTwin || style == kStyleAmg2;
+}
+
+// The slot the editor would move, or nullptr when this style has no such
+// readout, which is also how the editor decides what T can select.
+Placement* devEditSlot(int style, int target) {
+    switch (target) {
+    case kEditGear:
+        if (style == kStyleAmg || style == kStyleAmg2)
+            return &g_devOffset[kSlotGear][style];
+        return nullptr;
+    case kEditClock:
+        if (style == kStyleAmg2 || style == kStyleCluster ||
+            style == kStyleTwin)
+            return &g_devOffset[kSlotClock][style];
+        return nullptr;
+    case kEditSpeed:
+        return style == kStyleAmg2 ? &g_devOffset[kSlotSpeed][style] : nullptr;
+    case kEditBrake:
+        return style == kStyleAmg2 ? &g_devOffset[kSlotBrake][style] : nullptr;
+    case kEditFuel:
+        if (style == kStyleAmg || style == kStyleAmg2)
+            return &g_devOffset[kSlotFuel][style];
+        return nullptr;
+    case kEditNeedle1:
+    case kEditNeedle2:
+    case kEditNeedle3: {
+        const int index = target - kEditNeedle1;
+        if (index >= needleCountForStyle(style))
+            return nullptr;
+        return &g_devOffset[kSlotNeedle1 + index][style];
+    }
+    default:
+        break;
+    }
+    if (!styleDrawsAssistLamps(style))
+        return nullptr;
+    return &g_devOffset[target == kEditSc ? kSlotSc : kSlotTc][style];
+}
+
+const Placement& lampOffsetFor(const char* name, int style) {
+    return g_devOffset[name[0] == 'S' ? kSlotSc : kSlotTc][style];
+}
+
+// One name per style index; the draw dispatch and this list are the only two
+// places a style has to be added.
+// The game's own clock, formatted the way the HUD's locale asks for. Shared by
+// every style that prints a clock so they cannot disagree.
+void formatClock(char* out, std::size_t size) {
+    const int hours = CLOCK::GET_CLOCK_HOURS();
+    const int minutes = CLOCK::GET_CLOCK_MINUTES();
+    if (MISC::_SHOULD_USE_24_HOUR_CLOCK()) {
+        std::snprintf(out, size, "%02d:%02d", hours, minutes);
+        return;
+    }
+    int hour12 = hours % 12;
+    if (hour12 == 0)
+        hour12 = 12;
+    std::snprintf(out, size, "%d:%02d %s", hour12, minutes,
+                  hours >= 12 ? "PM" : "AM");
+}
+
+const char* hudStyleName(int style) {
+    // Index 1 is retired (it was the drawn Circular dial). The slot stays empty
+    // so the indices of the styles after it — and every dev_*_<style> key in an
+    // existing INI — keep their meaning.
+    static const char* const kNames[kHudStyleCount] = {
+        "Bar",   nullptr,       "Gauge",       "M5 dial",
+        "BMW M5 cluster", "M5 twin", "AMG dial", "AMG cluster"};
+    return style >= 0 && style < kHudStyleCount ? kNames[style] : nullptr;
+}
+
+bool hudStyleExists(int style) {
+    return hudStyleName(style) != nullptr;
+}
+
+// Steps to the next (or previous) style that still exists, so a retired index
+// can never be selected from the menu.
+int nextHudStyle(int current, int direction) {
+    int style = current;
+    for (int step = 0; step < kHudStyleCount; ++step) {
+        style = (style + direction + kHudStyleCount) % kHudStyleCount;
+        if (hudStyleExists(style))
+            return style;
+    }
+    return current;
+}
+
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
 char g_clusterImagePath[260] = "dial_cluster.png";
@@ -137,6 +384,9 @@ char g_clusterImagePath[260] = "dial_cluster.png";
 char g_tachoImagePath[260] = "dial_tacho.png";
 // The AMG pair: a 330 km/h speedometer and a 0-8 tacho on one picture.
 char g_amgImagePath[260] = "dial_amg.png";
+// The AMG2 cluster: same two dials, plus a printed gear selector and a centre
+// screen the TC/SC lamps go on.
+char g_amg2ImagePath[260] = "dial_amg2.png";
 // Fuel and coolant: negative means the game did not give us a reading, in which
 // case the needle is left off rather than parked at a made-up value.
 std::atomic<float> g_fuelLevel{-1.0f};    // 0..1
@@ -305,12 +555,13 @@ void resetConfig() {
     g_tcCutSport.store(0.60f);
     g_scSlipNormal.store(5.0f);
     g_scSlipSport.store(9.0f);
-    g_hudStyle.store(0);
+    g_hudStyle.store(kStyleTwin);
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "dial_m5.png");
     std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath),
                   "dial_cluster.png");
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "dial_tacho.png");
     std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "dial_amg.png");
+    std::snprintf(g_amg2ImagePath, sizeof(g_amg2ImagePath), "dial_amg2.png");
     g_speedUnit.store(0);
     g_twinScale.store(0.75f);
     g_twinCorner.store(0);
@@ -321,6 +572,8 @@ void resetConfig() {
     g_hoodOffsetForward.store(0.05f);
     g_hoodOffsetSide.store(0.0f);
     g_hoodOffsetUp.store(0.15f);
+    g_lampEditTarget.store(0);
+    applyDevPlacementDefaults();
     g_telemetryEnabled.store(false);
     g_launchEnabled.store(false);
     g_launchRpm.store(0.60f);
@@ -371,6 +624,7 @@ void resolvePadBindingAtomics() {
 }
 
 void loadConfig() {
+    applyDevPlacementDefaults();
     if (g_iniPath[0] == '\0')
         return;
 
@@ -392,7 +646,7 @@ void loadConfig() {
     float tcCutSport = 0.60f;
     float scSlipNormal = 5.0f;
     float scSlipSport = 9.0f;
-    int hudStyle = 0;
+    int hudStyle = kStyleTwin;
     int speedUnit = 0;
     float twinScale = 0.75f;
     int twinCorner = 0;
@@ -401,6 +655,7 @@ void loadConfig() {
     std::string clusterImage(g_clusterImagePath);
     std::string tachoImage(g_tachoImagePath);
     std::string amgImage(g_amgImagePath);
+    std::string amg2Image(g_amg2ImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -482,6 +737,10 @@ void loadConfig() {
             if (!value.empty())
                 amgImage = value;
         }
+        else if (key == "amg2_image") {
+            if (!value.empty())
+                amg2Image = value;
+        }
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
         else if (key == "hud_key")
@@ -516,6 +775,46 @@ void loadConfig() {
             upshiftPad = readInt(value, upshiftPad);
         else if (key == "downshift_pad")
             downshiftPad = readInt(value, downshiftPad);
+        else if (key.compare(0, 4, "dev_") == 0) {
+            // dev_<slot>_<x|y|s>_<style>
+            const std::string::size_type first = key.find('_', 4);
+            const std::string::size_type second =
+                first == std::string::npos ? std::string::npos
+                                           : key.find('_', first + 1);
+            if (second != std::string::npos) {
+                const int slot = devSlotFromName(key.substr(4, first - 4));
+                const char axis = key[first + 1];
+                const int style = std::atoi(key.c_str() + second + 1);
+                if (slot >= 0 && style >= 0 && style < kHudStyleCount &&
+                    (axis == 'x' || axis == 'y' || axis == 's' ||
+                     axis == 'r')) {
+                    Placement& place = g_devOffset[slot][style];
+                    float current = place.x;
+                    if (axis == 'y')
+                        current = place.y;
+                    else if (axis == 's')
+                        current = place.size;
+                    else if (axis == 'r')
+                        current = place.rot;
+                    const float parsed =
+                        axis == 's'
+                            ? clampValue(readFloat(value, current), 0.40f, 3.00f)
+                            : (axis == 'r'
+                                   ? clampValue(readFloat(value, current),
+                                                -180.0f, 180.0f)
+                                   : clampValue(readFloat(value, current),
+                                                -0.25f, 0.25f));
+                    if (axis == 'x')
+                        place.x = parsed;
+                    else if (axis == 'y')
+                        place.y = parsed;
+                    else if (axis == 's')
+                        place.size = parsed;
+                    else
+                        place.rot = parsed;
+                }
+            }
+        }
     }
 
     minRpm = clampValue(minRpm, 0.10f, 0.90f);
@@ -551,7 +850,9 @@ void loadConfig() {
         downshiftPad = padBindings[4];
         g_configDirty.store(true);
     }
-    hudStyle = hudStyle < 0 || hudStyle > 5 ? 0 : hudStyle;
+    hudStyle = hudStyle < 0 || hudStyle >= kHudStyleCount ? 0 : hudStyle;
+    if (!hudStyleExists(hudStyle))
+        hudStyle = 0;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     twinScale = clampValue(twinScale, 0.50f, 1.50f);
     twinCorner = twinCorner < 0 || twinCorner > 3 ? 0 : twinCorner;
@@ -594,6 +895,8 @@ void loadConfig() {
                   tachoImage.c_str());
     std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "%s",
                   amgImage.c_str());
+    std::snprintf(g_amg2ImagePath, sizeof(g_amg2ImagePath), "%s",
+                  amg2Image.c_str());
     g_speedUnit.store(speedUnit);
     g_twinScale.store(twinScale);
     g_twinCorner.store(twinCorner);
@@ -647,6 +950,7 @@ void saveConfig() {
     file << "cluster_image=" << g_clusterImagePath << "\n";
     file << "tacho_image=" << g_tachoImagePath << "\n";
     file << "amg_image=" << g_amgImagePath << "\n";
+    file << "amg2_image=" << g_amg2ImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "twin_scale=" << g_twinScale.load() << "\n";
     file << "twin_corner=" << g_twinCorner.load() << "\n";
@@ -669,6 +973,26 @@ void saveConfig() {
     file << "sc_button=" << g_scButton.load() << "\n";
     file << "upshift_pad=" << g_upshiftPad.load() << "\n";
     file << "downshift_pad=" << g_downshiftPad.load() << "\n";
+    // Only placements that were actually tuned: a fresh install writes none.
+    for (int slot = 0; slot < kSlotCount; ++slot) {
+        for (int style = 0; style < kHudStyleCount; ++style) {
+            const Placement& place = g_devOffset[slot][style];
+            const Placement base = devPlacementDefault(slot, style);
+            if (std::fabs(place.x - base.x) < 0.0005f &&
+                std::fabs(place.y - base.y) < 0.0005f &&
+                std::fabs(place.size - base.size) < 0.005f &&
+                std::fabs(place.rot - base.rot) < 0.25f)
+                continue;
+            file << "dev_" << devSlotName(slot) << "_x_" << style << "="
+                 << place.x << "\n";
+            file << "dev_" << devSlotName(slot) << "_y_" << style << "="
+                 << place.y << "\n";
+            file << "dev_" << devSlotName(slot) << "_s_" << style << "="
+                 << place.size << "\n";
+            file << "dev_" << devSlotName(slot) << "_r_" << style << "="
+                 << place.rot << "\n";
+        }
+    }
     file.flush();
     const bool written = file.good();
     file.close();
@@ -877,7 +1201,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store((g_hudStyle.load() + 1) % kHudStyleCount);
+        g_hudStyle.store(nextHudStyle(g_hudStyle.load(), direction < 0 ? -1 : 1));
         g_configDirty.store(true);
         break;
     case 19:
@@ -1752,20 +2076,11 @@ void drawMenu() {
             break;
         case 18: {
             label = "HUD style";
-            // One name per style index; the list and the draw switch are the
-            // only two places a style has to be added.
-            static const char* const kStyleNames[] = {"Bar",    "Circular",
-                                                      "Gauge",  "Image",
-                                                      "Cluster", "Twin",
-                                                      "AMG"};
+            // The name table lives in hudStyleName() beside the count constant.
             const int style = g_hudStyle.load(std::memory_order_relaxed);
-            constexpr int kNames = static_cast<int>(
-                sizeof(kStyleNames) / sizeof(kStyleNames[0]));
-            static_assert(kNames == kHudStyleCount,
-                          "the style names and kHudStyleCount must agree");
+            const char* styleName = hudStyleName(style);
             std::snprintf(value, sizeof(value), "%s",
-                          style >= 0 && style < kNames ? kStyleNames[style]
-                                                       : kStyleNames[0]);
+                          styleName != nullptr ? styleName : "-");
             break;
         }
         case 19:
@@ -1959,124 +2274,6 @@ bool useMetricSpeed() {
     return MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
 }
 
-void drawCircularHud() {
-    const int mode = g_mode.load(std::memory_order_relaxed);
-    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
-    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    // A parked car with the engine off can leave the gear fields unavailable.
-    // That is no reason to hide the whole dial: the needles still work, only the
-    // gear letter is unknown.
-    const bool gearKnown = engaged >= 0 && first >= 0;
-
-    const float rpm = clampValue(
-        g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    const float throttle = clampValue(
-        g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
-    const bool metric = useMetricSpeed();
-    const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
-
-    const uint32_t accent = mode == kModeManual
-                                ? 0x00B4FFFF
-                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
-    const char* modeName = mode == kModeManual
-                               ? "MANUAL"
-                               : (mode == kModeSport ? "SPORT" : "NORMAL");
-
-    const float x = 0.800f;
-    const float y = 0.700f;
-    const float w = 0.190f;
-    const float h = 0.190f;
-    const float cx = x + w * 0.5f;
-    const float cy = y + h * 0.52f;
-    const float radius = w * 0.34f;
-
-    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, h + 0.008f, 0x000000B0);
-    drawRect(x - 0.002f, y - 0.002f, w + 0.004f, h + 0.004f, 0x2B2E33FF);
-    drawRect(x, y, w, h, 0x0B0D10F2);
-    drawRect(x, y, w, 0.003f, accent);
-    drawText(modeName, cx, y + 0.010f, 0.011f, accent, 1);
-    drawAssistChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
-                   y + 0.006f, 0.045f,
-                   g_tcCutting.load(std::memory_order_relaxed));
-    drawAssistChip("SC", g_scMode.load(std::memory_order_relaxed),
-                   x + w - 0.051f, y + 0.006f, 0.045f,
-                   g_scCutting.load(std::memory_order_relaxed));
-    const int launchState = g_launchState.load(std::memory_order_relaxed);
-    const char* launchText =
-        launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding)
-            ? "LC HOLD"
-            : (launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)
-                   ? "LC GO"
-                   : (launchState ==
-                              static_cast<int>(drivingoverhaul::LaunchState::Armed)
-                          ? "LC ARMED"
-                          : (launchState == static_cast<int>(
-                                                 drivingoverhaul::LaunchState::Cancelled)
-                                 ? "LC CANCEL"
-                                 : "")));
-    if (launchText[0] != '\0')
-        drawText(launchText, x + 0.008f, y + h - 0.020f, 0.0075f,
-                 launchState == static_cast<int>(drivingoverhaul::LaunchState::Cancelled)
-                     ? 0xFF453AFF
-                     : 0x32D74BFF,
-                 0);
-
-    char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (engaged < first)
-        std::snprintf(gearText, sizeof(gearText), "R");
-    else
-        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
-
-    const int segments = 30;
-    int lit = static_cast<int>(rpm * static_cast<float>(segments) + 0.5f);
-    if (lit < 0)
-        lit = 0;
-    if (lit > segments)
-        lit = segments;
-
-    static const float kPi = 3.1415926535f;
-    for (int i = 0; i < segments; ++i) {
-        const float angle =
-            (140.0f + static_cast<float>(i) * (280.0f /
-                                               static_cast<float>(segments))) *
-            kPi / 180.0f;
-        const float px = cx + std::cos(angle) * radius;
-        const float py = cy + std::sin(angle) * radius;
-
-        uint32_t colour = 0x262626FF;
-        if (i < lit) {
-            colour = 0x32D74BFF;
-            if (i >= segments - 5)
-                colour = 0xFF1A1AFF;
-            else if (i >= segments - 10)
-                colour = 0xFF8C00FF;
-        } else if (i >= segments - 5) {
-            colour = 0x3A1010FF;
-        } else if (i >= segments - 10) {
-            colour = 0x3A2A10FF;
-        }
-        drawRect(px - 0.0032f, py - 0.0032f, 0.0064f, 0.0064f, colour);
-    }
-
-    drawText(gearText, cx, cy - 0.028f, 0.046f, 0xFFFFFFFF, 1);
-    drawText("GEAR", cx, cy + 0.020f, 0.008f, 0x93A1B2FF, 1);
-
-    char speedText[16] = {};
-    std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawText(speedText, cx, y + h - 0.040f, 0.016f, 0xFFFFFFFF, 1);
-    drawText(metric ? "KM/H" : "MPH", cx, y + h - 0.021f, 0.008f,
-             0x93A1B2FF, 1);
-
-    const float throttleX = x + 0.022f;
-    const float throttleW = w - 0.044f;
-    const float throttleY = y + h - 0.012f;
-    drawRect(throttleX, throttleY, throttleW, 0.004f, 0x33363CFF);
-    drawRect(throttleX, throttleY, throttleW * throttle, 0.004f, 0x35D07FFF);
-}
-
 // ViceHook 0.16+ drawing: real lines and polygons, so the gauge does not have
 // to be approximated with axis-aligned rectangles. Resolved dynamically: an
 // older loader simply has none and the gauge falls back to the circular style.
@@ -2144,7 +2341,13 @@ void drawGaugeHud() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
     if (line == nullptr || poly == nullptr) {
-        drawCircularHud();
+        static bool loggedGauge = false;
+        if (!loggedGauge) {
+            loggedGauge = true;
+            logLine(
+                "Driving Overhaul: Gauge needs ViceHook 0.16+ (no line/polygon "
+                "exports), nothing drawn");
+        }
         return;
     }
 
@@ -2342,6 +2545,8 @@ int tachoTexture() { return cachedTexture(2, g_tachoImagePath); }
 
 int amgTexture() { return cachedTexture(3, g_amgImagePath); }
 
+int amg2Texture() { return cachedTexture(4, g_amg2ImagePath); }
+
 struct HudAnchor {
     float x;
     float y;
@@ -2437,6 +2642,35 @@ void logStyleState(const char* style, int texture, int engaged, int first,
 // The needle every picture style draws, with its width and cap derived from the
 // radius rather than passed per call site: that is what keeps Cluster looking
 // like Twin instead of merely similar.
+// Paints a slice of a dial's printed ring, for the fuel bar the AMG artwork
+// prints along its lower-left bezel. Angles are degrees clockwise from twelve,
+// `radius`/`thickness` are x-fractions of the window like the needle's.
+void drawArcFill(const DrawPolyFn poly, float cx, float cy, float radius,
+                 float thickness, float fromDeg, float toDeg, uint32_t colour) {
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    constexpr int kSteps = 24;
+    const float span = toDeg - fromDeg;
+    if (poly == nullptr || std::fabs(span) < 0.5f)
+        return;
+
+    auto at = [&](float deg, float r, float& px, float& py) {
+        const float angle = (deg - 90.0f) * 0.017453292f;
+        px = cx + std::cos(angle) * r;
+        py = cy + std::sin(angle) * r * kAspect;
+    };
+
+    for (int i = 0; i < kSteps; ++i) {
+        const float t0 = fromDeg + span * (static_cast<float>(i) / kSteps);
+        const float t1 = fromDeg + span * (static_cast<float>(i + 1) / kSteps);
+        float points[8] = {};
+        at(t0, radius + thickness * 0.5f, points[0], points[1]);
+        at(t1, radius + thickness * 0.5f, points[2], points[3]);
+        at(t1, radius - thickness * 0.5f, points[4], points[5]);
+        at(t0, radius - thickness * 0.5f, points[6], points[7]);
+        poly(points, 4, colour);
+    }
+}
+
 void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
                      float angle, float capRadius) {
     drawNeedlePoly(poly, hubX, hubY, radius, angle, radius * 0.055f);
@@ -2493,9 +2727,10 @@ void drawImageGauge() {
 
     // Needle, in the artwork's own coordinates: hub measured from the printed cap,
     // reaching just past the printed inner labels.
-    const float hubX = x + w * 0.49740f;
-    const float hubY = y + hImg * 0.49089f;
-    const float radius = w * 0.360f;
+    const Placement& needlePlace = g_devOffset[kSlotNeedle1][kStyleImage];
+    const float hubX = x + w * 0.49740f + needlePlace.x;
+    const float hubY = y + hImg * 0.49089f + needlePlace.y;
+    const float radius = w * 0.360f * needlePlace.size;
     const float angle = drivingoverhaul::dialNeedleAngle(kmh);
 
     drawGaugeNeedle(poly, hubX, hubY, radius, angle, w * 0.0600f);
@@ -2528,11 +2763,12 @@ void drawImageGauge() {
                        float atX) {
         const drivingoverhaul::AssistMode modeValue =
             drivingoverhaul::assistModeFromInt(assistMode);
+        const Placement& lamp = lampOffsetFor(name, kStyleImage);
         if (modeValue == drivingoverhaul::AssistMode::Off) {
             char label[12] = {};
             std::snprintf(label, sizeof(label), "%s OFF", name);
-            drawStyledText(label, x + w * atX, lcdY + 0.0022f, 0.0058f,
-                           0x9A4A4AFF, 1, 3);
+            drawStyledText(label, x + w * atX + lamp.x, lcdY + 0.0022f + lamp.y,
+                           0.0058f * lamp.size, 0x9A4A4AFF, 1, 3);
             return;
         }
         const bool lit = drivingoverhaul::assistLamp(modeValue, cutting) ==
@@ -2540,8 +2776,9 @@ void drawImageGauge() {
         if (!lit)
             return;
         const bool flash = drivingoverhaul::lampFlashOn(nowMs);
-        drawStyledText(name, x + w * atX, lcdY + 0.0015f, 0.0072f,
-                       flash ? 0xFFC24BFF : 0x7A5620FF, 1, 3);
+        drawStyledText(name, x + w * atX + lamp.x, lcdY + 0.0015f + lamp.y,
+                       0.0072f * lamp.size, flash ? 0xFFC24BFF : 0x7A5620FF, 1,
+                       3);
     };
     lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
             g_tcCutting.load(std::memory_order_relaxed), 0.545f);
@@ -2614,26 +2851,28 @@ void drawClusterHud() {
 
     // Needle, placed by fractions of the artwork so a recalibrated dial only
     // moves numbers. Shape and colour come from the shared helper.
-    auto needle = [&](float hubFx, float hubFy, float lengthFrac, float angle,
-                      float halfWidth, float hubFrac) {
-        const float hubX = x + w * hubFx;
-        const float hubY = y + hImg * hubFy;
+    auto needle = [&](int slot, float hubFx, float hubFy, float lengthFrac,
+                      float angle, float halfWidth, float hubFrac) {
+        const Placement& place = g_devOffset[slot][kStyleCluster];
+        const float hubX = x + w * hubFx + place.x;
+        const float hubY = y + hImg * hubFy + place.y;
         (void)halfWidth;
         // hubFrac is the cap radius, sized to cover this artwork's printed hub
         // rather than the rail the needle pivots on.
-        drawGaugeNeedle(poly, hubX, hubY, w * lengthFrac, angle, w * hubFrac);
+        drawGaugeNeedle(poly, hubX, hubY, w * lengthFrac * place.size, angle,
+                        w * hubFrac);
     };
 
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.43360f, 0.38740f, 0.160f,
+    needle(kSlotNeedle1, 0.43360f, 0.38740f, 0.160f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
            0.0016f, 0.0200f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.81930f, 0.38740f, 0.160f,
+    needle(kSlotNeedle2, 0.81930f, 0.38740f, 0.160f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0016f, 0.0200f);
@@ -2642,7 +2881,7 @@ void drawClusterHud() {
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.11380f, 0.38740f, 0.095f,
+        needle(kSlotNeedle3, 0.11380f, 0.38740f, 0.095f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
                0.0011f, 0.0120f);
 
@@ -2683,10 +2922,21 @@ void drawClusterHud() {
     drawStyledText(fuelText, x + w * 0.780f, y + hImg * 0.885f, 0.011f,
                    0xFFC078FF, 1, 3);
 
+    // Clock, in the strip's middle block under the assist lamps.
+    {
+        char clockText[16] = {};
+        formatClock(clockText, sizeof(clockText));
+        const Placement& place = g_devOffset[kSlotClock][kStyleCluster];
+        drawStyledText(clockText, x + w * 0.450f + place.x,
+                       y + hImg * 0.912f + place.y,
+                       0.010f * place.size, 0xFFC078FF, 1, 3);
+    }
+
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
                            float atX) {
         const drivingoverhaul::AssistMode value =
             drivingoverhaul::assistModeFromInt(assistMode);
+        const Placement& lamp = lampOffsetFor(name, kStyleCluster);
         char label[12] = {};
         uint32_t colour = 0;
         if (value == drivingoverhaul::AssistMode::Off) {
@@ -2701,8 +2951,8 @@ void drawClusterHud() {
         }
         // Same baseline as the gear and the fuel percentage: the middle block of
         // the strip sits at the same height as its two end blocks.
-        drawStyledText(label, x + w * atX, y + hImg * 0.885f, 0.0075f, colour, 1,
-                       3);
+        drawStyledText(label, x + w * atX + lamp.x, y + hImg * 0.885f + lamp.y,
+                       0.0075f * lamp.size, colour, 1, 3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
                 g_tcCutting.load(std::memory_order_relaxed), 0.420f);
@@ -2754,24 +3004,26 @@ void drawTwinHud() {
     drawImage(speedTexture, leftX, y, dialW, dialH, 1.0f);
     drawImage(tachoTextureId, rightX, y, dialW, dialH, 1.0f);
 
-    auto needle = [&](float originX, float hubFx, float hubFy, float lengthFrac,
-                      float angle, float halfWidth, float hubFrac) {
-        const float hubX = originX + dialW * hubFx;
-        const float hubY = y + dialH * hubFy;
+    auto needle = [&](int slot, float originX, float hubFx, float hubFy,
+                      float lengthFrac, float angle, float halfWidth,
+                      float hubFrac) {
+        const Placement& place = g_devOffset[slot][kStyleTwin];
+        const float hubX = originX + dialW * hubFx + place.x;
+        const float hubY = y + dialH * hubFy + place.y;
         (void)halfWidth;
         (void)hubFrac;
-        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac, angle,
+        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac * place.size, angle,
                         dialW * 0.0600f);
     };
 
     const float kmh =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
-    needle(leftX, 0.49960f, 0.49520f, 0.360f,
+    needle(kSlotNeedle1, leftX, 0.49960f, 0.49520f, 0.360f,
            drivingoverhaul::dialNeedleAngle(kmh), 0.0022f, 0.0600f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(rightX, 0.49960f, 0.49520f, 0.350f,
+    needle(kSlotNeedle2, rightX, 0.49960f, 0.49520f, 0.350f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0022f, 0.0620f);
@@ -2787,6 +3039,16 @@ void drawTwinHud() {
     drawStyledText(fuelText, rightX + dialW * 0.500f, y + dialH * 0.760f,
                    0.0135f * scale, fuel >= 0.0f ? 0xFFC078FF : 0x8A6A2EFF, 1,
                    3);
+
+    // Clock on the tacho's LCD, one line under the fuel reading.
+    {
+        char clockText[16] = {};
+        formatClock(clockText, sizeof(clockText));
+        const Placement& place = g_devOffset[kSlotClock][kStyleTwin];
+        drawStyledText(clockText, rightX + dialW * 0.500f + place.x,
+                       y + dialH * 0.815f + place.y,
+                       0.0135f * scale * place.size, 0xFFC078FF, 1, 3);
+    }
 
     // The speedometer's LCD carries what the single Image style carries: the
     // drive mode and gear, then TC and SC, lit only while they are cutting and
@@ -2814,6 +3076,7 @@ void drawTwinHud() {
                        float atX) {
         const drivingoverhaul::AssistMode value =
             drivingoverhaul::assistModeFromInt(assistMode);
+        const Placement& lamp = lampOffsetFor(name, kStyleTwin);
         char label[12] = {};
         uint32_t colour = 0;
         if (value == drivingoverhaul::AssistMode::Off) {
@@ -2826,8 +3089,9 @@ void drawTwinHud() {
         } else {
             return;
         }
-        drawStyledText(label, leftX + dialW * atX, lcdY + 0.0015f,
-                       0.0072f * scale, colour, 1, 3);
+        drawStyledText(label, leftX + dialW * atX + lamp.x,
+                       lcdY + 0.0015f + lamp.y, 0.0072f * scale * lamp.size,
+                       colour, 1, 3);
     };
     lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
             g_tcCutting.load(std::memory_order_relaxed), 0.545f);
@@ -2869,15 +3133,238 @@ void drawAmgHud() {
 
     // Both dials share one centre height and one radius in the artwork, so only
     // the horizontal centre and the scale differ between them.
-    auto needle = [&](float hubFx, float angle) {
-        drawGaugeNeedle(poly, anchor.x + w * hubFx,
-                        anchor.y + hImg * 0.4990f, w * 0.195f, angle,
-                        w * 0.020f);
+    // The artwork prints a 0-1 fuel bar along the speedo's lower-left bezel;
+    // fill it from the live level before the needles go over it.
+    const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
+    if (fuelLevel >= 0.0f) {
+        const float level = clampValue(fuelLevel, 0.0f, 1.0f);
+        const Placement& bar = g_devOffset[kSlotFuel][kStyleAmg];
+        const float start = 207.1f + bar.rot;
+        drawArcFill(poly, anchor.x + w * 0.2383f + bar.x,
+                    anchor.y + hImg * 0.4990f + bar.y, w * 0.205f * bar.size,
+                    w * 0.013f, start, start + (152.0f - 207.1f) * level,
+                    level < 0.15f ? 0xFF3B30FF : 0xFFC078FF);
+    }
+
+    auto needle = [&](int slot, float hubFx, float angle) {
+        const Placement& place = g_devOffset[slot][kStyleAmg];
+        drawGaugeNeedle(poly, anchor.x + w * hubFx + place.x,
+                        anchor.y + hImg * 0.4990f + place.y,
+                        w * 0.195f * place.size, angle, w * 0.020f);
     };
-    needle(0.2383f, drivingoverhaul::scaleAngle(drivingoverhaul::kAmgSpeed, kmh));
-    needle(0.7607f,
+    needle(kSlotNeedle1, 0.2383f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kAmgSpeed, kmh));
+    needle(kSlotNeedle2, 0.7607f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kAmgRpm,
                                        rpm * drivingoverhaul::kAmgRpmMax));
+
+    // The artwork has no LCD, so the gear field every other picture style shows
+    // (D / S / M1 — the drive mode and the gear in one readout) is drawn inside
+    // the tacho face, under the hub where the needle sweeps but cannot hide it.
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    char gearText[8] = {};
+    if (engaged < 0 || first < 0)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (mode == kModeManual) {
+        if (engaged < first)
+            std::snprintf(gearText, sizeof(gearText), "MR");
+        else
+            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
+    } else if (mode == kModeSport) {
+        std::snprintf(gearText, sizeof(gearText), "S");
+    } else {
+        std::snprintf(gearText, sizeof(gearText), "D");
+    }
+    const Placement& gearSlot = g_devOffset[kSlotGear][kStyleAmg];
+    drawStyledText(gearText, anchor.x + w * 0.7607f + gearSlot.x,
+                   anchor.y + hImg * 0.6000f + gearSlot.y,
+                   0.028f * scale * gearSlot.size, 0xFFC078FF, 1, 3);
+}
+
+// The AMG2 cluster: the same two dials as AMG, but this artwork prints a gear
+// selector (R/N/S/P/D) inside the speedo and leaves a screen between the dials.
+// The selector letter for the current state is ringed in amber, the manual gear
+// number and the TC/SC warning lights go on that screen.
+void drawAmg2Hud() {
+    const DrawPolyFn poly = drawPolyProc();
+    const int texture = amg2Texture();
+    if (texture < 0 || poly == nullptr) {
+        static bool loggedAmg2 = false;
+        if (!loggedAmg2) {
+            loggedAmg2 = true;
+            logLine("Driving Overhaul: AMG2 style has no texture, nothing drawn");
+        }
+        return;
+    }
+
+    constexpr float kImageAspect = 2.6877f;  // 1024 x 381
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
+    const float w = 0.40f * scale;
+    const float hImg = w * kAspect / kImageAspect;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
+    drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
+
+    const float kmh =
+        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+
+    // Both dials print a small hub ring, so the needle goes on bare: a drawn cap
+    // would sit a few pixels off the printed one and read as a wobbly pivot.
+    // Fuel bar on the lower-left bezel, filled from the live level; the needles
+    // are drawn after so a needle crossing it stays readable.
+    const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
+    if (fuelLevel >= 0.0f) {
+        const float level = clampValue(fuelLevel, 0.0f, 1.0f);
+        const Placement& bar = g_devOffset[kSlotFuel][kStyleAmg2];
+        const float start = 197.0f + bar.rot;
+        drawArcFill(poly, anchor.x + w * 0.1956f + bar.x,
+                    anchor.y + hImg * 0.4614f + bar.y, w * 0.170f * bar.size,
+                    w * 0.011f, start, start + (148.0f - 197.0f) * level,
+                    level < 0.15f ? 0xFF3B30FF : 0xFFC078FF);
+    }
+
+    auto needle = [&](int slot, float hubFx, float hubFy, float angle) {
+        const Placement& place = g_devOffset[slot][kStyleAmg2];
+        const float radius = w * 0.142f * place.size;
+        drawNeedlePoly(poly, anchor.x + w * hubFx + place.x,
+                       anchor.y + hImg * hubFy + place.y, radius, angle,
+                       radius * 0.055f);
+    };
+    needle(kSlotNeedle1, 0.1956f, 0.4614f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kAmg2Speed, kmh));
+    needle(kSlotNeedle2, 0.8233f, 0.5155f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kAmg2Rpm,
+                                       rpm * drivingoverhaul::kAmgRpmMax));
+
+    // The printed selector, measured off the artwork: R at the top of the cross,
+    // D at the bottom, S and P either side of N.
+    struct SelectorGlyph {
+        const char* name;
+        float x;  // artwork fractions
+        float y;
+    };
+    static const SelectorGlyph kSelector[] = {{"R", 0.192f, 0.610f},
+                                              {"N", 0.193f, 0.678f},
+                                              {"S", 0.151f, 0.679f},
+                                              {"P", 0.217f, 0.674f},
+                                              {"D", 0.192f, 0.744f}};
+
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    const bool gearKnown = engaged >= 0 && first >= 0;
+
+    int highlight = 4;  // D
+    if (gearKnown && engaged < first)
+        highlight = 0;  // R
+    else if (mode == kModeSport)
+        highlight = 2;  // S
+    else if (mode == kModeManual)
+        highlight = -1;  // manual has no printed letter; the screen shows M<n>
+
+    if (highlight >= 0) {
+        const SelectorGlyph& glyph = kSelector[highlight];
+        const float cx = anchor.x + w * glyph.x;
+        const float cy = anchor.y + hImg * glyph.y;
+        const float halfW = w * 0.0135f;
+        const float halfH = hImg * 0.0250f;
+        const float edgeX = w * 0.0018f;
+        const float edgeY = hImg * 0.0040f;
+        const uint32_t amber = 0xFFC24BFF;
+        drawRect(cx - halfW, cy - halfH, halfW * 2.0f, edgeY, amber);
+        drawRect(cx - halfW, cy + halfH - edgeY, halfW * 2.0f, edgeY, amber);
+        drawRect(cx - halfW, cy - halfH, edgeX, halfH * 2.0f, amber);
+        drawRect(cx + halfW - edgeX, cy - halfH, edgeX, halfH * 2.0f, amber);
+    }
+
+    // Manual gear sits above the lamps on the centre screen; Normal and Sport
+    // already say it with the ringed selector letter.
+    if (mode == kModeManual && gearKnown) {
+        char gearText[8] = {};
+        if (engaged < first)
+            std::snprintf(gearText, sizeof(gearText), "MR");
+        else
+            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
+        const Placement& gear = g_devOffset[kSlotGear][kStyleAmg2];
+        drawStyledText(gearText, anchor.x + w * 0.500f + gear.x,
+                       anchor.y + hImg * 0.355f + gear.y,
+                       0.0130f * scale * gear.size, 0xFFC24BFF, 1, 3);
+    }
+
+    // The screen's rows, laid out like the reference instrument and kept clear of
+    // the seam that runs across the artwork at ~0.13: lamps and the clock on top,
+    // the digital speed (with its unit beside it) in the middle, gear and the
+    // brake light on the bottom row.
+    {
+        char clockText[16] = {};
+        formatClock(clockText, sizeof(clockText));
+        const Placement& place = g_devOffset[kSlotClock][kStyleAmg2];
+        drawStyledText(clockText, anchor.x + w * 0.610f + place.x,
+                       anchor.y + hImg * 0.150f + place.y,
+                       0.0105f * scale * place.size, 0xE8ECF1FF, 2, 3);
+    }
+
+    // Digital speed, the big number the reference screen puts in the middle. The
+    // unit sits beside the digits rather than under them, which is both what the
+    // reference does and what keeps the row inside the screen band.
+    {
+        char speedText[16] = {};
+        std::snprintf(speedText, sizeof(speedText), "%.0f",
+                      g_telemetrySpeed.load(std::memory_order_relaxed) *
+                          3.6f);
+        const Placement& place = g_devOffset[kSlotSpeed][kStyleAmg2];
+        drawStyledText(speedText, anchor.x + w * 0.505f + place.x,
+                       anchor.y + hImg * 0.175f + place.y,
+                       0.032f * scale * place.size, 0xFFFFFFFF, 2, 3);
+        drawStyledText("km/h", anchor.x + w * 0.512f + place.x,
+                       anchor.y + hImg * 0.196f + place.y,
+                       0.0095f * scale * place.size, 0x93A1B2FF, 0, 3);
+    }
+
+    // Parking brake lamp: the game exposes no indicator or headlight getter on
+    // this build, but the handbrake input is readable, and that is the light the
+    // reference screen shows on the right.
+    {
+        const bool brakeOn = g_handbrakeOn.load(std::memory_order_relaxed);
+        const Placement& place = g_devOffset[kSlotBrake][kStyleAmg2];
+        drawStyledText("P", anchor.x + w * 0.610f + place.x,
+                       anchor.y + hImg * 0.355f + place.y,
+                       0.0130f * scale * place.size,
+                       brakeOn ? 0xFF3B30FF : 0x7A3430FF, 2, 3);
+    }
+
+    const unsigned long long nowMs = GetTickCount64();
+    auto screenLamp = [&](const char* name, int assistMode, bool cutting,
+                          float atX) {
+        const drivingoverhaul::AssistMode value =
+            drivingoverhaul::assistModeFromInt(assistMode);
+        char label[12] = {};
+        uint32_t colour = 0;
+        if (value == drivingoverhaul::AssistMode::Off) {
+            std::snprintf(label, sizeof(label), "%s OFF", name);
+            colour = 0xD0534AFF;
+        } else if (drivingoverhaul::assistLamp(value, cutting) ==
+                   drivingoverhaul::AssistLamp::Active) {
+            std::snprintf(label, sizeof(label), "%s", name);
+            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
+        } else {
+            return;
+        }
+        const Placement& offset = lampOffsetFor(name, kStyleAmg2);
+        drawStyledText(label, anchor.x + w * atX + offset.x,
+                       anchor.y + hImg * 0.150f + offset.y,
+                       0.0112f * scale * offset.size, colour, 1, 3);
+    };
+    screenLamp("TC", g_tcMode.load(std::memory_order_relaxed),
+               g_tcCutting.load(std::memory_order_relaxed), 0.408f);
+    screenLamp("SC", g_scMode.load(std::memory_order_relaxed),
+               g_scCutting.load(std::memory_order_relaxed), 0.468f);
 }
 
 void drawHud() {
@@ -2889,12 +3376,16 @@ void drawHud() {
     static int loggedStyle = -1;
     if (hudStyle != loggedStyle) {
         loggedStyle = hudStyle;
-        char styleLine[720] = {};
+        char styleLine[900] = {};
         std::snprintf(styleLine, sizeof(styleLine),
-                      "hud style -> %d (files: %s | %s | %s | %s)", hudStyle,
+                      "hud style -> %d (files: %s | %s | %s | %s | %s)", hudStyle,
                       g_dialImagePath, g_clusterImagePath, g_tachoImagePath,
-                      g_amgImagePath);
+                      g_amgImagePath, g_amg2ImagePath);
         logLine(styleLine);
+    }
+    if (hudStyle == 7) {
+        drawAmg2Hud();
+        return;
     }
     if (hudStyle == 6) {
         drawAmgHud();
@@ -2914,10 +3405,6 @@ void drawHud() {
     }
     if (hudStyle == 2) {
         drawGaugeHud();
-        return;
-    }
-    if (hudStyle == 1) {
-        drawCircularHud();
         return;
     }
 
@@ -3053,9 +3540,9 @@ void drawDevHud() {
         g_menuOpen.load(std::memory_order_relaxed))
         return;
 
-    drawRect(0.02f, 0.02f, 0.56f, 0.105f, 0x07080AFF);
+    drawRect(0.02f, 0.02f, 0.56f, 0.150f, 0x07080AFF);
     drawRect(0.02f, 0.02f, 0.56f, 0.003f, 0xE8C56AFF);
-    drawText("DEV HOOD CAM", 0.032f, 0.030f, 0.014f, 0xE8C56AFF, 0);
+    drawText("DEV CAM + LAMPS", 0.032f, 0.030f, 0.014f, 0xE8C56AFF, 0);
 
     char line[160];
     std::snprintf(line, sizeof(line),
@@ -3067,6 +3554,33 @@ void drawDevHud() {
     drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
     drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f, 0.011f,
              0x93A1B2FF, 0);
+
+    const int style = g_hudStyle.load(std::memory_order_relaxed);
+    int target = g_lampEditTarget.load(std::memory_order_relaxed);
+    if (devEditSlot(style, target) == nullptr) {
+        for (int candidate = 0; candidate < kEditCount; ++candidate) {
+            if (devEditSlot(style, candidate) != nullptr) {
+                target = candidate;
+                break;
+            }
+        }
+    }
+    const Placement* slot = devEditSlot(style, target);
+    if (slot != nullptr) {
+        std::snprintf(line, sizeof(line),
+                      "%s %s  x %+.3f  y %+.3f  size %.2f  rot %+.1f",
+                      hudStyleName(style) != nullptr ? hudStyleName(style) : "-",
+                      devEditName(target), slot->x, slot->y, slot->size,
+                      slot->rot);
+        drawText(line, 0.032f, 0.092f, 0.012f, 0xFFFFFFFF, 0);
+        drawText("T next  Arrows move  -/+ size  ,/. rotate", 0.032f, 0.112f,
+                 0.011f, 0x93A1B2FF, 0);
+    } else {
+        drawText("this style has no movable readout", 0.032f, 0.092f, 0.011f,
+                 0x93A1B2FF, 0);
+        drawText("T next item  Arrows move  -/+ size", 0.032f, 0.112f, 0.011f,
+                 0x93A1B2FF, 0);
+    }
 }
 
 void adjustManualGear(int direction) {
@@ -3099,6 +3613,59 @@ void adjustHoodOffset(int axis, float delta) {
         g_hoodOffsetUp.store(value);
     }
     g_configDirty.store(true);
+}
+
+// Dev mode: nudge the selected readout on the active picture style. The offsets
+// are window fractions and belong to that style alone, so tuning the cluster
+// cannot move the Twin's lamps or the AMG gear field.
+void adjustDevOffset(float dx, float dy) {
+    const int style = g_hudStyle.load(std::memory_order_relaxed);
+    Placement* slot =
+        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
+    if (slot == nullptr)
+        return;
+
+    slot->x = clampValue(slot->x + dx, -0.25f, 0.25f);
+    slot->y = clampValue(slot->y + dy, -0.25f, 0.25f);
+    g_configDirty.store(true);
+}
+
+// ,/. rotates the selected arc (the fuel bar) in degrees.
+void adjustDevRotation(float delta) {
+    const int style = g_hudStyle.load(std::memory_order_relaxed);
+    Placement* slot =
+        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
+    if (slot == nullptr)
+        return;
+
+    slot->rot = clampValue(slot->rot + delta, -180.0f, 180.0f);
+    g_configDirty.store(true);
+}
+
+// -/+ steps the selected readout's text size (a multiplier, not pixels).
+void adjustDevSize(float delta) {
+    const int style = g_hudStyle.load(std::memory_order_relaxed);
+    Placement* slot =
+        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
+    if (slot == nullptr)
+        return;
+
+    slot->size = clampValue(slot->size + delta, 0.40f, 3.00f);
+    g_configDirty.store(true);
+}
+
+// T steps through the readouts the active style actually has; a style with a
+// single editable item simply stays on it.
+void cycleDevEditTarget() {
+    const int style = g_hudStyle.load(std::memory_order_relaxed);
+    const int target = g_lampEditTarget.load(std::memory_order_relaxed);
+    for (int step = 1; step <= kEditCount; ++step) {
+        const int candidate = (target + step) % kEditCount;
+        if (devEditSlot(style, candidate) != nullptr) {
+            g_lampEditTarget.store(candidate, std::memory_order_relaxed);
+            return;
+        }
+    }
 }
 
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
@@ -3159,6 +3726,42 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             }
             if (key == 'M') {
                 adjustHoodOffset(2, -0.01f);
+                return;
+            }
+            if (key == 'T') {
+                cycleDevEditTarget();
+                return;
+            }
+            if (key == VK_LEFT) {
+                adjustDevOffset(-0.002f, 0.0f);
+                return;
+            }
+            if (key == VK_RIGHT) {
+                adjustDevOffset(0.002f, 0.0f);
+                return;
+            }
+            if (key == VK_UP) {
+                adjustDevOffset(0.0f, -0.002f);
+                return;
+            }
+            if (key == VK_DOWN) {
+                adjustDevOffset(0.0f, 0.002f);
+                return;
+            }
+            if (key == VK_OEM_MINUS || key == VK_SUBTRACT) {
+                adjustDevSize(-0.02f);
+                return;
+            }
+            if (key == VK_OEM_PLUS || key == VK_ADD) {
+                adjustDevSize(0.02f);
+                return;
+            }
+            if (key == VK_OEM_COMMA) {
+                adjustDevRotation(-0.5f);
+                return;
+            }
+            if (key == VK_OEM_PERIOD) {
+                adjustDevRotation(0.5f);
                 return;
             }
         }
@@ -3592,6 +4195,7 @@ void scriptMain() {
         // lamps cannot stay lit after the car comes back under control.
         g_tcCutting.store(false, std::memory_order_relaxed);
         g_scCutting.store(false, std::memory_order_relaxed);
+        g_handbrakeOn.store(false, std::memory_order_relaxed);
 
         if (seated && vehicle.valid()) {
             // Engine speed and gear straight from the game's fields: no
@@ -3805,6 +4409,8 @@ void scriptMain() {
             assistInput.wheelTraction = launchInput.wheelTraction;
             assistInput.onGround = onGround;
             assistInput.handbrake = vehicleHandbrake(vehicle) > 0.1f;
+            g_handbrakeOn.store(assistInput.handbrake,
+                                std::memory_order_relaxed);
 
             // Straight-line spin, from the gearbox itself: the traction probe
             // returns a constant on this build, so the rpm/speed ratio is the
@@ -4040,6 +4646,21 @@ void scriptMain() {
             blockGameKey(VK_F11);
             handleMenuPad(pad, seated);
             drawMenu();
+        }
+
+        // Dev mode owns the arrows while it is up, or the camera and the
+        // steering would move with every lamp nudge.
+        if (g_devMode.load(std::memory_order_relaxed) &&
+            g_inVehicle.load(std::memory_order_relaxed) &&
+            !g_menuOpen.load(std::memory_order_relaxed)) {
+            blockGameKey(VK_LEFT);
+            blockGameKey(VK_RIGHT);
+            blockGameKey(VK_UP);
+            blockGameKey(VK_DOWN);
+            blockGameKey(VK_OEM_MINUS);
+            blockGameKey(VK_OEM_PLUS);
+            blockGameKey(VK_OEM_COMMA);
+            blockGameKey(VK_OEM_PERIOD);
         }
 
         drawHud();

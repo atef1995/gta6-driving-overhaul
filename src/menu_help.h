@@ -66,11 +66,12 @@ inline const char* menuItemHelp(int item) {
         return "Slip angle for Sport. Higher means the car slides further before "
                "it is trimmed.";
     case 18:
-        return "Bar, Circular, Gauge, Image, Cluster, Twin or AMG. Image and "
-               "Twin use dial_m5.png as the speedometer, Cluster uses "
-               "dial_cluster.png, Twin adds dial_tacho.png with the fuel "
-               "percentage in its screen, and AMG uses dial_amg.png, a 330 km/h "
-               "speedometer and a tacho on one picture.";
+        return "Bar, Gauge, or one of the pictures: M5 dial, BMW M5 cluster, "
+               "M5 twin, AMG dial and AMG cluster. M5 dial and M5 twin use "
+               "dial_m5.png as the speedometer, BMW M5 cluster uses "
+               "dial_cluster.png, M5 twin adds dial_tacho.png with the fuel and "
+               "the clock, AMG dial uses dial_amg.png, and AMG cluster uses "
+               "dial_amg2.png with a gear selector and a centre screen.";
     case 19:
         return "Put every setting in this menu back to its default and save.";
     case 20:

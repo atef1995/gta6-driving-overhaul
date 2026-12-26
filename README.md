@@ -32,6 +32,11 @@ Copy `DrivingOverhaul.asi` next to `ViceHook.dll` in the layer's mods folder. Fo
 VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
+The four picture styles read their artwork from that same folder, so copy them
+alongside the `.asi`: `dial_m5.png` (Image), `dial_cluster.png` (Cluster),
+`dial_tacho.png` (Twin's tacho), `dial_amg.png` (AMG) and `dial_amg2.png`
+(AMG2). A missing file logs one line and leaves that style blank.
+
 Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.
 - **Sport** holds automatic upshifts to the throttle-scaled RPM target.
@@ -124,12 +129,19 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
 - **Show HUD** — show or hide the driving overlay.
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Hood camera key** — press Enter, then the key you want (default F10).
-- **HUD style** — Bar, Circular (compact tachometer) or Gauge (round dial with
-  a needle, smooth ring and redline band). Gauge uses ViceHook's line and polygon
-  calls, so it needs 0.16 or newer; on an older loader it draws the Circular style.
+- **HUD style** — Bar, Gauge (round dial with a needle, smooth ring and redline
+  band), or one of the picture styles: **M5 dial**, **BMW M5 cluster**,
+  **M5 twin** (the default), **AMG dial** and **AMG cluster**. Gauge and the
+  picture styles use ViceHook's line and polygon calls, so they need 0.16 or
+  newer; on an older loader they draw nothing and log why. Every style shows the
+  drive mode and the gear as one field (`D`, `S`, `M1`, `MR`); AMG dial draws it
+  inside the tacho, and AMG cluster rings the matching letter of its printed
+  R/N/S/P/D selector and puts the digital speed, the game clock, the manual gear,
+  the parking-brake lamp and the TC/SC lights on the centre screen.
 - **Speed unit** — Auto (the game's own setting), KM/H or MPH for the HUD speed.
 - **Telemetry log** — Yes/No. While seated, writes `DrivingOverhaul-telemetry.csv` next to the INI at 10 Hz.
-- **Dev mode** — Yes/No. When enabled, the hood-camera offset controls are live.
+- **Dev mode** — Yes/No. When enabled, the hood-camera offsets and the TC/SC and
+  AMG-gear position editors are live.
 
 **Controls** — the pad bindings:
 
@@ -168,10 +180,11 @@ It is written next to `DrivingOverhaul.ini` as
 compare TC Normal/Sport/Off and to check whether an assist is actually changing
 the car instead of relying on feel.
 
-### Dev mode hood-camera offsets
+### Dev mode: hood-camera offsets and TC/SC lamp positions
 
-Enable **Dev mode** in the F11 menu, then sit in a car with the hood camera on.
-The top-left overlay shows the model hash and the current offsets:
+Enable **Dev mode** in the F11 menu, then sit in a car. The top-left overlay shows
+the model hash and the current offsets (the hood-camera keys act with the hood
+camera on):
 
 - `U` / `J` — forward / back
 - `H` / `K` — left / right
@@ -180,6 +193,23 @@ The top-left overlay shows the model hash and the current offsets:
 Each key changes the offset by 0.01 m and saves immediately to
 `DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and
 `hood_offset_up`. The defaults are `0.05`, `0.00`, `0.15`.
+
+The same overlay places every readout the picture styles draw for you: the **TC**
+and **SC** warning lights (M5 dial, BMW M5 cluster, M5 twin, AMG cluster), the
+gear field (AMG dial, AMG cluster), the **clock** (BMW M5 cluster, M5 twin, AMG
+cluster), the **digital speed**, **P** brake lamp and **fuel bar** (AMG cluster)
+and every **needle** (M5 dial 1, BMW M5 cluster 3, the others 2). Press `T`
+to step through the readouts the active style has, the arrow keys to move the
+selected one in 0.002 steps, and `-` / `+` to change its size — text height for a
+readout, needle length for a needle. The overlay prints all three values for the
+current item.
+
+Nothing is saved unless you change it: a tuned item is written as
+`dev_<item>_x_<style>`, `dev_<item>_y_<style>` and `dev_<item>_s_<style>`
+(`dev_tc_x_4`, `dev_speed_s_7`, …), so every style keeps its own placement and
+`Reset defaults` clears the lot back to the designed spot. The AMG2 screen
+placement tuned on this build is compiled in as the default, so a fresh install
+starts from it rather than from the first guess.
 
 ### Traction and stability modes
 
@@ -224,7 +254,7 @@ load at the next start. This includes the drive mode (Normal/Sport/Manual),
 traction and stability modes, key bindings, HUD visibility, hood-camera offsets
 and dev mode. The file is written through a temporary file so a crash during a
 save cannot leave it truncated. On startup the plugin asks GitHub for the latest
-release once; if it is newer than `0.2.1`, a notification names the available
+release once; if it is newer than `0.3.0`, a notification names the available
 version. It never downloads or installs anything.
 
 ## Build
@@ -261,6 +291,13 @@ frames to identify the player's gearbox after loading.
 
 ## Limits
 
+- The AMG2 centre screen reads the digital speed, the game clock and the handbrake
+  input. Neither `natives.h` nor ViceHook's game-field table exposes coolant,
+  engine or ambient temperature on build `1.0.2.1` (only the units setter
+  `_SHOULD_USE_METRIC_TEMPERATURE`), so there is no temperature readout to draw —
+  the printed arc on the artwork stays inert. Indicator and headlight state have
+  the same problem: `SET_VEHICLE_INDICATOR_LIGHTS` is a setter with no getter, so
+  the only lamp the screen can light honestly is the parking brake.
 - The game build is locked. A game update changes the function RVA/prologue and
   the plugin will refuse to install rather than patch a guessed address.
 - Do not combine with Manual-6 or any other mod that controls the gearbox or

@@ -84,9 +84,12 @@ int main() {
     CHECK(near(degOfScale(kClusterRpm, 4.0f), 360.0f, 0.01f));
     CHECK(near(degOfScale(kClusterFuel, 0.5f), 360.0f, 0.01f));
 
-    // Full and empty clamp to the printed ends rather than overshooting.
+    // Full and empty clamp to the printed ends rather than overshooting: the
+    // fuel E/F glyphs are at 281 and 439 degrees, so a full tank must not run
+    // past F.
     CHECK(near(degOfScale(kClusterSpeed, 400.0f), 495.0f, 0.01f));
-    CHECK(near(degOfScale(kClusterFuel, -1.0f), 250.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterFuel, -1.0f), 281.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterFuel, 2.0f), 439.0f, 0.01f));
 
     return failures == 0 ? 0 : 1;
 }

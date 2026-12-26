@@ -89,8 +89,11 @@ inline constexpr float kClusterRpmMax = 8.0f;
 inline constexpr ScalePoint kClusterRpmPoints[] = {
     {0.0f, 225.0f}, {4.0f, 360.0f}, {8.0f, 495.0f}};
 // Fuel and coolant: three marks each, empty/cold left, full/hot right.
+// Measured off the artwork: the E glyph sits at 281 degrees and the F glyph at
+// 79, so the sweep ends at 439 rather than 470 — the old top angle drove the
+// needle past the F mark once the tank was full.
 inline constexpr ScalePoint kClusterFuelPoints[] = {
-    {0.0f, 250.0f}, {0.5f, 360.0f}, {1.0f, 470.0f}};
+    {0.0f, 281.0f}, {0.5f, 360.0f}, {1.0f, 439.0f}};
 inline constexpr ScalePoint kClusterTempPoints[] = {
     {0.0f, 250.0f}, {0.5f, 360.0f}, {1.0f, 470.0f}};
 
@@ -112,5 +115,23 @@ inline constexpr ScalePoint kAmgRpmPoints[] = {
 
 inline constexpr DialScale kAmgSpeed{kAmgSpeedPoints, 3};
 inline constexpr DialScale kAmgRpm{kAmgRpmPoints, 3};
+
+// The AMG2 cluster (1024 x 383 artwork, aspect 2.6736): a 330 km/h speedo on
+// the left and a 0-8 tacho on the right, both printed with white labels. The
+// tables are measured from those labels' pixel centroids, so the spacing is
+// uneven by a few degrees (the artwork's own perspective) and the top of the
+// dial sits past twelve o'clock.
+inline constexpr ScalePoint kAmg2SpeedPoints[] = {
+    {0.0f, 226.8f},   {30.0f, 246.2f},  {60.0f, 271.1f},
+    {90.0f, 295.0f},  {120.0f, 318.7f}, {150.0f, 345.8f},
+    {180.0f, 385.9f}, {210.0f, 422.8f}, {240.0f, 448.4f},
+    {270.0f, 474.5f}, {300.0f, 497.5f}, {330.0f, 522.0f}};
+inline constexpr ScalePoint kAmg2RpmPoints[] = {
+    {0.0f, 234.2f}, {1.0f, 265.9f}, {2.0f, 297.5f}, {3.0f, 329.0f},
+    {4.0f, 360.7f}, {5.0f, 392.6f}, {6.0f, 421.1f}, {7.0f, 455.0f},
+    {8.0f, 487.2f}};
+
+inline constexpr DialScale kAmg2Speed{kAmg2SpeedPoints, 12};
+inline constexpr DialScale kAmg2Rpm{kAmg2RpmPoints, 9};
 
 }  // namespace drivingoverhaul
