@@ -9,12 +9,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 std::atomic<float> g_speed{0.0f};
@@ -22,9 +22,9 @@ std::atomic<int> g_mode{0};
 std::atomic<bool> g_enabled{false};
 char g_image[16] = {};
 
-using drivingoverhaul::numberSetting;
-using drivingoverhaul::integerSetting;
 using drivingoverhaul::boolSetting;
+using drivingoverhaul::integerSetting;
+using drivingoverhaul::numberSetting;
 using drivingoverhaul::textSetting;
 
 static const drivingoverhaul::SettingDescriptor kItems[] = {
@@ -125,13 +125,12 @@ int main() {
 
     // Out-of-range and unparsable values clamp or keep the default instead of
     // producing a state the menu can never show.
-    writeRaw(ini,
-             "speed=99\n"
-             "mode=-4\n"
-             "enabled=maybe\n"
-             "image=\n"
-             "dev_tc_x_3=0.25\n"
-             "junk\n");
+    writeRaw(ini, "speed=99\n"
+                  "mode=-4\n"
+                  "enabled=maybe\n"
+                  "image=\n"
+                  "dev_tc_x_3=0.25\n"
+                  "junk\n");
     drivingoverhaul::resetSettings(kTable);
     CHECK(drivingoverhaul::loadSettings(kTable, ini.c_str(), onUnknown));
     CHECK(g_speed.load() == 2.0f);

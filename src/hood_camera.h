@@ -31,8 +31,8 @@ struct HoodBoneCandidate {
 // those cars. windscreen is the unconditional last resort (it is inside the
 // greenhouse, which is in front of the centre on every model).
 inline constexpr HoodBoneCandidate kHoodBones[] = {
-    {"bonnet", true}, {"hood", true},   {"front_lid", true},
-    {"boot", true},   {"trunk", true},  {"trunklid", true},
+    {"bonnet", true},  {"hood", true},       {"front_lid", true},
+    {"boot", true},    {"trunk", true},      {"trunklid", true},
     {"bootlid", true}, {"engine_lid", true}, {"windscreen", false},
 };
 
@@ -63,9 +63,9 @@ inline bool boneIsFrontLid(bool mustBeForward, float ahead) {
 inline int chooseHoodBone(const HoodBoneSample* samples, int count,
                           const Vector3& centre, const Vector3& forward) {
     for (int i = 0; i < count; ++i) {
-        if (boneIsFrontLid(samples[i].mustBeForward,
-                           longitudinalOffset(samples[i].position, centre,
-                                              forward)))
+        if (boneIsFrontLid(
+                samples[i].mustBeForward,
+                longitudinalOffset(samples[i].position, centre, forward)))
             return i;
     }
     return -1;
@@ -76,7 +76,8 @@ inline std::uint32_t joaat(const char* text) {
     std::uint32_t hash = 0;
     for (const unsigned char* p = reinterpret_cast<const unsigned char*>(text);
          *p != 0; ++p) {
-        hash += static_cast<std::uint32_t>(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
+        hash +=
+            static_cast<std::uint32_t>(*p >= 'A' && *p <= 'Z' ? *p + 32 : *p);
         hash += hash << 10;
         hash ^= hash >> 6;
     }

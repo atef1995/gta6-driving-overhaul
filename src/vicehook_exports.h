@@ -20,8 +20,7 @@ typedef void (*DrawPolyFn)(const float*, int, std::uint32_t);
 typedef void (*DrawTextFontFn)(const char*, float, float, float, std::uint32_t,
                                int, int);
 
-template <typename T>
-T viceHookExport(const char* name) {
+template <typename T> T viceHookExport(const char* name) {
     const HMODULE module = GetModuleHandleW(L"ViceHook.dll");
     if (module == nullptr)
         return nullptr;

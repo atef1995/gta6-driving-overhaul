@@ -25,9 +25,10 @@ struct BrakeAssistOutput {
     bool pulseHandbrake = false;  // rear-bias rotation entry
 };
 
-inline BrakeAssistOutput computeBrakeAssist(
-    float brakeInput, float throttleInput, float speedMps, float strength,
-    float bias, float dtSec, const BrakeConfig& config = BrakeConfig{}) {
+inline BrakeAssistOutput
+computeBrakeAssist(float brakeInput, float throttleInput, float speedMps,
+                   float strength, float bias, float dtSec,
+                   const BrakeConfig& config = BrakeConfig{}) {
     BrakeAssistOutput out;
 
     const float safeStrength =
@@ -35,23 +36,25 @@ inline BrakeAssistOutput computeBrakeAssist(
             ? std::clamp(strength, config.minStrength, config.maxStrength)
             : 1.0f;
     const float safeBias =
-        std::isfinite(bias) ? std::clamp(bias, config.minBias, config.maxBias) : 0.0f;
+        std::isfinite(bias) ? std::clamp(bias, config.minBias, config.maxBias)
+                            : 0.0f;
     const float safeSpeed =
         std::isfinite(speedMps) ? std::fmax(0.0f, speedMps) : 0.0f;
-    const float dt = std::isfinite(dtSec) ? std::clamp(dtSec, 0.0f, 0.1f) : 0.0f;
+    const float dt =
+        std::isfinite(dtSec) ? std::clamp(dtSec, 0.0f, 0.1f) : 0.0f;
 
     // On 1.0.2.1 pads the brake trigger can report as negative throttle.
     const float pedalBrake =
         std::isfinite(brakeInput) ? std::fmax(0.0f, brakeInput) : 0.0f;
     const float pedalFromThrottle =
         std::isfinite(throttleInput) ? std::fmax(0.0f, -throttleInput) : 0.0f;
-    const float pedal = std::clamp(std::fmax(pedalBrake, pedalFromThrottle), 0.0f, 1.0f);
+    const float pedal =
+        std::clamp(std::fmax(pedalBrake, pedalFromThrottle), 0.0f, 1.0f);
 
     if (pedal < config.pedalFloor || safeSpeed < config.speedFloorMps)
         return out;
 
-    if (std::fabs(safeStrength - 1.0f) < 0.02f &&
-        std::fabs(safeBias) < 0.05f)
+    if (std::fabs(safeStrength - 1.0f) < 0.02f && std::fabs(safeBias) < 0.05f)
         return out;
 
     out.active = true;

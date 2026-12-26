@@ -5,12 +5,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 using drivingoverhaul::AssistMode;
@@ -45,7 +45,8 @@ int main() {
     CHECK(std::strcmp(gear(0, 3, 2, true, GearFormat::FloorNumber), "2") == 0);
     CHECK(std::strcmp(gear(0, 2, 2, true, GearFormat::FloorNumber), "1") == 0);
     CHECK(std::strcmp(gear(0, 1, 2, true, GearFormat::FloorNumber), "R") == 0);
-    CHECK(std::strcmp(gear(0, 1, 2, false, GearFormat::FloorNumber), "--") == 0);
+    CHECK(std::strcmp(gear(0, 1, 2, false, GearFormat::FloorNumber), "--") ==
+          0);
 
     // DriveMode: the same gear as D/S/Mn for the picture dials' LCD.
     CHECK(std::strcmp(gear(0, 3, 2, true, GearFormat::DriveMode), "D") == 0);
@@ -57,8 +58,8 @@ int main() {
     // The gear text reports whether the gearbox was known at all.
     CHECK(!drivingoverhaul::gearLabel(0, 3, 2, false, GearFormat::DriveMode,
                                       label, sizeof(label)));
-    CHECK(drivingoverhaul::gearLabel(0, 3, 2, true, GearFormat::DriveMode, label,
-                                     sizeof(label)));
+    CHECK(drivingoverhaul::gearLabel(0, 3, 2, true, GearFormat::DriveMode,
+                                     label, sizeof(label)));
 
     // A tag is shown while the assist cuts, standing while it is switched off,
     // and hidden while it is enabled but idle. Default means "the game's own
@@ -72,9 +73,11 @@ int main() {
 
     const AssistTag off = drivingoverhaul::assistTag(AssistMode::Off, true);
     CHECK(off.visible && off.off);
-    const AssistTag active = drivingoverhaul::assistTag(AssistMode::Normal, true);
+    const AssistTag active =
+        drivingoverhaul::assistTag(AssistMode::Normal, true);
     CHECK(active.visible && !active.off);
-    const AssistTag idle = drivingoverhaul::assistTag(AssistMode::Normal, false);
+    const AssistTag idle =
+        drivingoverhaul::assistTag(AssistMode::Normal, false);
     CHECK(!idle.visible && !idle.off);
 
     // Colours: amber blinking while it cuts, red while it is off, and the
@@ -86,8 +89,8 @@ int main() {
           drivingoverhaul::kLampDimColour);
     CHECK(drivingoverhaul::assistTagColour(off, false) ==
           drivingoverhaul::kLampOffColour);
-    CHECK(drivingoverhaul::assistTagColour(off, true,
-                                           drivingoverhaul::kLampOffColourBright) ==
+    CHECK(drivingoverhaul::assistTagColour(
+              off, true, drivingoverhaul::kLampOffColourBright) ==
           drivingoverhaul::kLampOffColourBright);
 
     // Chip accents and short labels carry the same mode table for the panel and

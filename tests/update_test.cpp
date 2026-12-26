@@ -4,12 +4,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 int main() {

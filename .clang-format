@@ -1,0 +1,46 @@
+# House style, chosen to match the sources as they already are so the first run
+# is a small diff: attached braces, 4-space indent, 80 columns, pointer and
+# reference hugging the type.
+BasedOnStyle: LLVM
+Language: Cpp
+Standard: c++17
+
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 80
+ContinuationIndentWidth: 4
+IndentCaseLabels: false
+NamespaceIndentation: None
+
+# `const char* name`, `const std::string& value`: the star and ampersand belong
+# to the type, which is how every pointer and reference here is written.
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+# Includes are ordered by hand (natives.h has to come first in plugin.cpp), so
+# never sort or regroup them.
+SortIncludes: false
+IncludeBlocks: Preserve
+
+# The comments are hand-wrapped at 80 columns and some line breaks are
+# deliberate; reflowing them churns the diff for no gain.
+ReflowComments: false
+
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortEnumsOnASingleLine: true
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+AllowShortCaseLabelsOnASingleLine: false
+BinPackArguments: true
+BinPackParameters: true
+BreakStringLiterals: true
+Cpp11BracedListStyle: true
+EmptyLineBeforeAccessModifier: LogicalBlock
+FixNamespaceComments: true
+MaxEmptyLinesToKeep: 2
+PenaltyReturnTypeOnItsOwnLine: 60
+SpaceBeforeParens: ControlStatements
+SpacesBeforeTrailingComments: 2
+UseCRLF: true

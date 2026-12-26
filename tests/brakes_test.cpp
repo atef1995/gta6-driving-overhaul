@@ -5,15 +5,17 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
-static bool near(float a, float b) { return std::fabs(a - b) < 1e-4f; }
+static bool near(float a, float b) {
+    return std::fabs(a - b) < 1e-4f;
+}
 
 int main() {
     using drivingoverhaul::BrakeAssistOutput;
@@ -54,11 +56,13 @@ int main() {
     auto rearSlow = computeBrakeAssist(0.6f, 0.0f, 5.0f, 1.0f, -0.5f, 0.016f);
     CHECK(rearSlow.active);
     CHECK(!rearSlow.pulseHandbrake);
-    auto rearGentle = computeBrakeAssist(0.2f, 0.0f, 10.0f, 1.0f, -0.5f, 0.016f);
+    auto rearGentle =
+        computeBrakeAssist(0.2f, 0.0f, 10.0f, 1.0f, -0.5f, 0.016f);
     CHECK(!rearGentle.pulseHandbrake);
 
     // The 1.0.2.1 brake trigger can arrive as negative throttle.
-    auto negThrottle = computeBrakeAssist(0.0f, -0.8f, 20.0f, 2.0f, 0.0f, 0.016f);
+    auto negThrottle =
+        computeBrakeAssist(0.0f, -0.8f, 20.0f, 2.0f, 0.0f, 0.016f);
     CHECK(negThrottle.active);
     CHECK(near(negThrottle.brakeAmount, 1.6f));
 

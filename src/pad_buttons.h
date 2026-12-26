@@ -12,18 +12,10 @@ struct PadButtonBinding {
 };
 
 inline constexpr PadButtonBinding kPadButtons[] = {
-    {"RB", 0x0200},
-    {"LB", 0x0100},
-    {"RS", 0x0080},
-    {"LS", 0x0040},
-    {"Y", 0x8000},
-    {"B", 0x2000},
-    {"X", 0x4000},
-    {"A", 0x1000},
-    {"D-pad right", 0x0008},
-    {"D-pad down", 0x0002},
-    {"D-pad up", 0x0001},
-    {"D-pad left", 0x0004},
+    {"RB", 0x0200},         {"LB", 0x0100},       {"RS", 0x0080},
+    {"LS", 0x0040},         {"Y", 0x8000},        {"B", 0x2000},
+    {"X", 0x4000},          {"A", 0x1000},        {"D-pad right", 0x0008},
+    {"D-pad down", 0x0002}, {"D-pad up", 0x0001}, {"D-pad left", 0x0004},
     {"Off", 0x0000},
 };
 
@@ -31,11 +23,11 @@ inline constexpr PadButtonBinding kPadButtons[] = {
 // B and X shift gears in Manual mode. The bumpers and the D-pad stay with the
 // driving settings they already had: RB cycles the drive mode, D-pad
 // down/right the assists.
-inline constexpr int kPadButtonDefaultMode = 0;      // RB
-inline constexpr int kPadButtonDefaultTc = 9;        // D-pad down
-inline constexpr int kPadButtonDefaultSc = 8;        // D-pad right
-inline constexpr int kPadButtonDefaultShiftUp = 5;   // B
-inline constexpr int kPadButtonDefaultShiftDown = 6; // X
+inline constexpr int kPadButtonDefaultMode = 0;       // RB
+inline constexpr int kPadButtonDefaultTc = 9;         // D-pad down
+inline constexpr int kPadButtonDefaultSc = 8;         // D-pad right
+inline constexpr int kPadButtonDefaultShiftUp = 5;    // B
+inline constexpr int kPadButtonDefaultShiftDown = 6;  // X
 
 // Menu control on the pad, using only the buttons ViceHook can keep from the
 // game (PAD_NAV covers the d-pad, A and B). The bumpers and the sticks are NOT
@@ -45,12 +37,12 @@ inline constexpr int kPadButtonDefaultShiftDown = 6; // X
 //   A              activate the selected row (Enter)
 //   d-pad          up/down select, left/right change a value
 //   B + left/right previous / next tab
-inline constexpr int kPadButtonMenuModifier = 5; // B: menu modifier
-inline constexpr int kPadButtonMenuButton = 7;   // A: Enter, B+A open/close
-inline constexpr int kPadButtonMenuUp = 10;      // D-pad up
-inline constexpr int kPadButtonMenuDown = 9;     // D-pad down
-inline constexpr int kPadButtonMenuLeft = 11;    // D-pad left
-inline constexpr int kPadButtonMenuRight = 8;    // D-pad right
+inline constexpr int kPadButtonMenuModifier = 5;  // B: menu modifier
+inline constexpr int kPadButtonMenuButton = 7;    // A: Enter, B+A open/close
+inline constexpr int kPadButtonMenuUp = 10;       // D-pad up
+inline constexpr int kPadButtonMenuDown = 9;      // D-pad down
+inline constexpr int kPadButtonMenuLeft = 11;     // D-pad left
+inline constexpr int kPadButtonMenuRight = 8;     // D-pad right
 
 // What the pad is allowed to do, decided once per frame and shared by the two
 // pad handlers in plugin.cpp. On foot the mod listens to exactly one gesture:

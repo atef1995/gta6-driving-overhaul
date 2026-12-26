@@ -17,5 +17,5 @@ void openTelemetry();
 void closeTelemetry();
 void writeTelemetry(Entity vehicle, float speed, float slip,
                     const drivingoverhaul::AssistOutput& assist,
-                    std::uint32_t model, int gear, int firstGear, int tc, int sc,
-                    bool wheelspin);
+                    std::uint32_t model, int gear, int firstGear, int tc,
+                    int sc, bool wheelspin);

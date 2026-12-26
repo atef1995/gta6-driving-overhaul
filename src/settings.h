@@ -38,8 +38,8 @@ struct SettingTable {
 // Builders, so the plugin's table reads as a list of settings instead of a list
 // of member orders, and a float can never be pointed at an int.
 inline SettingDescriptor numberSetting(const char* key,
-                                       std::atomic<float>* target, float fallback,
-                                       float low, float high) {
+                                       std::atomic<float>* target,
+                                       float fallback, float low, float high) {
     SettingDescriptor descriptor;
     descriptor.key = key;
     descriptor.kind = SettingKind::Float;

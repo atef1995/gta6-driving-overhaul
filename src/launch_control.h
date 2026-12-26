@@ -17,28 +17,28 @@ enum class LaunchState {
 struct LaunchInput {
     bool enabled;
     bool inVehicle;
-    float throttle;   // driver demand, 0..1
-    float brake;      // LT / brake control, 0..1
+    float throttle;  // driver demand, 0..1
+    float brake;     // LT / brake control, 0..1
     float speedMps;
-    float rpmShare;      // engine speed / redline, 0..1
-    float wheelTraction; // 0..1, NAN when unknown
+    float rpmShare;       // engine speed / redline, 0..1
+    float wheelTraction;  // 0..1, NAN when unknown
 };
 
 struct LaunchConfig {
-    float engageSpeedMps = 3.0f;    // arming only below ~11 km/h
-    float pedalThreshold = 0.30f;   // trigger counts as pressed
-    float targetRpm = 0.60f;        // held share of the redline
-    float holdBand = 0.06f;         // area where the crackle cuts apply
-    float popPeriodMs = 130.0f;     // crackle cadence
-    float popLengthMs = 55.0f;      // width of each crackle cut
-    float launchHoldSpeedMps = 16.0f; // a launch stays active up to this speed
-    float launchTraction = 0.45f;   // below this wheel traction the launch trims
+    float engageSpeedMps = 3.0f;       // arming only below ~11 km/h
+    float pedalThreshold = 0.30f;      // trigger counts as pressed
+    float targetRpm = 0.60f;           // held share of the redline
+    float holdBand = 0.06f;            // area where the crackle cuts apply
+    float popPeriodMs = 130.0f;        // crackle cadence
+    float popLengthMs = 55.0f;         // width of each crackle cut
+    float launchHoldSpeedMps = 16.0f;  // a launch stays active up to this speed
+    float launchTraction = 0.45f;  // below this wheel traction the launch trims
 };
 
 struct LaunchOutput {
     LaunchState state = LaunchState::Idle;
-    float powerScale = 1.0f;        // 1 = stock torque, 0 = full cut
-    bool pop = false;               // true on a crackle (fuel-cut) frame
+    float powerScale = 1.0f;  // 1 = stock torque, 0 = full cut
+    bool pop = false;         // true on a crackle (fuel-cut) frame
 };
 
 // GTR-style launch control. With both pedals held at a standstill the engine is
@@ -85,8 +85,8 @@ inline LaunchOutput computeLaunch(const LaunchInput& in, std::uint64_t nowMs,
         return out;
     }
 
-    const bool wasHolding = previous == LaunchState::Holding ||
-                            previous == LaunchState::Armed;
+    const bool wasHolding =
+        previous == LaunchState::Holding || previous == LaunchState::Armed;
 
     // Brake released, throttle still held at a standstill: launch.
     if (wasHolding && !brakeHeld && throttleHeld && slow) {

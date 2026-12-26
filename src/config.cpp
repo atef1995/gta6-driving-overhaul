@@ -66,8 +66,8 @@ void applyDevPlacementDefaults() {
 // Which readout the dev-mode editor moves is kEditTc..kEditCount in hud_layout.h.
 const char* devSlotName(int slot) {
     static const char* const kNames[kSlotCount] = {
-        "tc",   "sc",      "gear",   "clock",    "speed",
-        "p",    "needle1", "needle2", "needle3", "fuel"};
+        "tc", "sc",      "gear",    "clock",   "speed",
+        "p",  "needle1", "needle2", "needle3", "fuel"};
     return slot >= 0 && slot < kSlotCount ? kNames[slot] : "tc";
 }
 
@@ -104,21 +104,21 @@ float readFloat(const std::string& text, float fallback) {
 // three functions - the drift that once rewrote hud_style on every restart.
 const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
     drivingoverhaul::numberSetting("min_rpm", &g_minRpm,
-                                   drivingoverhaul::kDefaultConfig.minRpm, 0.10f,
-                                   0.90f),
+                                   drivingoverhaul::kDefaultConfig.minRpm,
+                                   0.10f, 0.90f),
     drivingoverhaul::numberSetting("max_rpm", &g_maxRpm,
-                                   drivingoverhaul::kDefaultConfig.maxRpm, 0.20f,
-                                   0.95f),
+                                   drivingoverhaul::kDefaultConfig.maxRpm,
+                                   0.20f, 0.95f),
     drivingoverhaul::integerSetting("drive_mode", &g_mode, kModeNormal, 0, 2),
-    drivingoverhaul::numberSetting("throttle_floor", &g_throttleFloor,
-                                   drivingoverhaul::kDefaultConfig.throttleFloor,
-                                   0.0f, 0.50f),
+    drivingoverhaul::numberSetting(
+        "throttle_floor", &g_throttleFloor,
+        drivingoverhaul::kDefaultConfig.throttleFloor, 0.0f, 0.50f),
     drivingoverhaul::boolSetting("hold_first_gear", &g_holdFirstGear,
                                  drivingoverhaul::kDefaultConfig.holdFirstGear),
     drivingoverhaul::integerSetting("upshift_key", &g_upshiftKey, VK_PRIOR, 0,
                                     0xFF),
-    drivingoverhaul::integerSetting("downshift_key", &g_downshiftKey, VK_NEXT, 0,
-                                    0xFF),
+    drivingoverhaul::integerSetting("downshift_key", &g_downshiftKey, VK_NEXT,
+                                    0, 0xFF),
     drivingoverhaul::boolSetting("show_hud", &g_showHud, true),
     drivingoverhaul::integerSetting(
         "tc_mode", &g_tcMode,
@@ -128,12 +128,12 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
         "sc_mode", &g_scMode,
         static_cast<int>(drivingoverhaul::AssistMode::Normal), 0,
         static_cast<int>(drivingoverhaul::AssistMode::Off)),
-    drivingoverhaul::numberSetting("tc_cut_normal", &g_tcCutNormal, 0.25f, 0.05f,
-                                   0.90f),
+    drivingoverhaul::numberSetting("tc_cut_normal", &g_tcCutNormal, 0.25f,
+                                   0.05f, 0.90f),
     drivingoverhaul::numberSetting("tc_cut_sport", &g_tcCutSport, 0.60f, 0.05f,
                                    0.90f),
-    drivingoverhaul::numberSetting("sc_slip_normal", &g_scSlipNormal, 5.0f, 2.0f,
-                                   20.0f),
+    drivingoverhaul::numberSetting("sc_slip_normal", &g_scSlipNormal, 5.0f,
+                                   2.0f, 20.0f),
     drivingoverhaul::numberSetting("sc_slip_sport", &g_scSlipSport, 9.0f, 2.0f,
                                    20.0f),
     drivingoverhaul::integerSetting("hud_style", &g_hudStyle, kStyleTwin, 0,
@@ -141,7 +141,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
     drivingoverhaul::textSetting("dial_image", g_dialImagePath,
                                  sizeof(g_dialImagePath), "dial_m5.png"),
     drivingoverhaul::textSetting("cluster_image", g_clusterImagePath,
-                                 sizeof(g_clusterImagePath), "dial_cluster.png"),
+                                 sizeof(g_clusterImagePath),
+                                 "dial_cluster.png"),
     drivingoverhaul::textSetting("tacho_image", g_tachoImagePath,
                                  sizeof(g_tachoImagePath), "dial_tacho.png"),
     drivingoverhaul::textSetting("amg_image", g_amgImagePath,
@@ -183,8 +184,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
                                     drivingoverhaul::kPadButtonDefaultSc, 0,
                                     drivingoverhaul::kPadButtonCount - 1),
     drivingoverhaul::integerSetting("upshift_pad", &g_upshiftPad,
-                                    drivingoverhaul::kPadButtonDefaultShiftUp, 0,
-                                    drivingoverhaul::kPadButtonCount - 1),
+                                    drivingoverhaul::kPadButtonDefaultShiftUp,
+                                    0, drivingoverhaul::kPadButtonCount - 1),
     drivingoverhaul::integerSetting("downshift_pad", &g_downshiftPad,
                                     drivingoverhaul::kPadButtonDefaultShiftDown,
                                     0, drivingoverhaul::kPadButtonCount - 1),
@@ -209,11 +210,12 @@ bool resolvePadBindings(int bindings[5]) {
     if (drivingoverhaul::resolvePadButtonConflicts(bindings, 5) == 0)
         return false;
     char message[192];
-    std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: pad buttons resolved to mode %s, shift %s/%s",
-                  drivingoverhaul::padButtonName(bindings[0]),
-                  drivingoverhaul::padButtonName(bindings[3]),
-                  drivingoverhaul::padButtonName(bindings[4]));
+    std::snprintf(
+        message, sizeof(message),
+        "Driving Overhaul: pad buttons resolved to mode %s, shift %s/%s",
+        drivingoverhaul::padButtonName(bindings[0]),
+        drivingoverhaul::padButtonName(bindings[3]),
+        drivingoverhaul::padButtonName(bindings[4]));
     logLine(message);
     notify(message);
     return true;
@@ -244,8 +246,9 @@ void onUnknownSettingKey(const char* key, const char* value) {
         return;
 
     const std::string::size_type first = name.find('_', 4);
-    const std::string::size_type second =
-        first == std::string::npos ? std::string::npos : name.find('_', first + 1);
+    const std::string::size_type second = first == std::string::npos
+                                              ? std::string::npos
+                                              : name.find('_', first + 1);
     if (second == std::string::npos)
         return;
 
@@ -373,8 +376,7 @@ void loadConfig() {
 }
 
 void saveConfig() {
-    if (g_iniPath[0] == '\0' ||
-        !g_configLoaded.load(std::memory_order_relaxed))
+    if (g_iniPath[0] == '\0' || !g_configLoaded.load(std::memory_order_relaxed))
         return;
     drivingoverhaul::saveSettings(kSettings, g_iniPath, devPlacementLines);
 }

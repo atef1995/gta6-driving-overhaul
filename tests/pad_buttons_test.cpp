@@ -5,12 +5,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 int main() {
@@ -57,8 +57,9 @@ int main() {
     // keeps the assists.
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftUp),
                       "B") == 0);
-    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftDown),
-                      "X") == 0);
+    CHECK(
+        std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultShiftDown),
+                    "X") == 0);
     CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonDefaultMode),
                       "RB") == 0);
     CHECK(padButtonDown(0x2000, drivingoverhaul::kPadButtonDefaultShiftUp));

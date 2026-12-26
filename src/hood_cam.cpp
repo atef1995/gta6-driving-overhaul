@@ -37,8 +37,8 @@ void logHoodPlacement(const char* key, const char* detail) {
     std::snprintf(logged, sizeof(logged), "%s", key);
 
     char message[160];
-    std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: hood camera %s", detail);
+    std::snprintf(message, sizeof(message), "Driving Overhaul: hood camera %s",
+                  detail);
     logLine(message);
 }
 
@@ -64,17 +64,17 @@ Vector3 hoodCamPosition(Entity vehicle) {
         ++sampleCount;
     }
 
-    const int chosen = drivingoverhaul::chooseHoodBone(samples, sampleCount,
-                                                       centre, forward);
+    const int chosen =
+        drivingoverhaul::chooseHoodBone(samples, sampleCount, centre, forward);
     if (chosen >= 0) {
         // A rear-engined car resolves to boot/trunk here: its luggage lid is the
         // front lid, which is why a bonnet bone alone left the camera at the back
         // of those models. Logged once per bone so a drive names the mount.
         char detail[96];
-        std::snprintf(detail, sizeof(detail), "bone %s (%+.2f m ahead of centre)",
-                      samples[chosen].name,
-                      drivingoverhaul::longitudinalOffset(samples[chosen].position,
-                                                          centre, forward));
+        std::snprintf(detail, sizeof(detail),
+                      "bone %s (%+.2f m ahead of centre)", samples[chosen].name,
+                      drivingoverhaul::longitudinalOffset(
+                          samples[chosen].position, centre, forward));
         logHoodPlacement(samples[chosen].name, detail);
 
         Vector3 position = samples[chosen].position;
@@ -96,19 +96,19 @@ Vector3 hoodCamPosition(Entity vehicle) {
 }
 
 bool cameraNativesAvailable() {
-    static const bool available =
-        nativeExists(0x15B993B9A8320786ull) != 0 &&
-        nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
-        nativeExists(0x611B6219061182BEull) != 0 &&
-        nativeExists(0xF52878E69C20597Eull) != 0 &&
-        nativeExists(0x1B6BD1B0CCD7EE98ull) != 0 &&
-        nativeExists(0x2802AEBAB1981F49ull) != 0;
+    static const bool available = nativeExists(0x15B993B9A8320786ull) != 0 &&
+                                  nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
+                                  nativeExists(0x611B6219061182BEull) != 0 &&
+                                  nativeExists(0xF52878E69C20597Eull) != 0 &&
+                                  nativeExists(0x1B6BD1B0CCD7EE98ull) != 0 &&
+                                  nativeExists(0x2802AEBAB1981F49ull) != 0;
     return available;
 }
 
 bool startHoodCam(Entity vehicle) {
     if (!cameraNativesAvailable()) {
-        logLine("Driving Overhaul: camera natives unavailable; hood camera disabled");
+        logLine("Driving Overhaul: camera natives unavailable; hood camera "
+                "disabled");
         return false;
     }
     if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
@@ -124,7 +124,8 @@ bool startHoodCam(Entity vehicle) {
             continue;
 
         CAM::SET_CAM_COORD(cam, hoodCamPosition(vehicle), FALSE);
-        CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
+        CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2,
+                         FALSE);
         CAM::SET_CAM_FOV(cam, setup.fov);
         CAM::SET_CAM_ACTIVE(cam, TRUE);
         CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
@@ -166,7 +167,8 @@ void updateHoodCam(Entity vehicle) {
     if (!(g_hoodCamVehicle == vehicle) || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return;
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle), FALSE);
-    CAM::SET_CAM_ROT(g_hoodCam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
+    CAM::SET_CAM_ROT(g_hoodCam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2,
+                     FALSE);
 }
 
 }  // namespace drivingoverhaul

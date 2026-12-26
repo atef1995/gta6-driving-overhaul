@@ -35,13 +35,13 @@ enum MenuPage {
 constexpr int kMenuCapacity = 24;
 constexpr int kMenuVisibleRows = 8;
 constexpr int kPageItems[kPageCount][kMenuCapacity] = {
-    {0, 1, 2, 3, 4, 5, 6, -1, -1, -1, -1, -1,
+    {0,  1,  2,  3,  4,  5,  6,  -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {8, 9, 20, 21, 14, 15, 16, 17, -1, -1, -1, -1,
+    {8,  9,  20, 21, 14, 15, 16, 17, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {7, 10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
+    {7,  10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -64,7 +64,6 @@ int pageItemAt(int page, int index) {
         return -1;
     return index < pageItemCount(page) ? kPageItems[page][index] : -1;
 }
-
 
 
 void scrollToSelection() {
@@ -138,8 +137,7 @@ void handleMenuPadToggle(const VhPad& pad, bool seated) {
         // Say it out loud. Otherwise the menu opens on foot, ignores the d-pad
         // and looks broken rather than gated.
         if (open && !seated)
-            notify(
-                "Driving Overhaul: sit in a car to change settings");
+            notify("Driving Overhaul: sit in a car to change settings");
     }
     aHeld = aDown;
 }
@@ -179,8 +177,7 @@ void handleMenuPad(const VhPad& pad, bool seated) {
             const uint64_t now = GetTickCount64();
             if (now - lastNotice > 3000) {
                 lastNotice = now;
-                notify(
-                    "Driving Overhaul: sit in a car to change settings");
+                notify("Driving Overhaul: sit in a car to change settings");
             }
         }
         if (down && !button.held && editAllowed) {
@@ -198,8 +195,7 @@ void handleMenuPad(const VhPad& pad, bool seated) {
                     changeMenuTab(1);
                 else if (!modifier)
                     adjustMenuItem(currentMenuItem(), 1);
-            }
-            else if (!modifier)
+            } else if (!modifier)
                 // RB+A is the open/close toggle and is handled before this, so
                 // A only lands here as Enter.
                 activateMenuItem(currentMenuItem(), true);
@@ -228,8 +224,8 @@ void drawMenu() {
         const bool active = p == page;
         drawRect(tx, y + 0.040f, tabW - 0.004f, 0.020f,
                  active ? 0xE8C56AFF : 0x1A1E24EE);
-        drawText(kPageNames[p], tx + (tabW - 0.004f) * 0.5f, y + 0.044f,
-                 0.012f, active ? 0x101418FF : 0xAFC0D6FF, 1);
+        drawText(kPageNames[p], tx + (tabW - 0.004f) * 0.5f, y + 0.044f, 0.012f,
+                 active ? 0x101418FF : 0xAFC0D6FF, 1);
     }
 
     const int selected = g_menuIndex.load(std::memory_order_relaxed);
@@ -240,13 +236,13 @@ void drawMenu() {
         scroll + kMenuVisibleRows > count ? count : scroll + kMenuVisibleRows;
     for (int i = scroll; i < lastVisible; ++i) {
         const int item = pageItemAt(page, i);
-        const float lineY = y + 0.078f + static_cast<float>(i - scroll) * 0.030f;
+        const float lineY =
+            y + 0.078f + static_cast<float>(i - scroll) * 0.030f;
         if (i == selected)
             drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f,
                      0x1C222BFF);
         if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.003f, 0.003f, 0.026f,
-                     0xE8C56AFF);
+            drawRect(x + 0.008f, lineY - 0.003f, 0.003f, 0.026f, 0xE8C56AFF);
 
         char value[32] = {};
         char labelBuffer[32] = {};
@@ -254,12 +250,13 @@ void drawMenu() {
         switch (item) {
         case 0:
             label = "Drive mode";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_mode.load(std::memory_order_relaxed) == kModeManual
-                              ? "Manual"
-                              : (g_mode.load(std::memory_order_relaxed) == kModeSport
-                                     ? "Sport"
-                                     : "Normal"));
+            std::snprintf(
+                value, sizeof(value), "%s",
+                g_mode.load(std::memory_order_relaxed) == kModeManual
+                    ? "Manual"
+                    : (g_mode.load(std::memory_order_relaxed) == kModeSport
+                           ? "Sport"
+                           : "Normal"));
             break;
         case 1:
             label = "Min shift RPM";
@@ -278,53 +275,59 @@ void drawMenu() {
             break;
         case 4:
             label = "Hold first gear";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_holdFirstGear.load(std::memory_order_relaxed) ? "Yes"
-                                                                        : "No");
+            std::snprintf(
+                value, sizeof(value), "%s",
+                g_holdFirstGear.load(std::memory_order_relaxed) ? "Yes" : "No");
             break;
         case 5:
             label = "Upshift key";
             if (binding == 5)
                 std::snprintf(value, sizeof(value), "Press...");
             else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_upshiftKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
+                std::snprintf(
+                    value, sizeof(value), "%s",
+                    keyLabel(g_upshiftKey.load(std::memory_order_relaxed),
+                             labelBuffer, sizeof(labelBuffer)));
             break;
         case 6:
             label = "Downshift key";
             if (binding == 6)
                 std::snprintf(value, sizeof(value), "Press...");
             else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_downshiftKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
+                std::snprintf(
+                    value, sizeof(value), "%s",
+                    keyLabel(g_downshiftKey.load(std::memory_order_relaxed),
+                             labelBuffer, sizeof(labelBuffer)));
             break;
         case 7:
             label = "Show HUD";
             std::snprintf(value, sizeof(value), "%s",
-                          g_showHud.load(std::memory_order_relaxed) ? "Yes" : "No");
+                          g_showHud.load(std::memory_order_relaxed) ? "Yes"
+                                                                    : "No");
             break;
         case 8:
             label = "Traction control";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::assistModeName(
-                              drivingoverhaul::assistModeFromInt(g_tcMode.load())));
+            std::snprintf(
+                value, sizeof(value), "%s",
+                drivingoverhaul::assistModeName(
+                    drivingoverhaul::assistModeFromInt(g_tcMode.load())));
             break;
         case 9:
             label = "Stability control";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::assistModeName(
-                              drivingoverhaul::assistModeFromInt(g_scMode.load())));
+            std::snprintf(
+                value, sizeof(value), "%s",
+                drivingoverhaul::assistModeName(
+                    drivingoverhaul::assistModeFromInt(g_scMode.load())));
             break;
         case 10:
             label = "Hood camera key";
             if (binding == 10)
                 std::snprintf(value, sizeof(value), "Press...");
             else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
+                std::snprintf(
+                    value, sizeof(value), "%s",
+                    keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
+                             labelBuffer, sizeof(labelBuffer)));
             break;
         case 11:
             label = "HUD key";
@@ -345,7 +348,8 @@ void drawMenu() {
         case 13:
             label = "Dev mode";
             std::snprintf(value, sizeof(value), "%s",
-                          g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
+                          g_devMode.load(std::memory_order_relaxed) ? "Yes"
+                                                                    : "No");
             break;
         case 14:
             label = "TC cut Normal";
@@ -382,9 +386,9 @@ void drawMenu() {
             break;
         case 20:
             label = "Launch control";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_launchEnabled.load(std::memory_order_relaxed) ? "On"
-                                                                         : "Off");
+            std::snprintf(
+                value, sizeof(value), "%s",
+                g_launchEnabled.load(std::memory_order_relaxed) ? "On" : "Off");
             break;
         case 21:
             label = "Launch RPM";
@@ -417,10 +421,11 @@ void drawMenu() {
             label = "Dial corner";
             const int corner = g_twinCorner.load(std::memory_order_relaxed);
             std::snprintf(value, sizeof(value), "%s",
-                          corner == 1 ? "Bottom left"
-                                      : (corner == 2 ? "Top right"
-                                                     : (corner == 3 ? "Top left"
-                                                                    : "Bottom right")));
+                          corner == 1
+                              ? "Bottom left"
+                              : (corner == 2 ? "Top right"
+                                             : (corner == 3 ? "Top left"
+                                                            : "Bottom right")));
             break;
         }
         case 25:
@@ -466,8 +471,7 @@ void drawMenu() {
 
         if (item < 0)
             continue;
-        const uint32_t labelColour =
-            i == selected ? 0xFFFFFFFF : 0xC3CBD6FF;
+        const uint32_t labelColour = i == selected ? 0xFFFFFFFF : 0xC3CBD6FF;
         drawText(label, x + 0.020f, lineY, 0.016f, labelColour, 0);
         drawText(value, x + w - 0.020f, lineY, 0.016f, 0xE8C56AFF, 2);
     }
@@ -486,7 +490,8 @@ void drawMenu() {
     if (count > kMenuVisibleRows) {
         char counter[16];
         std::snprintf(counter, sizeof(counter), "%d/%d", selected + 1, count);
-        drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 2);
+        drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF,
+                 2);
     }
 
     // Tooltip for the selected row. It sits under the panel instead of inside
@@ -519,8 +524,8 @@ void adjustMenuItem(int item, int direction) {
         break;
     case 1: {
         const float maxRpm = g_maxRpm.load();
-        g_minRpm.store(clampValue(g_minRpm.load() + direction * 0.01f,
-                                  0.10f, maxRpm - 0.05f));
+        g_minRpm.store(clampValue(g_minRpm.load() + direction * 0.01f, 0.10f,
+                                  maxRpm - 0.05f));
         g_configDirty.store(true);
         break;
     }
@@ -532,8 +537,8 @@ void adjustMenuItem(int item, int direction) {
         break;
     }
     case 3:
-        g_throttleFloor.store(clampValue(g_throttleFloor.load() + direction * 0.01f,
-                                         0.0f, 0.50f));
+        g_throttleFloor.store(clampValue(
+            g_throttleFloor.load() + direction * 0.01f, 0.0f, 0.50f));
         g_configDirty.store(true);
         break;
     case 4:
@@ -565,27 +570,28 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 14:
-        g_tcCutNormal.store(clampValue(g_tcCutNormal.load() + direction * 0.01f,
-                                       0.05f, 0.90f));
+        g_tcCutNormal.store(
+            clampValue(g_tcCutNormal.load() + direction * 0.01f, 0.05f, 0.90f));
         g_configDirty.store(true);
         break;
     case 15:
-        g_tcCutSport.store(clampValue(g_tcCutSport.load() + direction * 0.01f,
-                                      0.05f, 0.90f));
+        g_tcCutSport.store(
+            clampValue(g_tcCutSport.load() + direction * 0.01f, 0.05f, 0.90f));
         g_configDirty.store(true);
         break;
     case 16:
-        g_scSlipNormal.store(clampValue(g_scSlipNormal.load() + direction * 0.5f,
-                                        2.0f, 20.0f));
+        g_scSlipNormal.store(
+            clampValue(g_scSlipNormal.load() + direction * 0.5f, 2.0f, 20.0f));
         g_configDirty.store(true);
         break;
     case 17:
-        g_scSlipSport.store(clampValue(g_scSlipSport.load() + direction * 0.5f,
-                                       2.0f, 20.0f));
+        g_scSlipSport.store(
+            clampValue(g_scSlipSport.load() + direction * 0.5f, 2.0f, 20.0f));
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store(nextHudStyle(g_hudStyle.load(), direction < 0 ? -1 : 1));
+        g_hudStyle.store(
+            nextHudStyle(g_hudStyle.load(), direction < 0 ? -1 : 1));
         g_configDirty.store(true);
         break;
     case 19:
@@ -597,8 +603,8 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 21:
-        g_launchRpm.store(clampValue(g_launchRpm.load() + direction * 0.01f,
-                                     0.40f, 0.90f));
+        g_launchRpm.store(
+            clampValue(g_launchRpm.load() + direction * 0.01f, 0.40f, 0.90f));
         g_configDirty.store(true);
         break;
     case 22:
@@ -606,13 +612,13 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 23:
-        g_brakeStrength.store(clampValue(g_brakeStrength.load() + direction * 0.05f,
-                                         0.50f, 3.00f));
+        g_brakeStrength.store(clampValue(
+            g_brakeStrength.load() + direction * 0.05f, 0.50f, 3.00f));
         g_configDirty.store(true);
         break;
     case 24:
-        g_brakeBias.store(clampValue(g_brakeBias.load() + direction * 0.05f,
-                                     -1.00f, 1.00f));
+        g_brakeBias.store(
+            clampValue(g_brakeBias.load() + direction * 0.05f, -1.00f, 1.00f));
         g_configDirty.store(true);
         break;
     case 25:
@@ -620,12 +626,13 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 31:
-        g_twinScale.store(clampValue(g_twinScale.load() + direction * 0.05f,
-                                     0.50f, 1.50f));
+        g_twinScale.store(
+            clampValue(g_twinScale.load() + direction * 0.05f, 0.50f, 1.50f));
         g_configDirty.store(true);
         break;
     case 32:
-        g_twinCorner.store((g_twinCorner.load() + (direction >= 0 ? 1 : 3)) % 4);
+        g_twinCorner.store((g_twinCorner.load() + (direction >= 0 ? 1 : 3)) %
+                           4);
         g_configDirty.store(true);
         break;
     case 26:
@@ -676,8 +683,7 @@ void activateMenuItem(int item, bool fromPad) {
         // A pad cannot name a keyboard key, so say so instead of leaving the
         // row sitting on "Press..." until the player guesses.
         if (fromPad)
-            notify(
-                "Driving Overhaul: press the key on the keyboard to bind");
+            notify("Driving Overhaul: press the key on the keyboard to bind");
     } else if (item == 7) {
         toggleHud();
     } else if (item == 12) {

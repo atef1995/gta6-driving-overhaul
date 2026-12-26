@@ -42,69 +42,68 @@ void notify(const char* text);
 
 // The overlay primitives live in src/hud_draw.cpp; these declarations keep the
 // call sites in this file reading as they always have.
-using drivingoverhaul::cachedTexture;
-using drivingoverhaul::DrawLineFn;
-using drivingoverhaul::DrawPolyFn;
-using drivingoverhaul::DrawTextFontFn;
-using drivingoverhaul::drawArcFill;
-using drivingoverhaul::drawAssistChip;
-using drivingoverhaul::drawGaugeNeedle;
-using drivingoverhaul::drawLineProc;
-using drivingoverhaul::drawNeedleHub;
-using drivingoverhaul::drawNeedlePoly;
-using drivingoverhaul::drawPolyProc;
-using drivingoverhaul::drawStyledText;
-using drivingoverhaul::drawTextFontProc;
-using drivingoverhaul::drawTinyChip;
-using drivingoverhaul::hudAnchor;
-using drivingoverhaul::logStyleState;
-using drivingoverhaul::drawHud;
-using drivingoverhaul::applyDevPlacementDefaults;
-using drivingoverhaul::devSlotFromName;
-using drivingoverhaul::devSlotName;
-using drivingoverhaul::loadConfig;
-using drivingoverhaul::resolvePadBindingAtomics;
-using drivingoverhaul::saveConfig;
-using drivingoverhaul::installHook;
-using drivingoverhaul::removeHook;
+using drivingoverhaul::activateMenuItem;
 using drivingoverhaul::adjustDevOffset;
 using drivingoverhaul::adjustDevRotation;
 using drivingoverhaul::adjustDevSize;
 using drivingoverhaul::adjustHoodOffset;
 using drivingoverhaul::adjustManualGear;
+using drivingoverhaul::adjustMenuItem;
+using drivingoverhaul::applyDevPlacementDefaults;
+using drivingoverhaul::assistColour;
+using drivingoverhaul::assistShortName;
+using drivingoverhaul::cachedTexture;
+using drivingoverhaul::changeMenuTab;
+using drivingoverhaul::currentMenuItem;
 using drivingoverhaul::cycleDevEditTarget;
+using drivingoverhaul::devSlotFromName;
+using drivingoverhaul::devSlotName;
+using drivingoverhaul::drawArcFill;
+using drivingoverhaul::drawAssistChip;
 using drivingoverhaul::drawDevHud;
-using drivingoverhaul::startHoodCam;
-using drivingoverhaul::stopHoodCam;
+using drivingoverhaul::drawGaugeNeedle;
+using drivingoverhaul::drawHud;
+using drivingoverhaul::DrawLineFn;
+using drivingoverhaul::drawLineProc;
+using drivingoverhaul::drawMenu;
+using drivingoverhaul::drawNeedleHub;
+using drivingoverhaul::drawNeedlePoly;
+using drivingoverhaul::DrawPolyFn;
+using drivingoverhaul::drawPolyProc;
+using drivingoverhaul::drawStyledText;
+using drivingoverhaul::DrawTextFontFn;
+using drivingoverhaul::drawTextFontProc;
+using drivingoverhaul::drawTinyChip;
+using drivingoverhaul::handleMenuPad;
+using drivingoverhaul::handleMenuPadToggle;
+using drivingoverhaul::hudAnchor;
+using drivingoverhaul::HudAnchor;
+using drivingoverhaul::installHook;
 using drivingoverhaul::keepHoodCam;
-using drivingoverhaul::updateHoodCam;
+using drivingoverhaul::loadConfig;
+using drivingoverhaul::logStyleState;
+using drivingoverhaul::moveMenuSelection;
+using drivingoverhaul::pageItemAt;
 using drivingoverhaul::readVehicleField;
+using drivingoverhaul::removeHook;
+using drivingoverhaul::resolvePadBindingAtomics;
+using drivingoverhaul::saveConfig;
 using drivingoverhaul::setVehicleControlInput;
 using drivingoverhaul::setVehicleControlOverride;
 using drivingoverhaul::speedVector;
+using drivingoverhaul::startHoodCam;
+using drivingoverhaul::stopHoodCam;
+using drivingoverhaul::updateHoodCam;
 using drivingoverhaul::vehicleBrake;
 using drivingoverhaul::vehicleControl;
 using drivingoverhaul::vehicleHandbrake;
 using drivingoverhaul::vehicleSteering;
 using drivingoverhaul::vehicleThrottle;
-using drivingoverhaul::wheelTraction;
-using drivingoverhaul::activateMenuItem;
-using drivingoverhaul::adjustMenuItem;
-using drivingoverhaul::changeMenuTab;
-using drivingoverhaul::currentMenuItem;
-using drivingoverhaul::drawMenu;
-using drivingoverhaul::handleMenuPad;
-using drivingoverhaul::handleMenuPadToggle;
-using drivingoverhaul::moveMenuSelection;
-using drivingoverhaul::pageItemAt;
-using drivingoverhaul::HudAnchor;
-using drivingoverhaul::assistColour;
-using drivingoverhaul::assistShortName;
 using drivingoverhaul::viceHookExport;
+using drivingoverhaul::wheelTraction;
 
 // Learned per-gear grip ratios for the rpm/speed wheelspin detector.
 drivingoverhaul::SlipRatioState g_slipState{};
-
 
 
 // Logs every candidate fuel/coolant/indicator field name once a second, so one
@@ -154,7 +153,8 @@ void onUnload() {
 // -/+ steps the selected readout's text size (a multiplier, not pixels).
 // T steps through the readouts the active style actually has; a style with a
 // single editable item simply stays on it.
-void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
+           BOOL isUpNow) {
     if (isUpNow || wasDownBefore)
         return;
 
@@ -172,11 +172,14 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
             return;
         }
         if (binding == 5)
-            g_upshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
+            g_upshiftKey.store(static_cast<int>(key),
+                               std::memory_order_relaxed);
         else if (binding == 6)
-            g_downshiftKey.store(static_cast<int>(key), std::memory_order_relaxed);
+            g_downshiftKey.store(static_cast<int>(key),
+                                 std::memory_order_relaxed);
         else if (binding == 10)
-            g_hoodCamKey.store(static_cast<int>(key), std::memory_order_relaxed);
+            g_hoodCamKey.store(static_cast<int>(key),
+                               std::memory_order_relaxed);
         else if (binding == 11)
             g_hudKey.store(static_cast<int>(key), std::memory_order_relaxed);
         g_bindingItem.store(-1, std::memory_order_relaxed);
@@ -185,7 +188,8 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
     }
 
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
-        if (key == static_cast<DWORD>(g_hoodCamKey.load(std::memory_order_relaxed))) {
+        if (key ==
+            static_cast<DWORD>(g_hoodCamKey.load(std::memory_order_relaxed))) {
             g_hoodCamRequest.store(true, std::memory_order_relaxed);
             return;
         }
@@ -251,15 +255,18 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
                 return;
             }
         }
-        if (key == static_cast<DWORD>(g_hudKey.load(std::memory_order_relaxed))) {
+        if (key ==
+            static_cast<DWORD>(g_hudKey.load(std::memory_order_relaxed))) {
             toggleHud();
             return;
         }
-        if (key == static_cast<DWORD>(g_upshiftKey.load(std::memory_order_relaxed))) {
+        if (key ==
+            static_cast<DWORD>(g_upshiftKey.load(std::memory_order_relaxed))) {
             adjustManualGear(1);
             return;
         }
-        if (key == static_cast<DWORD>(g_downshiftKey.load(std::memory_order_relaxed))) {
+        if (key == static_cast<DWORD>(
+                       g_downshiftKey.load(std::memory_order_relaxed))) {
             adjustManualGear(-1);
             return;
         }
@@ -323,7 +330,9 @@ void scriptMain() {
         const float dtSec =
             lastFrameMs == 0
                 ? 0.0f
-                : std::fmin(static_cast<float>(frameNow - lastFrameMs) / 1000.0f, 0.1f);
+                : std::fmin(static_cast<float>(frameNow - lastFrameMs) /
+                                1000.0f,
+                            0.1f);
         lastFrameMs = frameNow;
 
         if (!g_configLoaded.load(std::memory_order_relaxed)) {
@@ -367,7 +376,8 @@ void scriptMain() {
                     noGameBaseSince = GetTickCount64();
                 if (GetTickCount64() - noGameBaseSince > 5000) {
                     g_installFailed = true;
-                    logLine("Driving Overhaul: game base unavailable after 5s; hook not installed");
+                    logLine("Driving Overhaul: game base unavailable after 5s; "
+                            "hook not installed");
                     notify(
                         "Driving Overhaul: hook unavailable; see ViceHook.log");
                     continue;
@@ -425,13 +435,12 @@ void scriptMain() {
             onGround = !ENTITY::IS_ENTITY_IN_AIR(vehicle) &&
                        ENTITY::GET_ENTITY_UPRIGHT_VALUE(vehicle) > 0.7f;
         }
-        const float padThrottle =
-            static_cast<float>(pad.rightTrigger) / 255.0f;
-        const float controlThrottle =
-            seated ? vehicleThrottle(vehicle) : NAN;
-        const float throttleInput = std::isfinite(controlThrottle)
-                                        ? std::fmax(controlThrottle, padThrottle)
-                                        : padThrottle;
+        const float padThrottle = static_cast<float>(pad.rightTrigger) / 255.0f;
+        const float controlThrottle = seated ? vehicleThrottle(vehicle) : NAN;
+        const float throttleInput =
+            std::isfinite(controlThrottle)
+                ? std::fmax(controlThrottle, padThrottle)
+                : padThrottle;
         g_rightTrigger.store(throttleInput, std::memory_order_relaxed);
         if (seated)
             g_telemetryThrottle.store(throttleInput, std::memory_order_relaxed);
@@ -458,9 +467,11 @@ void scriptMain() {
         updateHoodCam(vehicle);
 
         const drivingoverhaul::AssistMode tcMode =
-            drivingoverhaul::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));
+            drivingoverhaul::assistModeFromInt(
+                g_tcMode.load(std::memory_order_relaxed));
         const drivingoverhaul::AssistMode scMode =
-            drivingoverhaul::assistModeFromInt(g_scMode.load(std::memory_order_relaxed));
+            drivingoverhaul::assistModeFromInt(
+                g_scMode.load(std::memory_order_relaxed));
 
         drivingoverhaul::LaunchInput launchInput{};
         launchInput.enabled = g_launchEnabled.load(std::memory_order_relaxed);
@@ -476,11 +487,12 @@ void scriptMain() {
 
         drivingoverhaul::LaunchConfig launchConfig{};
         launchConfig.targetRpm = g_launchRpm.load(std::memory_order_relaxed);
-        const drivingoverhaul::LaunchOutput launch = drivingoverhaul::computeLaunch(
-            launchInput, GetTickCount64(),
-            static_cast<drivingoverhaul::LaunchState>(
-                g_launchState.load(std::memory_order_relaxed)),
-            launchConfig);
+        const drivingoverhaul::LaunchOutput launch =
+            drivingoverhaul::computeLaunch(
+                launchInput, GetTickCount64(),
+                static_cast<drivingoverhaul::LaunchState>(
+                    g_launchState.load(std::memory_order_relaxed)),
+                launchConfig);
         g_launchState.store(static_cast<int>(launch.state),
                             std::memory_order_relaxed);
 
@@ -514,7 +526,8 @@ void scriptMain() {
             // shifts are driving controls, and a stray press should not change
             // them while walking, in a cutscene or in a menu.
             const bool blocked = !drivingoverhaul::padDrivingActionsAllowed(
-                seated, g_menuOpen.load(std::memory_order_relaxed), launchActive);
+                seated, g_menuOpen.load(std::memory_order_relaxed),
+                launchActive);
             for (int i = 0; i < 5; ++i) {
                 if (bindings[i] != lastBinding[i]) {
                     lastBinding[i] = bindings[i];
@@ -552,8 +565,8 @@ void scriptMain() {
         static int lastTcMode = -1;
         if (tcMode != drivingoverhaul::assistModeFromInt(lastTcMode)) {
             if (g_lastAssistVehicle.valid())
-                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
-                    g_lastAssistVehicle, 1.0f);
+                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle,
+                                                          1.0f);
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
             g_smoothedPowerScale = 1.0f;
@@ -574,15 +587,18 @@ void scriptMain() {
             float redline = 0.0f;
             if (readVehicleField(vehicle, "vehicle.engine.speed", fieldValue) &&
                 std::isfinite(fieldValue) &&
-                readVehicleField(vehicle, "vehicle.engine.redline_speed", redline) &&
+                readVehicleField(vehicle, "vehicle.engine.redline_speed",
+                                 redline) &&
                 std::isfinite(redline) && redline > 1.0f) {
                 g_telemetryRpm.store(fieldValue / redline,
                                      std::memory_order_relaxed);
             }
-            if (readVehicleField(vehicle, "vehicle.gearbox.current_gear", fieldValue))
+            if (readVehicleField(vehicle, "vehicle.gearbox.current_gear",
+                                 fieldValue))
                 g_telemetryGear.store(static_cast<int>(fieldValue),
                                       std::memory_order_relaxed);
-            if (readVehicleField(vehicle, "vehicle.gearbox.first_forward_gear", fieldValue))
+            if (readVehicleField(vehicle, "vehicle.gearbox.first_forward_gear",
+                                 fieldValue))
                 g_telemetryFirst.store(static_cast<int>(fieldValue),
                                        std::memory_order_relaxed);
 
@@ -598,7 +614,8 @@ void scriptMain() {
                 "vehicle.engine.fuel", "vehicle.engine.fuel_level",
                 "vehicle.fuel", "vehicle.fuel.level"};
             static const char* const kCoolantNames[] = {
-                "vehicle.engine.temperature", "vehicle.engine.coolant_temperature",
+                "vehicle.engine.temperature",
+                "vehicle.engine.coolant_temperature",
                 "vehicle.coolant.temperature"};
             static const char* const kIndicatorLeftNames[] = {
                 "vehicle.lights.indicator_left", "vehicle.lights.indicator",
@@ -640,12 +657,12 @@ void scriptMain() {
                     clampValue(fuelLevelRaw / fuelCapacity, 0.0f, 1.0f),
                     std::memory_order_relaxed);
             } else {
-                g_fuelLevel.store(fuelField != nullptr &&
-                                          readVehicleField(vehicle, fuelField,
-                                                           clusterValue)
-                                      ? clampValue(clusterValue, 0.0f, 1.0f)
-                                      : -1.0f,
-                                  std::memory_order_relaxed);
+                g_fuelLevel.store(
+                    fuelField != nullptr &&
+                            readVehicleField(vehicle, fuelField, clusterValue)
+                        ? clampValue(clusterValue, 0.0f, 1.0f)
+                        : -1.0f,
+                    std::memory_order_relaxed);
             }
 
             if (coolantField == nullptr) {
@@ -656,11 +673,12 @@ void scriptMain() {
                     }
                 }
             }
-            g_coolantC.store(coolantField != nullptr &&
-                                     readVehicleField(vehicle, coolantField, clusterValue)
-                                 ? clusterValue
-                                 : -1000.0f,
-                             std::memory_order_relaxed);
+            g_coolantC.store(
+                coolantField != nullptr &&
+                        readVehicleField(vehicle, coolantField, clusterValue)
+                    ? clusterValue
+                    : -1000.0f,
+                std::memory_order_relaxed);
 
             if (indicatorLeftField == nullptr) {
                 for (const char* name : kIndicatorLeftNames) {
@@ -678,16 +696,18 @@ void scriptMain() {
                     }
                 }
             }
-            g_indicatorLeft.store(
-                indicatorLeftField != nullptr &&
-                    readVehicleField(vehicle, indicatorLeftField, clusterValue) &&
-                    clusterValue > 0.5f,
-                std::memory_order_relaxed);
-            g_indicatorRight.store(
-                indicatorRightField != nullptr &&
-                    readVehicleField(vehicle, indicatorRightField, clusterValue) &&
-                    clusterValue > 0.5f,
-                std::memory_order_relaxed);
+            g_indicatorLeft.store(indicatorLeftField != nullptr &&
+                                      readVehicleField(vehicle,
+                                                       indicatorLeftField,
+                                                       clusterValue) &&
+                                      clusterValue > 0.5f,
+                                  std::memory_order_relaxed);
+            g_indicatorRight.store(indicatorRightField != nullptr &&
+                                       readVehicleField(vehicle,
+                                                        indicatorRightField,
+                                                        clusterValue) &&
+                                       clusterValue > 0.5f,
+                                   std::memory_order_relaxed);
 
             // Say once per session which of them this build answered. Without
             // this line a missing needle is indistinguishable from a wrong field
@@ -696,18 +716,16 @@ void scriptMain() {
             if (!loggedClusterSources) {
                 loggedClusterSources = true;
                 char line[320] = {};
-                std::snprintf(line, sizeof(line),
-                              "cluster sources: fuel_field=%s fuel_native=%s "
-                              "coolant=%s left=%s right=%s",
-                              fuelField != nullptr ? fuelField : "none",
-                              fuelFromNative ? "ok" : "no",
-                              coolantField != nullptr ? coolantField : "none",
-                              indicatorLeftField != nullptr
-                                  ? indicatorLeftField
-                                  : "none",
-                              indicatorRightField != nullptr
-                                  ? indicatorRightField
-                                  : "none");
+                std::snprintf(
+                    line, sizeof(line),
+                    "cluster sources: fuel_field=%s fuel_native=%s "
+                    "coolant=%s left=%s right=%s",
+                    fuelField != nullptr ? fuelField : "none",
+                    fuelFromNative ? "ok" : "no",
+                    coolantField != nullptr ? coolantField : "none",
+                    indicatorLeftField != nullptr ? indicatorLeftField : "none",
+                    indicatorRightField != nullptr ? indicatorRightField
+                                                   : "none");
                 logLine(line);
             }
 
@@ -717,14 +735,17 @@ void scriptMain() {
                 if (nowMs - lastProbe >= 1000) {
                     lastProbe = nowMs;
                     static const char* const kProbeNames[] = {
-                        "vehicle.engine.fuel", "vehicle.engine.fuel_level",
-                        "vehicle.fuel", "vehicle.fuel.level",
+                        "vehicle.engine.fuel",
+                        "vehicle.engine.fuel_level",
+                        "vehicle.fuel",
+                        "vehicle.fuel.level",
                         "vehicle.engine.temperature",
                         "vehicle.engine.coolant_temperature",
                         "vehicle.coolant.temperature",
                         "vehicle.lights.indicator_left",
                         "vehicle.lights.indicator_right",
-                        "vehicle.lights.indicator", "vehicle.lights.hazard",
+                        "vehicle.lights.indicator",
+                        "vehicle.lights.hazard",
                         "vehicle.lights.indicator_state"};
                     for (const char* name : kProbeNames) {
                         float value = 0.0f;
@@ -741,9 +762,12 @@ void scriptMain() {
             static bool loggedRpmSource = false;
             if (!loggedRpmSource) {
                 loggedRpmSource = true;
-                logLine(readVehicleField(vehicle, "vehicle.engine.speed", fieldValue)
-                            ? "Driving Overhaul: engine fields available (0.28+)"
-                            : "Driving Overhaul: engine fields unavailable; gearbox hook in use");
+                logLine(
+                    readVehicleField(vehicle, "vehicle.engine.speed",
+                                     fieldValue)
+                        ? "Driving Overhaul: engine fields available (0.28+)"
+                        : "Driving Overhaul: engine fields unavailable; "
+                          "gearbox hook in use");
             }
 
             // A torque cut cannot hold engine speed at a standstill:
@@ -753,11 +777,14 @@ void scriptMain() {
             // target RPM. Releasing the override hands the pad back.
             if (launch.state == drivingoverhaul::LaunchState::Armed ||
                 launch.state == drivingoverhaul::LaunchState::Holding) {
-                const bool over = launchInput.rpmShare >= launchConfig.targetRpm;
+                const bool over =
+                    launchInput.rpmShare >= launchConfig.targetRpm;
                 setVehicleControlOverride(vehicle, true);
-                setVehicleControlInput(vehicle, 0x0E83633Cu, 1.0f);   // brake
-                setVehicleControlInput(vehicle, 0x281E61A5u, 1.0f);   // handbrake
-                setVehicleControlInput(vehicle, 0xEA0151DCu, over ? 0.0f : 1.0f);
+                setVehicleControlInput(vehicle, 0x0E83633Cu, 1.0f);  // brake
+                setVehicleControlInput(vehicle, 0x281E61A5u,
+                                       1.0f);  // handbrake
+                setVehicleControlInput(vehicle, 0xEA0151DCu,
+                                       over ? 0.0f : 1.0f);
                 g_launchOverrideVehicle = vehicle;
             } else if (launch.state == drivingoverhaul::LaunchState::Launched) {
                 // Off the line: release the brake and handbrake, and trim the
@@ -866,8 +893,8 @@ void scriptMain() {
             // cutting power. Calling it with 1.0 every frame can override a
             // vehicle's native/base multiplier and makes cars feel faster.
             if (g_smoothedPowerScale < 0.999f) {
-                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(
-                    vehicle, g_smoothedPowerScale);
+                VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(vehicle,
+                                                          g_smoothedPowerScale);
                 g_powerCutVehicle = vehicle;
                 g_powerCutActive = true;
             } else if (g_powerCutActive && g_powerCutVehicle == vehicle) {
@@ -903,9 +930,9 @@ void scriptMain() {
                     // The velocity getter is unnamed in the SDK and returns a
                     // zero vector when it is missing; never write that back or
                     // the car would stop dead.
-                    const float magnitude = std::sqrt(
-                        velocity.x * velocity.x + velocity.y * velocity.y +
-                        velocity.z * velocity.z);
+                    const float magnitude = std::sqrt(velocity.x * velocity.x +
+                                                      velocity.y * velocity.y +
+                                                      velocity.z * velocity.z);
                     if (std::isfinite(magnitude) && magnitude > 0.5f) {
                         velocity.x *= brakeOut.speedScale;
                         velocity.y *= brakeOut.speedScale;
@@ -948,14 +975,16 @@ void scriptMain() {
             }
         } else if (g_lastAssistVehicle.valid()) {
             if (g_brakeApplied && g_brakeVehicle == g_lastAssistVehicle)
-                vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, g_lastAssistVehicle, 0.0f);
+                vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, g_lastAssistVehicle,
+                                 0.0f);
             if (g_brakeHandbrakePulsed) {
                 VEHICLE::SET_VEHICLE_HANDBRAKE(g_lastAssistVehicle, FALSE);
                 g_brakeHandbrakePulsed = false;
             }
             g_brakeApplied = false;
             g_brakeVehicle = Entity{};
-            VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle, 1.0f);
+            VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle,
+                                                      1.0f);
             g_lastAssistVehicle = Entity{};
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
@@ -977,14 +1006,16 @@ void scriptMain() {
                 // Name the pad shifts only when they are actually bound: an
                 // "RB/LB" hint on a controller with both set to Off is a lie.
                 const int upPad = g_upshiftPad.load(std::memory_order_relaxed);
-                const int downPad = g_downshiftPad.load(std::memory_order_relaxed);
+                const int downPad =
+                    g_downshiftPad.load(std::memory_order_relaxed);
                 char text[160];
                 if (drivingoverhaul::padButtonMask(upPad) != 0 &&
                     drivingoverhaul::padButtonMask(downPad) != 0) {
-                    std::snprintf(text, sizeof(text),
-                                  "Driving Overhaul: Manual (PageUp/PageDown, %s/%s)",
-                                  drivingoverhaul::padButtonName(upPad),
-                                  drivingoverhaul::padButtonName(downPad));
+                    std::snprintf(
+                        text, sizeof(text),
+                        "Driving Overhaul: Manual (PageUp/PageDown, %s/%s)",
+                        drivingoverhaul::padButtonName(upPad),
+                        drivingoverhaul::padButtonName(downPad));
                 } else {
                     std::snprintf(text, sizeof(text),
                                   "Driving Overhaul: Manual (PageUp/PageDown)");
@@ -992,14 +1023,14 @@ void scriptMain() {
                 notify(text);
             } else {
                 notify(current == kModeSport ? "Driving Overhaul: Sport"
-                                                       : "Driving Overhaul: Normal");
+                                             : "Driving Overhaul: Normal");
             }
         }
 
         if (g_hudNotify.exchange(false, std::memory_order_relaxed))
             notify(g_showHud.load(std::memory_order_relaxed)
-                                 ? "Driving Overhaul: HUD on"
-                                 : "Driving Overhaul: HUD off");
+                       ? "Driving Overhaul: HUD on"
+                       : "Driving Overhaul: HUD off");
 
         if (g_manualRefused.exchange(false, std::memory_order_relaxed))
             notify("Driving Overhaul: downshift refused (over-rev)");
@@ -1046,7 +1077,8 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         GetModuleFileNameA(module, g_iniPath, MAX_PATH);
         char* slash = std::strrchr(g_iniPath, '\\');
         if (slash != nullptr)
-            std::snprintf(slash + 1, MAX_PATH - static_cast<int>(slash + 1 - g_iniPath),
+            std::snprintf(slash + 1,
+                          MAX_PATH - static_cast<int>(slash + 1 - g_iniPath),
                           "DrivingOverhaul.ini");
         const std::string iniPath(g_iniPath);
         const std::size_t separator = iniPath.find_last_of("\\/");
@@ -1059,12 +1091,14 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         // Added in a later ViceHook than some players run; without it the
         // plugin still works and the script loop saves the INI.
         using UnloadFn = void (*)(HMODULE, void (*)());
-        const UnloadFn unload = viceHookExport<UnloadFn>("unloadHandlerRegister");
+        const UnloadFn unload =
+            viceHookExport<UnloadFn>("unloadHandlerRegister");
         if (unload != nullptr) {
             unload(module, onUnload);
         } else {
-            logLine("Driving Overhaul: this ViceHook has no "
-                    "unloadHandlerRegister; settings save from the script loop");
+            logLine(
+                "Driving Overhaul: this ViceHook has no "
+                "unloadHandlerRegister; settings save from the script loop");
         }
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);

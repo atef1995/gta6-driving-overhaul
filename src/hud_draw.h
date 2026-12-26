@@ -29,9 +29,9 @@ int cachedTexture(int slot, const char* path);
 // gauge corner's, so one implementation covers both.
 struct AssistChipMetrics {
     float height;
-    float edge;      // accent stripe width
-    float inset;     // text inset from either end
-    float textTop;   // offset of the text inside the box
+    float edge;     // accent stripe width
+    float inset;    // text inset from either end
+    float textTop;  // offset of the text inside the box
     float textSize;
 };
 inline constexpr AssistChipMetrics kAssistChipMetrics{0.018f, 0.0025f, 0.008f,
@@ -59,7 +59,7 @@ void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX);
 void drawArcFill(const DrawPolyFn poly, float cx, float cy, float radius,
                  float thickness, float fromDeg, float toDeg,
                  std::uint32_t colour);
-void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
-                     float angle, float capRadius);
+void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY,
+                     float radius, float angle, float capRadius);
 
 }  // namespace drivingoverhaul

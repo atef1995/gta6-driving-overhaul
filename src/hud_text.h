@@ -33,8 +33,9 @@ enum class GearFormat { FloorNumber, DriveMode };
 // Writes the gear text and returns true when the gearbox is known. `engaged` and
 // `first` are raw gearbox indices: a gear below the first forward gear is
 // reverse, which is why the two formats spell it differently.
-inline bool gearLabel(int driveModeValue, int engaged, int first, bool gearKnown,
-                      GearFormat format, char* out, std::size_t size) {
+inline bool gearLabel(int driveModeValue, int engaged, int first,
+                      bool gearKnown, GearFormat format, char* out,
+                      std::size_t size) {
     if (out == nullptr || size == 0)
         return false;
     out[0] = '\0';

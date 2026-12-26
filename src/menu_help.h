@@ -21,10 +21,12 @@ inline const char* menuItemHelp(int item) {
         return "Sport holds a gear until the revs reach this share of the "
                "redline. Lower it to shift sooner.";
     case 2:
-        return "Top end of the same range. The closer to 1.00, the longer Sport "
+        return "Top end of the same range. The closer to 1.00, the longer "
+               "Sport "
                "holds the gear.";
     case 3:
-        return "Throttle below this counts as coasting, so Sport lets the stock "
+        return "Throttle below this counts as coasting, so Sport lets the "
+               "stock "
                "gearbox do the shifting.";
     case 4:
         return "Hold first gear instead of letting the game clutch out from a "
@@ -41,7 +43,8 @@ inline const char* menuItemHelp(int item) {
         return "Default leaves the game alone. Normal cuts hard on wheelspin, "
                "Sport cuts later, Off disables the cut.";
     case 9:
-        return "Trims engine power when the car slides. Normal is stricter than "
+        return "Trims engine power when the car slides. Normal is stricter "
+               "than "
                "Sport; Off disables it.";
     case 10:
         return "Key for the hood camera. It only works while seated in a car.";
@@ -51,10 +54,12 @@ inline const char* menuItemHelp(int item) {
         return "Write a 10 Hz CSV next to the INI, for tuning the assists with "
                "real numbers.";
     case 13:
-        return "Show the dev overlay: hood-camera offsets and the current model "
+        return "Show the dev overlay: hood-camera offsets and the current "
+               "model "
                "id.";
     case 14:
-        return "Power multiplier traction control applies in Normal. Lower cuts "
+        return "Power multiplier traction control applies in Normal. Lower "
+               "cuts "
                "harder.";
     case 15:
         return "The same for Sport. Keep it above Normal so Sport stays the "
@@ -63,19 +68,22 @@ inline const char* menuItemHelp(int item) {
         return "Slip angle in degrees at which stability control starts "
                "trimming power in Normal.";
     case 17:
-        return "Slip angle for Sport. Higher means the car slides further before "
+        return "Slip angle for Sport. Higher means the car slides further "
+               "before "
                "it is trimmed.";
     case 18:
         return "Bar, Gauge, or one of the pictures: M5 dial, BMW M5 cluster, "
                "M5 twin, AMG dial and AMG cluster. M5 dial and M5 twin use "
                "dial_m5.png as the speedometer, BMW M5 cluster uses "
-               "dial_cluster.png, M5 twin adds dial_tacho.png with the fuel and "
+               "dial_cluster.png, M5 twin adds dial_tacho.png with the fuel "
+               "and "
                "the clock, AMG dial uses dial_amg.png, and AMG cluster uses "
                "dial_amg2.png with a gear selector and a centre screen.";
     case 19:
         return "Put every setting in this menu back to its default and save.";
     case 20:
-        return "Hold LT and RT at a standstill to sit on Launch RPM, then release "
+        return "Hold LT and RT at a standstill to sit on Launch RPM, then "
+               "release "
                "the brake to go.";
     case 21:
         return "Target revs for launch control, as a share of the redline.";
@@ -94,7 +102,8 @@ inline const char* menuItemHelp(int item) {
         return "Size of the picture dials, 0.50 to 1.50. Only the image styles "
                "use it; the drawn gauges have their own footprint.";
     case 32:
-        return "Which corner the picture dials sit in. Applies to the Twin pair.";
+        return "Which corner the picture dials sit in. Applies to the Twin "
+               "pair.";
     case 26:
         return "Pad button that cycles the drive mode while driving.";
     case 27:

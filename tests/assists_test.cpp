@@ -5,17 +5,18 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 static drivingoverhaul::AssistInput input(float throttle, float speed,
-                                      float slip, float traction,
-                                      bool onGround, bool handbrake = false) {
+                                          float slip, float traction,
+                                          bool onGround,
+                                          bool handbrake = false) {
     drivingoverhaul::AssistInput in;
     in.throttle = throttle;
     in.speedMps = speed;

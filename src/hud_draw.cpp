@@ -86,9 +86,8 @@ void drawAssistChip(const char* name, int mode, float x, float y, float w,
     drawRect(x, y, metrics.edge, metrics.height, lit ? 0xFFC24BFF : accent);
     drawText(name, x + metrics.inset, y + metrics.textTop, metrics.textSize,
              lit ? 0xFFC24BFF : 0x93A1B2FF, 0);
-    drawText(assistShortName(mode), x + w - metrics.inset,
-             y + metrics.textTop, metrics.textSize,
-             lit ? 0xFFFFFFFF : accent, 2);
+    drawText(assistShortName(mode), x + w - metrics.inset, y + metrics.textTop,
+             metrics.textSize, lit ? 0xFFFFFFFF : accent, 2);
 }
 
 // The gauge corner's smaller chip: same colours and labels, so two of them fit a
@@ -192,8 +191,8 @@ void drawArcFill(const DrawPolyFn poly, float cx, float cy, float radius,
     }
 }
 
-void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
-                     float angle, float capRadius) {
+void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY,
+                     float radius, float angle, float capRadius) {
     drawNeedlePoly(poly, hubX, hubY, radius, angle, radius * 0.055f);
     drawNeedleHub(poly, hubX, hubY, capRadius);
 }

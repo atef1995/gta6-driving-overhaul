@@ -76,8 +76,10 @@ std::atomic<int> g_speedUnit{0};  // 0 auto, 1 km/h, 2 mph
 // read by every picture style.
 Placement g_devOffset[kSlotCount][kHudStyleCount];
 
-std::atomic<int> g_tcMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
-std::atomic<int> g_scMode{static_cast<int>(drivingoverhaul::AssistMode::Normal)};
+std::atomic<int> g_tcMode{
+    static_cast<int>(drivingoverhaul::AssistMode::Normal)};
+std::atomic<int> g_scMode{
+    static_cast<int>(drivingoverhaul::AssistMode::Normal)};
 
 using drivingoverhaul::viceHookExport;
 
@@ -112,23 +114,35 @@ bool useMetricSpeed() {
     return MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
 }
 
-int dialTexture() { return drivingoverhaul::cachedTexture(0, g_dialImagePath); }
+int dialTexture() {
+    return drivingoverhaul::cachedTexture(0, g_dialImagePath);
+}
 
-int clusterTexture() { return drivingoverhaul::cachedTexture(1, g_clusterImagePath); }
+int clusterTexture() {
+    return drivingoverhaul::cachedTexture(1, g_clusterImagePath);
+}
 
-int tachoTexture() { return drivingoverhaul::cachedTexture(2, g_tachoImagePath); }
+int tachoTexture() {
+    return drivingoverhaul::cachedTexture(2, g_tachoImagePath);
+}
 
-int amgTexture() { return drivingoverhaul::cachedTexture(3, g_amgImagePath); }
+int amgTexture() {
+    return drivingoverhaul::cachedTexture(3, g_amgImagePath);
+}
 
-int amg2Texture() { return drivingoverhaul::cachedTexture(4, g_amg2ImagePath); }
+int amg2Texture() {
+    return drivingoverhaul::cachedTexture(4, g_amg2ImagePath);
+}
 
 std::atomic<float> g_minRpm{drivingoverhaul::kDefaultConfig.minRpm};
 
 std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};
 
-std::atomic<float> g_throttleFloor{drivingoverhaul::kDefaultConfig.throttleFloor};
+std::atomic<float> g_throttleFloor{
+    drivingoverhaul::kDefaultConfig.throttleFloor};
 
-std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear};
+std::atomic<bool> g_holdFirstGear{
+    drivingoverhaul::kDefaultConfig.holdFirstGear};
 
 
 std::atomic<int> g_upshiftKey{VK_PRIOR};
@@ -205,7 +219,6 @@ std::atomic<bool> g_configDirty{false};
 std::atomic<bool> g_configLoaded{false};
 
 
-
 std::atomic<unsigned> g_telemetryModel{0};
 
 
@@ -253,8 +266,8 @@ const char* hudStyleName(int style) {
     // so the indices of the styles after it — and every dev_*_<style> key in an
     // existing INI — keep their meaning.
     static const char* const kNames[kHudStyleCount] = {
-        "Bar",   nullptr,       "Gauge",       "M5 dial",
-        "BMW M5 cluster", "M5 twin", "AMG dial", "AMG cluster"};
+        "Bar",     nullptr,    "Gauge",      "M5 dial", "BMW M5 cluster",
+        "M5 twin", "AMG dial", "AMG cluster"};
     return style >= 0 && style < kHudStyleCount ? kNames[style] : nullptr;
 }
 
@@ -328,7 +341,8 @@ const char* keyLabel(int key, char* buffer, std::size_t size) {
     const UINT scan = MapVirtualKeyA(static_cast<UINT>(key), MAPVK_VK_TO_VSC);
     if (scan != 0) {
         char name[64] = {};
-        if (GetKeyNameTextA(static_cast<LONG>(scan) << 16, name, sizeof(name)) > 0)
+        if (GetKeyNameTextA(static_cast<LONG>(scan) << 16, name, sizeof(name)) >
+            0)
             std::snprintf(buffer, size, "%s", name);
         else
             std::snprintf(buffer, size, "Key 0x%02X", key);
@@ -361,4 +375,3 @@ bool g_brakeHandbrakePulsed = false;
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
-

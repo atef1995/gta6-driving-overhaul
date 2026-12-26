@@ -5,12 +5,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 static bool near(float a, float b, float tol = 0.003f) {
@@ -18,11 +18,13 @@ static bool near(float a, float b, float tol = 0.003f) {
 }
 
 static float degOf(float kmh) {
-    return drivingoverhaul::dialNeedleAngle(kmh) * 180.0f / 3.1415926535f + 90.0f;
+    return drivingoverhaul::dialNeedleAngle(kmh) * 180.0f / 3.1415926535f +
+           90.0f;
 }
 
 static float degOfScale(const drivingoverhaul::DialScale& scale, float value) {
-    return drivingoverhaul::scaleAngle(scale, value) * 180.0f / 3.1415926535f + 90.0f;
+    return drivingoverhaul::scaleAngle(scale, value) * 180.0f / 3.1415926535f +
+           90.0f;
 }
 
 int main() {
@@ -60,13 +62,15 @@ int main() {
     // clockwise as the value rises.
     auto sweepIsClockwise = [](const DialScale& scale) {
         const float start = scaleAngle(scale, scale.points[0].value);
-        const float end = scaleAngle(scale, scale.points[scale.count - 1].value);
+        const float end =
+            scaleAngle(scale, scale.points[scale.count - 1].value);
         if (!(end > start))
             return false;
         float previous = start;
         const float maxValue = scale.points[scale.count - 1].value;
         for (int i = 1; i <= 40; ++i) {
-            const float a = scaleAngle(scale, maxValue * static_cast<float>(i) / 40.0f);
+            const float a =
+                scaleAngle(scale, maxValue * static_cast<float>(i) / 40.0f);
             if (a < previous)
                 return false;
             previous = a;

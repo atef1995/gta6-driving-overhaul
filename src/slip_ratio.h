@@ -21,8 +21,9 @@
 
 namespace drivingoverhaul {
 
-inline constexpr float kSlipDefaultTrigger = 0.06f;  // rpm outrunning speed by 6%
-inline constexpr float kSlipSeveritySpan = 0.20f;    // window rate at full cut
+inline constexpr float kSlipDefaultTrigger =
+    0.06f;                                         // rpm outrunning speed by 6%
+inline constexpr float kSlipSeveritySpan = 0.20f;  // window rate at full cut
 inline constexpr std::uint64_t kSlipDefaultWindowMs = 400;
 
 struct SlipRatioState {
@@ -63,10 +64,10 @@ inline float slipClamp01(float value) {
 
 // Returns the spin state and severity. Call it every frame; it re-anchors on its
 // own, so a spin that lasts seconds is reported on every window, not once.
-inline SlipResult updateSlipRatio(
-    SlipRatioState& state, const SlipRatioInput& in,
-    float trigger = kSlipDefaultTrigger,
-    std::uint64_t windowMs = kSlipDefaultWindowMs) {
+inline SlipResult
+updateSlipRatio(SlipRatioState& state, const SlipRatioInput& in,
+                float trigger = kSlipDefaultTrigger,
+                std::uint64_t windowMs = kSlipDefaultWindowMs) {
     SlipResult result;
 
     // Reverse, neutral and anything below first has no useful ratio.

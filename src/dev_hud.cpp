@@ -36,8 +36,8 @@ void drawDevHud() {
                   g_hoodOffsetSide.load(std::memory_order_relaxed),
                   g_hoodOffsetUp.load(std::memory_order_relaxed));
     drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
-    drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f, 0.011f,
-             0x93A1B2FF, 0);
+    drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f,
+             0.011f, 0x93A1B2FF, 0);
 
     const int style = g_hudStyle.load(std::memory_order_relaxed);
     int target = g_lampEditTarget.load(std::memory_order_relaxed);
@@ -51,11 +51,10 @@ void drawDevHud() {
     }
     const Placement* slot = devEditSlot(style, target);
     if (slot != nullptr) {
-        std::snprintf(line, sizeof(line),
-                      "%s %s  x %+.3f  y %+.3f  size %.2f  rot %+.1f",
-                      hudStyleName(style) != nullptr ? hudStyleName(style) : "-",
-                      devEditName(target), slot->x, slot->y, slot->size,
-                      slot->rot);
+        std::snprintf(
+            line, sizeof(line), "%s %s  x %+.3f  y %+.3f  size %.2f  rot %+.1f",
+            hudStyleName(style) != nullptr ? hudStyleName(style) : "-",
+            devEditName(target), slot->x, slot->y, slot->size, slot->rot);
         drawText(line, 0.032f, 0.092f, 0.012f, 0xFFFFFFFF, 0);
         drawText("T next  Arrows move  -/+ size  ,/. rotate", 0.032f, 0.112f,
                  0.011f, 0x93A1B2FF, 0);
@@ -87,13 +86,16 @@ void adjustManualGear(int direction) {
 
 void adjustHoodOffset(int axis, float delta) {
     if (axis == 0) {
-        const float value = clampValue(g_hoodOffsetForward.load() + delta, -1.0f, 3.0f);
+        const float value =
+            clampValue(g_hoodOffsetForward.load() + delta, -1.0f, 3.0f);
         g_hoodOffsetForward.store(value);
     } else if (axis == 1) {
-        const float value = clampValue(g_hoodOffsetSide.load() + delta, -1.0f, 1.0f);
+        const float value =
+            clampValue(g_hoodOffsetSide.load() + delta, -1.0f, 1.0f);
         g_hoodOffsetSide.store(value);
     } else {
-        const float value = clampValue(g_hoodOffsetUp.load() + delta, -0.5f, 1.5f);
+        const float value =
+            clampValue(g_hoodOffsetUp.load() + delta, -0.5f, 1.5f);
         g_hoodOffsetUp.store(value);
     }
     g_configDirty.store(true);

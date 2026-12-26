@@ -5,17 +5,19 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 using drivingoverhaul::HoodBoneSample;
 
-static Vector3 at(float x, float y) { return Vector3{x, y, 0.0f}; }
+static Vector3 at(float x, float y) {
+    return Vector3{x, y, 0.0f};
+}
 
 // Car facing +y: forward is (0, 1, 0), centre at the origin, so a sample's
 // forward position is simply its y.
@@ -47,12 +49,12 @@ int main() {
         CHECK(bone.mustBeForward == !isWindscreen);
     }
 
-    CHECK(drivingoverhaul::longitudinalOffset(at(0.0f, 1.2f), kCentre, kForward) ==
-          1.2f);
+    CHECK(drivingoverhaul::longitudinalOffset(at(0.0f, 1.2f), kCentre,
+                                              kForward) == 1.2f);
     CHECK(drivingoverhaul::longitudinalOffset(at(0.0f, -0.8f), kCentre,
                                               kForward) == -0.8f);
-    CHECK(drivingoverhaul::longitudinalOffset(at(3.0f, 0.0f), kCentre, kForward) ==
-          0.0f);
+    CHECK(drivingoverhaul::longitudinalOffset(at(3.0f, 0.0f), kCentre,
+                                              kForward) == 0.0f);
 
     // A front-engined car: the bonnet is the hood, its boot bone is the rear lid.
     const HoodBoneSample frontEngined[] = {

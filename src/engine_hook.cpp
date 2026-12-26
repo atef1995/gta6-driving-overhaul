@@ -19,10 +19,9 @@
 // This runs on the physics thread, so it only reads and writes plain fields and
 // atomics - never a native, which needs a game script fiber.
 // Hook state, written by the functions below and polled by the plugin shell.
-using GearboxUpdate = void (*)(void*, float, float, float, float,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t);
+using GearboxUpdate = void (*)(void*, float, float, float, float, uint64_t,
+                               uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                               uint64_t, uint64_t, uint64_t);
 
 GearboxUpdate g_original = nullptr;
 void* g_target = nullptr;
@@ -47,10 +46,9 @@ constexpr int kLowestOffset = 0xdc;
 constexpr int kReverseOffset = 0xe4;
 constexpr int kRatiosOffset = 0x28;
 
-using GearboxUpdate = void (*)(void*, float, float, float, float,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t);
+using GearboxUpdate = void (*)(void*, float, float, float, float, uint64_t,
+                               uint64_t, uint64_t, uint64_t, uint64_t, uint64_t,
+                               uint64_t, uint64_t, uint64_t);
 
 
 struct Candidate {
@@ -65,20 +63,15 @@ void* g_playerGearbox = nullptr;
 void* g_manualGearbox = nullptr;
 uint64_t g_lastHoldLog = 0;
 
-template <typename T>
-T loadValue(const void* base, int offset) {
+template <typename T> T loadValue(const void* base, int offset) {
     T value;
-    std::memcpy(&value,
-                static_cast<const unsigned char*>(base) + offset,
+    std::memcpy(&value, static_cast<const unsigned char*>(base) + offset,
                 sizeof(T));
     return value;
 }
 
-template <typename T>
-void storeValue(void* base, int offset, T value) {
-    std::memcpy(static_cast<unsigned char*>(base) + offset,
-                &value,
-                sizeof(T));
+template <typename T> void storeValue(void* base, int offset, T value) {
+    std::memcpy(static_cast<unsigned char*>(base) + offset, &value, sizeof(T));
 }
 
 bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
@@ -180,8 +173,8 @@ bool readRatio(void* gearbox, int index, float& ratio) {
     return std::isfinite(ratio) && ratio > 0.0f;
 }
 
-bool safeDownshift(void* gearbox, int engaged, int target,
-                   float engineSpeed, float redline) {
+bool safeDownshift(void* gearbox, int engaged, int target, float engineSpeed,
+                   float redline) {
     float currentRatio = 0.0f;
     float targetRatio = 0.0f;
     if (!readRatio(gearbox, engaged, currentRatio) ||
@@ -195,11 +188,10 @@ bool safeDownshift(void* gearbox, int engaged, int target,
     return after <= 1.15f * redline;
 }
 
-void hookGearbox(void* gearbox, float throttle, float idle,
-                 float redline, float engineSpeed,
-                 uint64_t arg6, uint64_t arg7, uint64_t arg8,
-                 uint64_t arg9, uint64_t arg10, uint64_t arg11,
-                 uint64_t arg12, uint64_t arg13, uint64_t arg14) {
+void hookGearbox(void* gearbox, float throttle, float idle, float redline,
+                 float engineSpeed, uint64_t arg6, uint64_t arg7, uint64_t arg8,
+                 uint64_t arg9, uint64_t arg10, uint64_t arg11, uint64_t arg12,
+                 uint64_t arg13, uint64_t arg14) {
     int savedHighest = 0;
     int savedLowest = 0;
     bool patchedHighest = false;
@@ -215,8 +207,9 @@ void hookGearbox(void* gearbox, float throttle, float idle,
         const bool cut = engaged != wanted ||
                          (redline > 0.0f && engineSpeed >= 0.95f * redline);
 
-        const bool player = seeGearbox(
-            gearbox, throttle, g_rightTrigger.load(std::memory_order_relaxed), cut);
+        const bool player =
+            seeGearbox(gearbox, throttle,
+                       g_rightTrigger.load(std::memory_order_relaxed), cut);
 
         if (player && g_inVehicle.load(std::memory_order_relaxed)) {
             const int mode = g_mode.load(std::memory_order_relaxed);
@@ -249,7 +242,8 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                     manual = first;
 
                 if (manual < engaged && !cut &&
-                    !safeDownshift(gearbox, engaged, manual, engineSpeed, redline)) {
+                    !safeDownshift(gearbox, engaged, manual, engineSpeed,
+                                   redline)) {
                     manual = engaged;
                     g_manualRefused.store(true, std::memory_order_relaxed);
                 }
@@ -277,8 +271,10 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                 drivingoverhaul::ShiftConfig config;
                 config.minRpm = g_minRpm.load(std::memory_order_relaxed);
                 config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
-                config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
-                config.holdFirstGear = g_holdFirstGear.load(std::memory_order_relaxed);
+                config.throttleFloor =
+                    g_throttleFloor.load(std::memory_order_relaxed);
+                config.holdFirstGear =
+                    g_holdFirstGear.load(std::memory_order_relaxed);
 
                 // A car that is still at idle is engaging its clutch from a
                 // standstill; leave that alone regardless of the gear setting.
@@ -295,7 +291,8 @@ void hookGearbox(void* gearbox, float throttle, float idle,
                         g_lastHoldLog = now;
                         char message[160];
                         std::snprintf(message, sizeof(message),
-                                      "Driving Overhaul: hold gear=%d rpm=%.2f throttle=%.2f",
+                                      "Driving Overhaul: hold gear=%d rpm=%.2f "
+                                      "throttle=%.2f",
                                       engaged, rpmShare, throttle);
                         logLine(message);
                     }
@@ -305,8 +302,8 @@ void hookGearbox(void* gearbox, float throttle, float idle,
     }
 
     if (g_original != nullptr) {
-        g_original(gearbox, throttle, idle, redline, engineSpeed,
-                   arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14);
+        g_original(gearbox, throttle, idle, redline, engineSpeed, arg6, arg7,
+                   arg8, arg9, arg10, arg11, arg12, arg13, arg14);
     }
 
     // Put the game's own limits back before the drivetrain update reads them.
@@ -329,12 +326,12 @@ bool installHook() {
         return false;
 
     auto* target = static_cast<unsigned char*>(base) + kGearboxUpdateRva;
-    static const unsigned char prologue[8] = {
-        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54
-    };
+    static const unsigned char prologue[8] = {0x41, 0x57, 0x41, 0x56,
+                                              0x41, 0x55, 0x41, 0x54};
 
     if (std::memcmp(target, prologue, sizeof(prologue)) != 0) {
-        logLine("Driving Overhaul: gearbox prologue mismatch; hook not installed");
+        logLine(
+            "Driving Overhaul: gearbox prologue mismatch; hook not installed");
         return false;
     }
 
@@ -343,8 +340,7 @@ bool installHook() {
         return false;
     }
 
-    if (MH_CreateHook(target,
-                      reinterpret_cast<LPVOID>(&hookGearbox),
+    if (MH_CreateHook(target, reinterpret_cast<LPVOID>(&hookGearbox),
                       reinterpret_cast<LPVOID*>(&g_original)) != MH_OK) {
         MH_Uninitialize();
         logLine("Driving Overhaul: MH_CreateHook failed");
@@ -367,7 +363,8 @@ bool installHook() {
 
     char message[160];
     std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: gearbox hook installed (original %p)", g_original);
+                  "Driving Overhaul: gearbox hook installed (original %p)",
+                  g_original);
     logLine(message);
 
     g_target = target;
@@ -385,7 +382,6 @@ void removeHook() {
     MH_Uninitialize();
     logLine("Driving Overhaul: gearbox hook removed");
 }
-
 
 
 }  // namespace drivingoverhaul

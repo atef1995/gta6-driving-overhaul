@@ -58,7 +58,8 @@ void openTelemetry() {
     // Compare the whole line, not a prefix: an older build's header is a prefix
     // of this one, and a prefix test happily accepts it.
     std::string expected(drivingoverhaul::kTelemetryHeader);
-    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r'))
+    while (!expected.empty() &&
+           (expected.back() == '\n' || expected.back() == '\r'))
         expected.pop_back();
     while (!firstLine.empty() && (firstLine.back() == '\r'))
         firstLine.pop_back();
@@ -73,8 +74,8 @@ void openTelemetry() {
 
 void writeTelemetry(Entity vehicle, float speed, float slip,
                     const drivingoverhaul::AssistOutput& assist,
-                    std::uint32_t model, int gear, int firstGear,
-                    int tc, int sc, bool wheelspin) {
+                    std::uint32_t model, int gear, int firstGear, int tc,
+                    int sc, bool wheelspin) {
     if (!g_telemetryEnabled.load(std::memory_order_relaxed)) {
         closeTelemetry();
         return;
@@ -118,4 +119,6 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
 // This is the same signal Manual-6 uses; it is distinctive at part throttle.
 
 
-void setTelemetryPath(const char* path) { g_telemetryPath = path; }
+void setTelemetryPath(const char* path) {
+    g_telemetryPath = path;
+}

@@ -19,16 +19,16 @@ std::string httpGetLatestRelease() {
     constexpr wchar_t kPath[] =
         L"/repos/atef1995/gta6-driving-overhaul/releases/latest";
 
-    HINTERNET session = WinHttpOpen(
-        L"DrivingOverhaul/0.1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
-        WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
+    HINTERNET session =
+        WinHttpOpen(L"DrivingOverhaul/0.1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY,
+                    WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0);
     if (!session)
         return {};
 
     WinHttpSetTimeouts(session, 1500, 1500, 1500, 1500);
 
-    HINTERNET connection = WinHttpConnect(session, kHost,
-                                          INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET connection =
+        WinHttpConnect(session, kHost, INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (!connection) {
         WinHttpCloseHandle(session);
         return {};
@@ -47,9 +47,8 @@ std::string httpGetLatestRelease() {
     WinHttpSetOption(request, WINHTTP_OPTION_REDIRECT_POLICY, &redirects,
                      sizeof(redirects));
 
-    const wchar_t* headers =
-        L"User-Agent: DrivingOverhaul\r\n"
-        L"Accept: application/vnd.github+json\r\n";
+    const wchar_t* headers = L"User-Agent: DrivingOverhaul\r\n"
+                             L"Accept: application/vnd.github+json\r\n";
     std::string body;
     if (WinHttpSendRequest(request, headers, static_cast<DWORD>(-1L),
                            WINHTTP_NO_REQUEST_DATA, 0, 0, 0) &&

@@ -6,12 +6,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 int main() {
@@ -52,9 +52,8 @@ int main() {
     // The line count is capped, and text past the cap is dropped rather than
     // overflowing the tooltip.
     {
-        const int capped =
-            wrapHelp("one two three four five six seven eight nine ten", lines, 2,
-                     12);
+        const int capped = wrapHelp(
+            "one two three four five six seven eight nine ten", lines, 2, 12);
         CHECK(capped == 2);
         for (int i = 0; i < capped; ++i)
             CHECK(std::strlen(lines[i]) <= 12);

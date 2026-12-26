@@ -4,12 +4,12 @@
 
 static int failures = 0;
 
-#define CHECK(expr)                                                        \
-    do {                                                                   \
-        if (!(expr)) {                                                     \
-            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);    \
-            ++failures;                                                    \
-        }                                                                  \
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
     } while (0)
 
 static drivingoverhaul::LaunchInput input(bool enabled, bool inVehicle,
@@ -28,8 +28,8 @@ static drivingoverhaul::LaunchInput input(bool enabled, bool inVehicle,
 }
 
 int main() {
-    using drivingoverhaul::LaunchState;
     using drivingoverhaul::computeLaunch;
+    using drivingoverhaul::LaunchState;
 
     // Feature off, or not in a car: never touch torque.
     auto off = computeLaunch(input(false, true, 1.0f, 1.0f, 0.0f, 0.6f), 0);
@@ -51,55 +51,48 @@ int main() {
     CHECK(armed.powerScale == 1.0f);
 
     // At the target: holding, fuel cut. now=0 is inside the crackle window.
-    auto holding =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f), 0,
-                      LaunchState::Armed);
+    auto holding = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f), 0,
+                                 LaunchState::Armed);
     CHECK(holding.state == LaunchState::Holding);
     CHECK(holding.powerScale == 0.0f);
     CHECK(holding.pop);
 
     // Between windows the limiter alone still cuts once the target is reached.
-    auto limiter =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f), 100,
-                      LaunchState::Holding);
+    auto limiter = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f),
+                                 100, LaunchState::Holding);
     CHECK(limiter.state == LaunchState::Holding);
     CHECK(limiter.powerScale == 0.0f);
     CHECK(!limiter.pop);
 
     // Inside the hold band but under the target: crackle cut inside the window,
     // free revving outside it.
-    auto bandPop =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.57f), 10,
-                      LaunchState::Holding);
+    auto bandPop = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.57f), 10,
+                                 LaunchState::Holding);
     CHECK(bandPop.state == LaunchState::Holding);
     CHECK(bandPop.powerScale == 0.0f);
     CHECK(bandPop.pop);
 
-    auto bandFree =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.57f), 100,
-                      LaunchState::Holding);
+    auto bandFree = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.57f),
+                                  100, LaunchState::Holding);
     CHECK(bandFree.state == LaunchState::Holding);
     CHECK(bandFree.powerScale == 1.0f);
     CHECK(!bandFree.pop);
 
     // Releasing LT (brake) while RT (throttle) is still held launches the car.
-    auto launched =
-        computeLaunch(input(true, true, 1.0f, 0.0f, 0.0f, 0.60f), 0,
-                      LaunchState::Holding);
+    auto launched = computeLaunch(input(true, true, 1.0f, 0.0f, 0.0f, 0.60f), 0,
+                                  LaunchState::Holding);
     CHECK(launched.state == LaunchState::Launched);
     CHECK(launched.powerScale == 1.0f);
 
     // Launch also works from the armed (below-target) state.
-    auto launchedEarly =
-        computeLaunch(input(true, true, 1.0f, 0.0f, 1.0f, 0.35f), 0,
-                      LaunchState::Armed);
+    auto launchedEarly = computeLaunch(
+        input(true, true, 1.0f, 0.0f, 1.0f, 0.35f), 0, LaunchState::Armed);
     CHECK(launchedEarly.state == LaunchState::Launched);
     CHECK(launchedEarly.powerScale == 1.0f);
 
     // The launch keeps full power while throttle is held and the car is slow.
-    auto launching =
-        computeLaunch(input(true, true, 1.0f, 0.0f, 2.0f, 0.80f), 0,
-                      LaunchState::Launched);
+    auto launching = computeLaunch(input(true, true, 1.0f, 0.0f, 2.0f, 0.80f),
+                                   0, LaunchState::Launched);
     CHECK(launching.state == LaunchState::Launched);
     CHECK(launching.powerScale == 1.0f);
 
@@ -134,16 +127,14 @@ int main() {
     CHECK(done.powerScale == 1.0f);
 
     // Releasing RT first cancels the launch.
-    auto cancelled =
-        computeLaunch(input(true, true, 0.0f, 1.0f, 0.0f, 0.60f), 0,
-                      LaunchState::Holding);
+    auto cancelled = computeLaunch(input(true, true, 0.0f, 1.0f, 0.0f, 0.60f),
+                                   0, LaunchState::Holding);
     CHECK(cancelled.state == LaunchState::Cancelled);
     CHECK(cancelled.powerScale == 1.0f);
 
     // Cancelled stays latched while the brake is held.
-    auto stillCancelled =
-        computeLaunch(input(true, true, 0.0f, 1.0f, 0.0f, 0.20f), 0,
-                      LaunchState::Cancelled);
+    auto stillCancelled = computeLaunch(
+        input(true, true, 0.0f, 1.0f, 0.0f, 0.20f), 0, LaunchState::Cancelled);
     CHECK(stillCancelled.state == LaunchState::Cancelled);
 
     // Releasing the brake clears the latch.
@@ -152,9 +143,8 @@ int main() {
     CHECK(cleared.state == LaunchState::Idle);
 
     // Pressing RT again after a cancel re-arms instead of launching.
-    auto rearmed =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.30f), 0,
-                      LaunchState::Cancelled);
+    auto rearmed = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.30f), 0,
+                                 LaunchState::Cancelled);
     CHECK(rearmed.state == LaunchState::Armed);
 
     // Garbage inputs must not arm the system.
@@ -167,13 +157,11 @@ int main() {
     // Custom target respected.
     drivingoverhaul::LaunchConfig high;
     high.targetRpm = 0.75f;
-    auto highArmed =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f), 1000,
-                      LaunchState::Armed, high);
+    auto highArmed = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.60f),
+                                   1000, LaunchState::Armed, high);
     CHECK(highArmed.state == LaunchState::Armed);
-    auto highHolding =
-        computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.75f), 1000,
-                      LaunchState::Holding, high);
+    auto highHolding = computeLaunch(input(true, true, 1.0f, 1.0f, 0.0f, 0.75f),
+                                     1000, LaunchState::Holding, high);
     CHECK(highHolding.state == LaunchState::Holding);
     CHECK(highHolding.powerScale == 0.0f);
 

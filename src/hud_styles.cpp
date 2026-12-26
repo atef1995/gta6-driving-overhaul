@@ -40,15 +40,15 @@ void drawGaugeHud() {
     // gear letter is unknown.
     const bool gearKnown = engaged >= 0 && first >= 0;
 
-    const float rpm = clampValue(
-        g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
     const bool metric = useMetricSpeed();
     const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
 
-    const uint32_t accent = mode == kModeManual
-                                ? 0x00B4FFFF
-                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
+    const uint32_t accent =
+        mode == kModeManual ? 0x00B4FFFF
+                            : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
     const char* modeName = mode == kModeManual
                                ? "MANUAL"
                                : (mode == kModeSport ? "SPORT" : "NORMAL");
@@ -73,7 +73,9 @@ void drawGaugeHud() {
     const float ry = 0.076f;
     const float rx = ry / kAspect;
 
-    auto angleAt = [&](float t) { return (kStart + t * kSweep) * kPi / 180.0f; };
+    auto angleAt = [&](float t) {
+        return (kStart + t * kSweep) * kPi / 180.0f;
+    };
     auto px = [&](float a, float s) { return cx + std::cos(a) * rx * s; };
     auto py = [&](float a, float s) { return cy + std::sin(a) * ry * s; };
 
@@ -89,8 +91,8 @@ void drawGaugeHud() {
         float points[48];
         const int n = 20;
         for (int i = 0; i < n; ++i) {
-            const float a = 2.0f * kPi * static_cast<float>(i) /
-                            static_cast<float>(n);
+            const float a =
+                2.0f * kPi * static_cast<float>(i) / static_cast<float>(n);
             points[i * 2] = dx + std::cos(a) * radius;
             points[i * 2 + 1] = dy + std::sin(a) * radius * kAspect;
         }
@@ -154,23 +156,22 @@ void drawGaugeHud() {
     disc(cx, cy, 0.0034f, accent);
 
     char gearText[8] = {};
-    gearLabel(mode, engaged, first, gearKnown,
-                               GearFormat::FloorNumber, gearText,
-                               sizeof(gearText));
+    gearLabel(mode, engaged, first, gearKnown, GearFormat::FloorNumber,
+              gearText, sizeof(gearText));
 
     drawStyledText(gearText, cx, y + 0.170f, 0.026f, 0xFFFFFFFF, 1, 2);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
     drawStyledText(speedText, cx, y + 0.198f, 0.0115f, 0xF2F6FFFF, 1, 3);
-    drawStyledText(metric ? "KM/H" : "MPH", cx, y + 0.210f, 0.0060f,
-                   0x93A1B2FF, 1, 3);
+    drawStyledText(metric ? "KM/H" : "MPH", cx, y + 0.210f, 0.0060f, 0x93A1B2FF,
+                   1, 3);
 
     drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + 0.006f,
                  y + h - 0.021f, 0.034f,
                  g_tcCutting.load(std::memory_order_relaxed));
-    drawTinyChip("SC", g_scMode.load(std::memory_order_relaxed),
-                 x + w - 0.040f, y + h - 0.021f, 0.034f,
+    drawTinyChip("SC", g_scMode.load(std::memory_order_relaxed), x + w - 0.040f,
+                 y + h - 0.021f, 0.034f,
                  g_scCutting.load(std::memory_order_relaxed));
 
     const int launchState = g_launchState.load(std::memory_order_relaxed);
@@ -178,11 +179,10 @@ void drawGaugeHud() {
         launchState == static_cast<int>(LaunchState::Holding) ||
         launchState == static_cast<int>(LaunchState::Launched)) {
         drawStyledText("LC", cx, y + h - 0.0195f, 0.0062f,
-                           launchState == static_cast<int>(
-                                               LaunchState::Launched)
-                               ? 0x32D74BFF
-                               : 0xFF8C00FF,
-                           1, 3);
+                       launchState == static_cast<int>(LaunchState::Launched)
+                           ? 0x32D74BFF
+                           : 0xFF8C00FF,
+                       1, 3);
     }
 }
 
@@ -200,7 +200,8 @@ void drawImageGauge() {
         static bool loggedImage = false;
         if (!loggedImage) {
             loggedImage = true;
-            logLine("Driving Overhaul: Image style has no texture, nothing drawn");
+            logLine(
+                "Driving Overhaul: Image style has no texture, nothing drawn");
         }
         return;
     }
@@ -251,9 +252,8 @@ void drawImageGauge() {
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
     char gearText[8] = {};
-    gearLabel(mode, engaged, first, gearKnown,
-                               GearFormat::DriveMode, gearText,
-                               sizeof(gearText));
+    gearLabel(mode, engaged, first, gearKnown, GearFormat::DriveMode, gearText,
+              sizeof(gearText));
     const float lcdY = y + hImg * 0.760f;
     drawStyledText(gearText, x + w * 0.375f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
@@ -264,8 +264,7 @@ void drawImageGauge() {
     const unsigned long long nowMs = GetTickCount64();
     auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
                        float atX) {
-        const AssistTag tag = assistTag(
-            assistModeFromInt(assistMode), cutting);
+        const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
         const Placement& lamp = lampOffsetFor(name, kStyleImage);
@@ -293,8 +292,7 @@ void drawImageGauge() {
         launchState == static_cast<int>(LaunchState::Holding) ||
         launchState == static_cast<int>(LaunchState::Launched)) {
         drawText("LC", x + w * 0.500f, y + hImg * 0.716f, 0.0078f,
-                 launchState == static_cast<int>(
-                                      LaunchState::Launched)
+                 launchState == static_cast<int>(LaunchState::Launched)
                      ? 0x32D74BFF
                      : 0xFF8C00FF,
                  1);
@@ -312,8 +310,8 @@ void drawClusterHud() {
         static bool loggedCluster = false;
         if (!loggedCluster) {
             loggedCluster = true;
-            logLine(
-                "Driving Overhaul: Cluster style has no texture, nothing drawn");
+            logLine("Driving Overhaul: Cluster style has no texture, nothing "
+                    "drawn");
         }
         return;
     }
@@ -364,23 +362,19 @@ void drawClusterHud() {
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
     needle(kSlotNeedle1, 0.43360f, 0.38740f, 0.160f,
-           scaleAngle(kClusterSpeed, mph),
-           0.0016f, 0.0200f);
+           scaleAngle(kClusterSpeed, mph), 0.0016f, 0.0200f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     needle(kSlotNeedle2, 0.81930f, 0.38740f, 0.160f,
-           scaleAngle(kClusterRpm,
-                                       rpm * kClusterRpmMax),
-           0.0016f, 0.0200f);
+           scaleAngle(kClusterRpm, rpm * kClusterRpmMax), 0.0016f, 0.0200f);
 
     // Fuel gauge on the left. Coolant has no source on this build and this
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
         needle(kSlotNeedle3, 0.11380f, 0.38740f, 0.095f,
-               scaleAngle(kClusterFuel, fuel),
-               0.0011f, 0.0120f);
+               scaleAngle(kClusterFuel, fuel), 0.0011f, 0.0120f);
 
     // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
     // is on. This artwork has no printed arrows, so they go either side of the
@@ -394,9 +388,8 @@ void drawClusterHud() {
                        0x2FFF6AFF, 1, 3);
 
     char gearText[8] = {};
-    gearLabel(mode, engaged, first, gearKnown,
-                               GearFormat::DriveMode, gearText,
-                               sizeof(gearText));
+    gearLabel(mode, engaged, first, gearKnown, GearFormat::DriveMode, gearText,
+              sizeof(gearText));
     drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.885f, 0.011f,
                    0xFFC078FF, 1, 3);
 
@@ -416,14 +409,13 @@ void drawClusterHud() {
         formatClock(clockText, sizeof(clockText));
         const Placement& place = g_devOffset[kSlotClock][kStyleCluster];
         drawStyledText(clockText, x + w * 0.450f + place.x,
-                       y + hImg * 0.912f + place.y,
-                       0.010f * place.size, 0xFFC078FF, 1, 3);
+                       y + hImg * 0.912f + place.y, 0.010f * place.size,
+                       0xFFC078FF, 1, 3);
     }
 
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
                            float atX) {
-        const AssistTag tag = assistTag(
-            assistModeFromInt(assistMode), cutting);
+        const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
         const Placement& lamp = lampOffsetFor(name, kStyleCluster);
@@ -433,8 +425,7 @@ void drawClusterHud() {
         // Same baseline as the gear and the fuel percentage: the middle block of
         // the strip sits at the same height as its two end blocks.
         drawStyledText(label, x + w * atX + lamp.x, y + hImg * 0.885f + lamp.y,
-                       0.0075f * lamp.size,
-                       assistTagColour(tag, flash), 1, 3);
+                       0.0075f * lamp.size, assistTagColour(tag, flash), 1, 3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
                 g_tcCutting.load(std::memory_order_relaxed), 0.420f);
@@ -471,8 +462,8 @@ void drawTwinHud() {
     const bool gearKnown = engaged >= 0 && first >= 0;
 
     constexpr float kAspect = kDialAspect;
-    const float scale = clampValue(g_twinScale.load(std::memory_order_relaxed),
-                                  0.50f, 1.50f);
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
     const float dialW = 0.16f * scale;
     const float dialH = dialW * kAspect;
     const float gapX = 0.004f * scale;
@@ -494,21 +485,18 @@ void drawTwinHud() {
         const float hubY = y + dialH * hubFy + place.y;
         (void)halfWidth;
         (void)hubFrac;
-        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac * place.size, angle,
-                        dialW * 0.0600f);
+        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac * place.size,
+                        angle, dialW * 0.0600f);
     };
 
-    const float kmh =
-        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    const float kmh = g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
     needle(kSlotNeedle1, leftX, 0.49960f, 0.49520f, 0.360f,
            dialNeedleAngle(kmh), 0.0022f, 0.0600f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     needle(kSlotNeedle2, rightX, 0.49960f, 0.49520f, 0.350f,
-           scaleAngle(kClusterRpm,
-                                       rpm * kClusterRpmMax),
-           0.0022f, 0.0620f);
+           scaleAngle(kClusterRpm, rpm * kClusterRpmMax), 0.0022f, 0.0620f);
 
     // Fuel in the tacho's LCD window. Unknown reads as two dashes rather than a
     // number nobody can trust.
@@ -537,9 +525,8 @@ void drawTwinHud() {
     // reading "TC OFF" / "SC OFF" when switched off.
     const int mode = g_mode.load(std::memory_order_relaxed);
     char gearText[8] = {};
-    gearLabel(mode, engaged, first, gearKnown,
-                               GearFormat::DriveMode, gearText,
-                               sizeof(gearText));
+    gearLabel(mode, engaged, first, gearKnown, GearFormat::DriveMode, gearText,
+              sizeof(gearText));
     const float lcdY = y + dialH * 0.760f;
     drawStyledText(gearText, leftX + dialW * 0.375f, lcdY, 0.0155f * scale,
                    0xFFC078FF, 1, 3);
@@ -547,8 +534,7 @@ void drawTwinHud() {
     const unsigned long long nowMs = GetTickCount64();
     auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
                        float atX) {
-        const AssistTag tag = assistTag(
-            assistModeFromInt(assistMode), cutting);
+        const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
         const Placement& lamp = lampOffsetFor(name, kStyleTwin);
@@ -577,7 +563,8 @@ void drawAmgHud() {
         static bool loggedAmg = false;
         if (!loggedAmg) {
             loggedAmg = true;
-            logLine("Driving Overhaul: AMG style has no texture, nothing drawn");
+            logLine(
+                "Driving Overhaul: AMG style has no texture, nothing drawn");
         }
         return;
     }
@@ -592,8 +579,7 @@ void drawAmgHud() {
         hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
     drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
 
-    const float kmh =
-        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    const float kmh = g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
 
@@ -618,11 +604,8 @@ void drawAmgHud() {
                         anchor.y + hImg * 0.4990f + place.y,
                         w * 0.195f * place.size, angle, w * 0.020f);
     };
-    needle(kSlotNeedle1, 0.2383f,
-           scaleAngle(kAmgSpeed, kmh));
-    needle(kSlotNeedle2, 0.7607f,
-           scaleAngle(kAmgRpm,
-                                       rpm * kAmgRpmMax));
+    needle(kSlotNeedle1, 0.2383f, scaleAngle(kAmgSpeed, kmh));
+    needle(kSlotNeedle2, 0.7607f, scaleAngle(kAmgRpm, rpm * kAmgRpmMax));
 
     // The artwork has no LCD, so the gear field every other picture style shows
     // (D / S / M1 — the drive mode and the gear in one readout) is drawn inside
@@ -632,8 +615,7 @@ void drawAmgHud() {
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
     char gearText[8] = {};
     gearLabel(mode, engaged, first, engaged >= 0 && first >= 0,
-                               GearFormat::DriveMode, gearText,
-                               sizeof(gearText));
+              GearFormat::DriveMode, gearText, sizeof(gearText));
     const Placement& gearSlot = g_devOffset[kSlotGear][kStyleAmg];
     drawStyledText(gearText, anchor.x + w * 0.7607f + gearSlot.x,
                    anchor.y + hImg * 0.6000f + gearSlot.y,
@@ -651,7 +633,8 @@ void drawAmg2Hud() {
         static bool loggedAmg2 = false;
         if (!loggedAmg2) {
             loggedAmg2 = true;
-            logLine("Driving Overhaul: AMG2 style has no texture, nothing drawn");
+            logLine(
+                "Driving Overhaul: AMG2 style has no texture, nothing drawn");
         }
         return;
     }
@@ -666,8 +649,7 @@ void drawAmg2Hud() {
         hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
     drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
 
-    const float kmh =
-        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    const float kmh = g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
 
@@ -693,11 +675,9 @@ void drawAmg2Hud() {
                        anchor.y + hImg * hubFy + place.y, radius, angle,
                        radius * 0.055f);
     };
-    needle(kSlotNeedle1, 0.1956f, 0.4614f,
-           scaleAngle(kAmg2Speed, kmh));
+    needle(kSlotNeedle1, 0.1956f, 0.4614f, scaleAngle(kAmg2Speed, kmh));
     needle(kSlotNeedle2, 0.8233f, 0.5155f,
-           scaleAngle(kAmg2Rpm,
-                                       rpm * kAmgRpmMax));
+           scaleAngle(kAmg2Rpm, rpm * kAmgRpmMax));
 
     // The printed selector, measured off the artwork: R at the top of the cross,
     // D at the bottom, S and P either side of N.
@@ -744,9 +724,8 @@ void drawAmg2Hud() {
     // already say it with the ringed selector letter.
     if (mode == kModeManual && gearKnown) {
         char gearText[8] = {};
-        gearLabel(mode, engaged, first, true,
-                                   GearFormat::DriveMode, gearText,
-                                   sizeof(gearText));
+        gearLabel(mode, engaged, first, true, GearFormat::DriveMode, gearText,
+                  sizeof(gearText));
         const Placement& gear = g_devOffset[kSlotGear][kStyleAmg2];
         drawStyledText(gearText, anchor.x + w * 0.500f + gear.x,
                        anchor.y + hImg * 0.355f + gear.y,
@@ -772,8 +751,7 @@ void drawAmg2Hud() {
     {
         char speedText[16] = {};
         std::snprintf(speedText, sizeof(speedText), "%.0f",
-                      g_telemetrySpeed.load(std::memory_order_relaxed) *
-                          3.6f);
+                      g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f);
         const Placement& place = g_devOffset[kSlotSpeed][kStyleAmg2];
         drawStyledText(speedText, anchor.x + w * 0.505f + place.x,
                        anchor.y + hImg * 0.175f + place.y,
@@ -798,15 +776,14 @@ void drawAmg2Hud() {
     const unsigned long long nowMs = GetTickCount64();
     auto screenLamp = [&](const char* name, int assistMode, bool cutting,
                           float atX) {
-        const AssistTag tag = assistTag(
-            assistModeFromInt(assistMode), cutting);
+        const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
         char label[12] = {};
         std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
         const bool flash = lampFlashOn(nowMs);
-        const uint32_t colour = assistTagColour(
-            tag, flash, kLampOffColourBright);
+        const uint32_t colour =
+            assistTagColour(tag, flash, kLampOffColourBright);
         const Placement& offset = lampOffsetFor(name, kStyleAmg2);
         drawStyledText(label, anchor.x + w * atX + offset.x,
                        anchor.y + hImg * 0.150f + offset.y,
@@ -832,7 +809,8 @@ void drawBarHud() {
     // gear letter is unknown.
     const bool gearKnown = engaged >= 0 && first >= 0;
 
-    const float rpm = clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float throttle = clampValue(
         g_telemetryThrottle.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
@@ -850,9 +828,9 @@ void drawBarHud() {
     const bool flashOn = now < flashUntil && ((now / 70) % 2 == 0);
     const bool flashing = now < flashUntil;
 
-    const uint32_t accent = mode == kModeManual
-                                ? 0x00B4FFFF
-                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
+    const uint32_t accent =
+        mode == kModeManual ? 0x00B4FFFF
+                            : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
     const char* modeName = mode == kModeManual
                                ? "MANUAL"
                                : (mode == kModeSport ? "SPORT" : "NORMAL");
@@ -874,14 +852,11 @@ void drawBarHud() {
         launchState == static_cast<int>(LaunchState::Holding) ||
                 launchState == static_cast<int>(LaunchState::Launched)
             ? 2
-            : (launchState ==
-                       static_cast<int>(LaunchState::Armed)
+            : (launchState == static_cast<int>(LaunchState::Armed)
                    ? 1
-                   : (launchState ==
-                                  static_cast<int>(
-                                      LaunchState::Disabled) ||
-                              launchState == static_cast<int>(
-                                                 LaunchState::Cancelled)
+                   : (launchState == static_cast<int>(LaunchState::Disabled) ||
+                              launchState ==
+                                  static_cast<int>(LaunchState::Cancelled)
                           ? 3
                           : 0)),
         x + w - 0.014f - 0.156f, y + 0.009f, 0.048f);
@@ -894,19 +869,17 @@ void drawBarHud() {
     drawRect(x + 0.014f, y + 0.031f, w - 0.028f, 0.001f, 0x2B2E33FF);
 
     char gearText[8] = {};
-    gearLabel(mode, engaged, first, gearKnown,
-                               GearFormat::FloorNumber, gearText,
-                               sizeof(gearText));
+    gearLabel(mode, engaged, first, gearKnown, GearFormat::FloorNumber,
+              gearText, sizeof(gearText));
 
     drawText("GEAR", x + 0.014f, y + 0.037f, 0.008f, 0x93A1B2FF, 0);
     drawText(gearText, x + 0.014f, y + 0.045f, 0.048f, 0xFFFFFFFF, 0);
 
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    drawText(speedText, x + w - 0.014f, y + 0.040f, 0.024f,
-             0xFFFFFFFF, 2);
-    drawText(metric ? "KM/H" : "MPH", x + w - 0.014f, y + 0.066f,
-             0.008f, 0x93A1B2FF, 2);
+    drawText(speedText, x + w - 0.014f, y + 0.040f, 0.024f, 0xFFFFFFFF, 2);
+    drawText(metric ? "KM/H" : "MPH", x + w - 0.014f, y + 0.066f, 0.008f,
+             0x93A1B2FF, 2);
 
     const int segments = 24;
     const float barX = x + 0.014f;
@@ -934,15 +907,16 @@ void drawBarHud() {
             on = 0xFF8C00FF;
         }
         const uint32_t colour = i < lit ? on : 0x262626FF;
-        drawRect(barX + static_cast<float>(i) * (segmentW + gap),
-                 barY, segmentW, 0.010f, colour);
+        drawRect(barX + static_cast<float>(i) * (segmentW + gap), barY,
+                 segmentW, 0.010f, colour);
     }
 
     drawText("THR", barX, barY + 0.019f, 0.009f, 0x93A1B2FF, 0);
     const float throttleX = barX + 0.027f;
     const float throttleW = w - 0.055f;
     drawRect(throttleX, barY + 0.020f, throttleW, 0.008f, 0x33363CFF);
-    drawRect(throttleX + 0.001f, barY + 0.021f, throttleW - 0.002f, 0.006f, 0x000000FF);
+    drawRect(throttleX + 0.001f, barY + 0.021f, throttleW - 0.002f, 0.006f,
+             0x000000FF);
     drawRect(throttleX + 0.001f, barY + 0.021f, (throttleW - 0.002f) * throttle,
              0.006f, 0x35D07FFF);
 }
@@ -971,9 +945,9 @@ void drawHud() {
         loggedStyle = hudStyle;
         char styleLine[900] = {};
         std::snprintf(styleLine, sizeof(styleLine),
-                      "hud style -> %d (files: %s | %s | %s | %s | %s)", hudStyle,
-                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath,
-                      g_amgImagePath, g_amg2ImagePath);
+                      "hud style -> %d (files: %s | %s | %s | %s | %s)",
+                      hudStyle, g_dialImagePath, g_clusterImagePath,
+                      g_tachoImagePath, g_amgImagePath, g_amg2ImagePath);
         logLine(styleLine);
     }
 

@@ -76,7 +76,8 @@ void applyDefault(const SettingDescriptor& setting) {
         break;
     case SettingKind::Text:
         std::snprintf(setting.text, setting.textSize, "%s",
-                      setting.textDefault != nullptr ? setting.textDefault : "");
+                      setting.textDefault != nullptr ? setting.textDefault
+                                                     : "");
         break;
     }
 }
@@ -208,7 +209,8 @@ bool saveSettings(const SettingTable& table, const char* path,
             file << setting.key << "=" << setting.integer->load() << "\n";
             break;
         case SettingKind::Boolean:
-            file << setting.key << "=" << (setting.flag->load() ? 1 : 0) << "\n";
+            file << setting.key << "=" << (setting.flag->load() ? 1 : 0)
+                 << "\n";
             break;
         case SettingKind::Text:
             file << setting.key << "=" << setting.text << "\n";
@@ -221,9 +223,9 @@ bool saveSettings(const SettingTable& table, const char* path,
     const bool written = file.good();
     file.close();
 
-    if (!written || !MoveFileExA(temporary.c_str(), path,
-                                 MOVEFILE_REPLACE_EXISTING |
-                                     MOVEFILE_WRITE_THROUGH)) {
+    if (!written ||
+        !MoveFileExA(temporary.c_str(), path,
+                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
         DeleteFileA(temporary.c_str());
         return false;
     }

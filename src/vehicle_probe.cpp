@@ -58,8 +58,7 @@ bool setVehicleControlOverride(Entity vehicle, bool on) {
 // not name it; it takes an entity and returns a float. Its exact range is
 // calibrated in-game before the value is trusted (see assists.h).
 float wheelTraction(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x44D7211106D733B8ull) != 0;
+    static const bool available = nativeExists(0x44D7211106D733B8ull) != 0;
     if (!available)
         return NAN;
     return vh::invoke<float>(0x44D7211106D733B8ull, vehicle);
@@ -68,8 +67,7 @@ float wheelTraction(Entity vehicle) {
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
 // a Vector3 by mistake; call the native by id with the entity instead.
 Vector3 speedVector(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x95BE623A0D24F67Eull) != 0;
+    static const bool available = nativeExists(0x95BE623A0D24F67Eull) != 0;
     if (!available)
         return Vector3{};
     return vh::invoke<Vector3>(0x95BE623A0D24F67Eull, vehicle, FALSE);
@@ -80,14 +78,12 @@ Vector3 speedVector(Entity vehicle) {
 // This works for keyboard and pad drivers and does not depend on ViceHook's
 // getPadState bridge, which some VISE builds do not populate.
 float vehicleControl(Entity vehicle, std::uint32_t key) {
-    static const bool available =
-        nativeExists(0x2FB102F52A8CC950ull) != 0;
+    static const bool available = nativeExists(0x2FB102F52A8CC950ull) != 0;
     if (!available)
         return NAN;
     float value = 0.0f;
-    const BOOL ok = vh::invoke<BOOL>(
-        0x2FB102F52A8CC950ull, vehicle, key,
-        reinterpret_cast<std::uint64_t>(&value));
+    const BOOL ok = vh::invoke<BOOL>(0x2FB102F52A8CC950ull, vehicle, key,
+                                     reinterpret_cast<std::uint64_t>(&value));
     if (!ok || !std::isfinite(value))
         return NAN;
     return value;
@@ -109,13 +105,11 @@ float vehicleHandbrake(Entity vehicle) {
 }
 
 float vehicleSteering(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x44C7D18B3358FD04ull) != 0;
+    static const bool available = nativeExists(0x44C7D18B3358FD04ull) != 0;
     if (!available || !VEHICLE::GET_PED_IN_VEHICLE_SEAT(vehicle, -1).valid())
         return NAN;
     return vh::invoke<float>(0x44C7D18B3358FD04ull, vehicle);
 }
-
 
 
 }  // namespace drivingoverhaul
