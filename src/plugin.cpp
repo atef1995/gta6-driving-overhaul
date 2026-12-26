@@ -2361,6 +2361,26 @@ void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
     shape(1.00f, 0xFF3D0CFF);  // needle
 }
 
+// Cap over the pivot, drawn to the artwork's own cap size: chrome rim, black
+// disc, small boss. It covers the printed cap, so a pixel or two of error in the
+// hub fraction can never show as an off-centre needle.
+void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX) {
+    auto disc = [&](float radius, uint32_t colour) {
+        float points[40] = {};
+        for (int i = 0; i < 20; ++i) {
+            const float a = 2.0f * drivingoverhaul::kPi *
+                            static_cast<float>(i) / 20.0f;
+            points[i * 2] = cx + std::cos(a) * radius;
+            points[i * 2 + 1] =
+                cy + std::sin(a) * radius * drivingoverhaul::kDialAspect;
+        }
+        poly(points, 20, colour);
+    };
+    disc(radiusX, 0x8E97A2FF);
+    disc(radiusX * 0.82f, 0x14171CFF);
+    disc(radiusX * 0.30f, 0x2E343CFF);
+}
+
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
@@ -2380,9 +2400,6 @@ void drawImageGauge() {
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
     const float kmh = speedMs * 3.6f;
 
-    const uint32_t accent = mode == kModeManual
-                                ? 0x00B4FFFF
-                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
     constexpr float kAspect = drivingoverhaul::kDialAspect;
     const float scale =
         clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
@@ -2396,26 +2413,16 @@ void drawImageGauge() {
     // rectangle behind a round dial reads as a box glued to the screen.
     drawImage(texture, x, y, w, hImg, 1.0f);
 
-    // Needle, in the artwork's own coordinates: hub at 0.500/0.484 of the image,
+    // Needle, in the artwork's own coordinates: hub measured from the printed cap,
     // reaching just past the printed inner labels.
-    const float hubX = x + w * 0.500f;
-    const float hubY = y + hImg * 0.484f;
+    const float hubX = x + w * 0.49740f;
+    const float hubY = y + hImg * 0.49089f;
     const float radius = w * 0.360f;
     const float angle = drivingoverhaul::dialNeedleAngle(kmh);
-    const float ca = std::cos(angle);
-    const float sa = std::sin(angle);
 
     drawNeedlePoly(poly, hubX, hubY, radius, angle, 0.0026f);
 
-    float hub[40] = {};
-    for (int i = 0; i < 20; ++i) {
-        const float a = 2.0f * 3.1415926535f * static_cast<float>(i) / 20.0f;
-        hub[i * 2] = hubX + std::cos(a) * 0.0095f;
-        hub[i * 2 + 1] = hubY + std::sin(a) * 0.0095f * kAspect;
-    }
-    poly(hub, 20, 0x14181EFF);
-    line(hubX, hubY, hubX + ca * 0.0075f, hubY + sa * 0.0075f * kAspect, 0.0030f,
-         accent);
+    drawNeedleHub(poly, hubX, hubY, w * 0.0430f);
 
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
@@ -2515,32 +2522,34 @@ void drawClusterHud() {
     // Needle, placed by fractions of the artwork so a recalibrated dial only
     // moves numbers. Shape and colour come from the shared helper.
     auto needle = [&](float hubFx, float hubFy, float lengthFrac, float angle,
-                      float halfWidth, uint32_t /*colour*/) {
-        drawNeedlePoly(poly, x + w * hubFx, y + hImg * hubFy, w * lengthFrac,
-                       angle, halfWidth);
+                      float halfWidth, float hubFrac) {
+        const float hubX = x + w * hubFx;
+        const float hubY = y + hImg * hubFy;
+        drawNeedlePoly(poly, hubX, hubY, w * lengthFrac, angle, halfWidth);
+        drawNeedleHub(poly, hubX, hubY, w * hubFrac);
     };
 
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.4439f, 0.4172f, 0.105f,
+    needle(0.44240f, 0.38870f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
-           0.0016f, 0xFFF4EAFF);
+           0.0016f, 0.0317f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.8229f, 0.4097f, 0.105f,
+    needle(0.82030f, 0.38870f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
-           0.0016f, 0xFFF4EAFF);
+           0.0016f, 0.0330f);
 
     // Fuel gauge on the left. Coolant has no source on this build and this
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.1250f, 0.5318f, 0.045f,
+        needle(0.12210f, 0.47270f, 0.045f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
-               0.0011f, 0xFFE9C8FF);
+               0.0011f, 0.0244f);
 
     // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
     // is on. This artwork has no printed arrows, so they go either side of the
@@ -2636,22 +2645,24 @@ void drawTwinHud() {
     drawImage(tachoTextureId, rightX, y, dialW, dialH, 1.0f);
 
     auto needle = [&](float originX, float hubFx, float hubFy, float lengthFrac,
-                      float angle, float halfWidth) {
-        drawNeedlePoly(poly, originX + dialW * hubFx, y + dialH * hubFy,
-                       dialW * lengthFrac, angle, halfWidth);
+                      float angle, float halfWidth, float hubFrac) {
+        const float hubX = originX + dialW * hubFx;
+        const float hubY = y + dialH * hubFy;
+        drawNeedlePoly(poly, hubX, hubY, dialW * lengthFrac, angle, halfWidth);
+        drawNeedleHub(poly, hubX, hubY, dialW * hubFrac);
     };
 
     const float kmh =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
-    needle(leftX, 0.500f, 0.484f, 0.360f,
-           drivingoverhaul::dialNeedleAngle(kmh), 0.0022f);
+    needle(leftX, 0.49740f, 0.49089f, 0.360f,
+           drivingoverhaul::dialNeedleAngle(kmh), 0.0022f, 0.0430f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(rightX, 0.4996f, 0.5186f, 0.350f,
+    needle(rightX, 0.49740f, 0.49089f, 0.350f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
-           0.0022f);
+           0.0022f, 0.0495f);
 
     // Fuel in the tacho's LCD window. Unknown reads as two dashes rather than a
     // number nobody can trust.
