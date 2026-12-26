@@ -2196,10 +2196,9 @@ void drawImageGauge() {
     if (engaged < 0 || first < 0)
         return;
 
+    // The needle is the speedometer here, so no digits repeat it in the LCD.
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
-    const bool metric = useMetricSpeed();
     const float kmh = speedMs * 3.6f;
-    const float shown = metric ? kmh : speedMs * 2.23694f;
 
     const uint32_t accent = mode == kModeManual
                                 ? 0x00B4FFFF
@@ -2262,43 +2261,39 @@ void drawImageGauge() {
     else
         std::snprintf(gearText, sizeof(gearText), "%d",
                       engaged - first + 1);
-    char speedText[16] = {};
-    std::snprintf(speedText, sizeof(speedText), "%.0f", shown);
-
     const float lcdY = y + hImg * 0.760f;
-    drawStyledText(gearText, x + w * 0.400f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
-    drawStyledText(speedText, x + w * 0.590f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
+    drawStyledText(gearText, x + w * 0.375f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
-    // Status row inside the dial, in the empty wedge between the ends of the
-    // scale and the LCD: drive mode, then the two assists with their strength
-    // and the same amber flash the chips use while they are cutting.
+    // The LCD is otherwise empty, so a TC or SC there is the closest thing this
+    // dial has to a warning light: it appears only while that assist is cutting,
+    // and blinks with the lamp instead of sitting on screen doing nothing.
     const unsigned long long nowMs = GetTickCount64();
-    drawText(modeName, x + w * 0.335f, y + hImg * 0.706f, 0.0056f, accent, 1);
-
-    auto assistState = [&](const char* name, int assistMode, bool cutting,
-                           float atX) {
-        char label[20] = {};
-        std::snprintf(label, sizeof(label), "%s %s", name,
-                      assistShortName(assistMode));
+    auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
+                       float atX) {
         const bool lit = drivingoverhaul::assistLamp(
                              drivingoverhaul::assistModeFromInt(assistMode),
                              cutting) == drivingoverhaul::AssistLamp::Active;
-        uint32_t colour = 0x5D6673FF;
-        if (lit)
-            colour =
-                drivingoverhaul::lampFlashOn(nowMs) ? 0xFFC24BFF : 0x8A6A2EFF;
-        drawText(label, x + w * atX, y + hImg * 0.706f, 0.0056f, colour, 1);
+        if (!lit)
+            return;
+        const bool flash = drivingoverhaul::lampFlashOn(nowMs);
+        drawStyledText(name, x + w * atX, lcdY + 0.0015f, 0.0072f,
+                       flash ? 0xFFC24BFF : 0x7A5620FF, 1, 3);
     };
-    assistState("TC", g_tcMode.load(std::memory_order_relaxed),
-                g_tcCutting.load(std::memory_order_relaxed), 0.500f);
-    assistState("SC", g_scMode.load(std::memory_order_relaxed),
-                g_scCutting.load(std::memory_order_relaxed), 0.665f);
+    lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
+            g_tcCutting.load(std::memory_order_relaxed), 0.560f);
+    lcdLamp("SC", g_scMode.load(std::memory_order_relaxed),
+            g_scCutting.load(std::memory_order_relaxed), 0.650f);
+
+    // Drive mode sits in the gap between the ends of the printed scale, above the
+    // LCD. The assists are warning lights in the LCD instead of a second copy of
+    // their state here.
+    drawText(modeName, x + w * 0.500f, y + hImg * 0.706f, 0.0078f, accent, 1);
 
     const int launchState = g_launchState.load(std::memory_order_relaxed);
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
-        drawText("LC", x + w * 0.500f, y + hImg * 0.716f, 0.0056f,
+        drawText("LC", x + w * 0.500f, y + hImg * 0.716f, 0.0078f,
                  launchState == static_cast<int>(
                                       drivingoverhaul::LaunchState::Launched)
                      ? 0x32D74BFF
