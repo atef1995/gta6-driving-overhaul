@@ -2417,9 +2417,9 @@ void logStyleState(const char* style, int texture, int engaged, int first,
 // radius rather than passed per call site: that is what keeps Cluster looking
 // like Twin instead of merely similar.
 void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
-                     float angle) {
+                     float angle, float capRadius) {
     drawNeedlePoly(poly, hubX, hubY, radius, angle, radius * 0.055f);
-    drawNeedleHub(poly, hubX, hubY, radius * 0.165f);
+    drawNeedleHub(poly, hubX, hubY, capRadius);
 }
 
 void drawImageGauge() {
@@ -2477,7 +2477,7 @@ void drawImageGauge() {
     const float radius = w * 0.360f;
     const float angle = drivingoverhaul::dialNeedleAngle(kmh);
 
-    drawGaugeNeedle(poly, hubX, hubY, radius, angle);
+    drawGaugeNeedle(poly, hubX, hubY, radius, angle, w * 0.0600f);
 
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
@@ -2579,7 +2579,7 @@ void drawClusterHud() {
                       g_telemetryRpm.load(std::memory_order_relaxed));
     }
 
-    constexpr float kImageAspect = 2.151f;  // 1024 x 476
+    constexpr float kImageAspect = 2.156f;  // 1024 x 475
     constexpr float kAspect = drivingoverhaul::kDialAspect;
     const float scale =
         clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
@@ -2598,31 +2598,32 @@ void drawClusterHud() {
         const float hubX = x + w * hubFx;
         const float hubY = y + hImg * hubFy;
         (void)halfWidth;
-        (void)hubFrac;
-        drawGaugeNeedle(poly, hubX, hubY, w * lengthFrac, angle);
+        // hubFrac is the cap radius, sized to cover this artwork's printed hub
+        // rather than the rail the needle pivots on.
+        drawGaugeNeedle(poly, hubX, hubY, w * lengthFrac, angle, w * hubFrac);
     };
 
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.44430f, 0.41150f, 0.105f,
+    needle(0.43360f, 0.38740f, 0.160f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
-           0.0016f, 0.0410f);
+           0.0016f, 0.0200f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.82700f, 0.40200f, 0.105f,
+    needle(0.81930f, 0.38740f, 0.160f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
-           0.0016f, 0.0410f);
+           0.0016f, 0.0200f);
 
     // Fuel gauge on the left. Coolant has no source on this build and this
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.11150f, 0.49640f, 0.060f,
+        needle(0.11380f, 0.38740f, 0.095f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
-               0.0011f, 0.0f);
+               0.0011f, 0.0120f);
 
     // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
     // is on. This artwork has no printed arrows, so they go either side of the
@@ -2648,7 +2649,7 @@ void drawClusterHud() {
     } else {
         std::snprintf(gearText, sizeof(gearText), "D");
     }
-    drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.862f, 0.011f,
+    drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.885f, 0.011f,
                    0xFFC078FF, 1, 3);
 
     // Fuel percentage in the right block of the strip: the gauge has a needle,
@@ -2658,7 +2659,7 @@ void drawClusterHud() {
         std::snprintf(fuelText, sizeof(fuelText), "%.0f%%", fuel * 100.0f);
     else
         std::snprintf(fuelText, sizeof(fuelText), "--");
-    drawStyledText(fuelText, x + w * 0.765f, y + hImg * 0.862f, 0.011f,
+    drawStyledText(fuelText, x + w * 0.780f, y + hImg * 0.885f, 0.011f,
                    0xFFC078FF, 1, 3);
 
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
@@ -2679,13 +2680,13 @@ void drawClusterHud() {
         }
         // Same baseline as the gear and the fuel percentage: the middle block of
         // the strip sits at the same height as its two end blocks.
-        drawStyledText(label, x + w * atX, y + hImg * 0.884f, 0.0075f, colour, 1,
+        drawStyledText(label, x + w * atX, y + hImg * 0.885f, 0.0075f, colour, 1,
                        3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
-                g_tcCutting.load(std::memory_order_relaxed), 0.395f);
+                g_tcCutting.load(std::memory_order_relaxed), 0.420f);
     assistLabel("SC", g_scMode.load(std::memory_order_relaxed),
-                g_scCutting.load(std::memory_order_relaxed), 0.495f);
+                g_scCutting.load(std::memory_order_relaxed), 0.520f);
 }
 
 // Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
@@ -2738,7 +2739,8 @@ void drawTwinHud() {
         const float hubY = y + dialH * hubFy;
         (void)halfWidth;
         (void)hubFrac;
-        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac, angle);
+        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac, angle,
+                        dialW * 0.0600f);
     };
 
     const float kmh =
