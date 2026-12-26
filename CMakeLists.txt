@@ -79,3 +79,7 @@ add_test(NAME hud_dial_tests COMMAND hud_dial_tests)
 add_executable(menu_help_tests tests/menu_help_test.cpp)
 target_include_directories(menu_help_tests PRIVATE src)
 add_test(NAME menu_help_tests COMMAND menu_help_tests)
+
+add_executable(hud_text_tests tests/hud_text_test.cpp)
+target_include_directories(hud_text_tests PRIVATE src)
+add_test(NAME hud_text_tests COMMAND hud_text_tests)

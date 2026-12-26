@@ -11,6 +11,7 @@
 #include "slip_ratio.h"
 #include "menu_help.h"
 #include "hud_dial.h"
+#include "hud_text.h"
 
 #include <atomic>
 #include <cmath>
@@ -2525,12 +2526,9 @@ void drawGaugeHud() {
     disc(cx, cy, 0.0034f, accent);
 
     char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (engaged < first)
-        std::snprintf(gearText, sizeof(gearText), "R");
-    else
-        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
+    drivingoverhaul::gearLabel(mode, engaged, first, gearKnown,
+                               drivingoverhaul::GearFormat::FloorNumber, gearText,
+                               sizeof(gearText));
 
     drawStyledText(gearText, cx, y + 0.170f, 0.026f, 0xFFFFFFFF, 1, 2);
 
@@ -2789,19 +2787,9 @@ void drawImageGauge() {
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
     char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (mode == kModeManual) {
-        if (engaged < first)
-            std::snprintf(gearText, sizeof(gearText), "MR");
-        else
-            std::snprintf(gearText, sizeof(gearText), "M%d",
-                          engaged - first + 1);
-    } else if (mode == kModeSport) {
-        std::snprintf(gearText, sizeof(gearText), "S");
-    } else {
-        std::snprintf(gearText, sizeof(gearText), "D");
-    }
+    drivingoverhaul::gearLabel(mode, engaged, first, gearKnown,
+                               drivingoverhaul::GearFormat::DriveMode, gearText,
+                               sizeof(gearText));
     const float lcdY = y + hImg * 0.760f;
     drawStyledText(gearText, x + w * 0.375f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
@@ -2812,24 +2800,18 @@ void drawImageGauge() {
     const unsigned long long nowMs = GetTickCount64();
     auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
                        float atX) {
-        const drivingoverhaul::AssistMode modeValue =
-            drivingoverhaul::assistModeFromInt(assistMode);
+        const drivingoverhaul::AssistTag tag = drivingoverhaul::assistTag(
+            drivingoverhaul::assistModeFromInt(assistMode), cutting);
+        if (!tag.visible)
+            return;
         const Placement& lamp = lampOffsetFor(name, kStyleImage);
-        if (modeValue == drivingoverhaul::AssistMode::Off) {
-            char label[12] = {};
-            std::snprintf(label, sizeof(label), "%s OFF", name);
-            drawStyledText(label, x + w * atX + lamp.x, lcdY + 0.0022f + lamp.y,
-                           0.0058f * lamp.size, 0x9A4A4AFF, 1, 3);
-            return;
-        }
-        const bool lit = drivingoverhaul::assistLamp(modeValue, cutting) ==
-                         drivingoverhaul::AssistLamp::Active;
-        if (!lit)
-            return;
+        char label[12] = {};
+        std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
         const bool flash = drivingoverhaul::lampFlashOn(nowMs);
-        drawStyledText(name, x + w * atX + lamp.x, lcdY + 0.0015f + lamp.y,
-                       0.0072f * lamp.size, flash ? 0xFFC24BFF : 0x7A5620FF, 1,
-                       3);
+        drawStyledText(label, x + w * atX + lamp.x,
+                       lcdY + (tag.off ? 0.0022f : 0.0015f) + lamp.y,
+                       (tag.off ? 0.0058f : 0.0072f) * lamp.size,
+                       drivingoverhaul::assistTagColour(tag, flash), 1, 3);
     };
     lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
             g_tcCutting.load(std::memory_order_relaxed), 0.545f);
@@ -2948,18 +2930,9 @@ void drawClusterHud() {
                        0x2FFF6AFF, 1, 3);
 
     char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (mode == kModeManual) {
-        if (engaged < first)
-            std::snprintf(gearText, sizeof(gearText), "MR");
-        else
-            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
-    } else if (mode == kModeSport) {
-        std::snprintf(gearText, sizeof(gearText), "S");
-    } else {
-        std::snprintf(gearText, sizeof(gearText), "D");
-    }
+    drivingoverhaul::gearLabel(mode, engaged, first, gearKnown,
+                               drivingoverhaul::GearFormat::DriveMode, gearText,
+                               sizeof(gearText));
     drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.885f, 0.011f,
                    0xFFC078FF, 1, 3);
 
@@ -2985,25 +2958,19 @@ void drawClusterHud() {
 
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
                            float atX) {
-        const drivingoverhaul::AssistMode value =
-            drivingoverhaul::assistModeFromInt(assistMode);
+        const drivingoverhaul::AssistTag tag = drivingoverhaul::assistTag(
+            drivingoverhaul::assistModeFromInt(assistMode), cutting);
+        if (!tag.visible)
+            return;
         const Placement& lamp = lampOffsetFor(name, kStyleCluster);
         char label[12] = {};
-        uint32_t colour = 0;
-        if (value == drivingoverhaul::AssistMode::Off) {
-            std::snprintf(label, sizeof(label), "%s OFF", name);
-            colour = 0x9A4A4AFF;
-        } else if (drivingoverhaul::assistLamp(value, cutting) ==
-                   drivingoverhaul::AssistLamp::Active) {
-            std::snprintf(label, sizeof(label), "%s", name);
-            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
-        } else {
-            return;
-        }
+        std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
+        const bool flash = drivingoverhaul::lampFlashOn(nowMs);
         // Same baseline as the gear and the fuel percentage: the middle block of
         // the strip sits at the same height as its two end blocks.
         drawStyledText(label, x + w * atX + lamp.x, y + hImg * 0.885f + lamp.y,
-                       0.0075f * lamp.size, colour, 1, 3);
+                       0.0075f * lamp.size,
+                       drivingoverhaul::assistTagColour(tag, flash), 1, 3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
                 g_tcCutting.load(std::memory_order_relaxed), 0.420f);
@@ -3106,18 +3073,9 @@ void drawTwinHud() {
     // reading "TC OFF" / "SC OFF" when switched off.
     const int mode = g_mode.load(std::memory_order_relaxed);
     char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (mode == kModeManual) {
-        if (engaged < first)
-            std::snprintf(gearText, sizeof(gearText), "MR");
-        else
-            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
-    } else if (mode == kModeSport) {
-        std::snprintf(gearText, sizeof(gearText), "S");
-    } else {
-        std::snprintf(gearText, sizeof(gearText), "D");
-    }
+    drivingoverhaul::gearLabel(mode, engaged, first, gearKnown,
+                               drivingoverhaul::GearFormat::DriveMode, gearText,
+                               sizeof(gearText));
     const float lcdY = y + dialH * 0.760f;
     drawStyledText(gearText, leftX + dialW * 0.375f, lcdY, 0.0155f * scale,
                    0xFFC078FF, 1, 3);
@@ -3125,24 +3083,17 @@ void drawTwinHud() {
     const unsigned long long nowMs = GetTickCount64();
     auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
                        float atX) {
-        const drivingoverhaul::AssistMode value =
-            drivingoverhaul::assistModeFromInt(assistMode);
+        const drivingoverhaul::AssistTag tag = drivingoverhaul::assistTag(
+            drivingoverhaul::assistModeFromInt(assistMode), cutting);
+        if (!tag.visible)
+            return;
         const Placement& lamp = lampOffsetFor(name, kStyleTwin);
         char label[12] = {};
-        uint32_t colour = 0;
-        if (value == drivingoverhaul::AssistMode::Off) {
-            std::snprintf(label, sizeof(label), "%s OFF", name);
-            colour = 0x9A4A4AFF;
-        } else if (drivingoverhaul::assistLamp(value, cutting) ==
-                   drivingoverhaul::AssistLamp::Active) {
-            std::snprintf(label, sizeof(label), "%s", name);
-            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
-        } else {
-            return;
-        }
+        std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
+        const bool flash = drivingoverhaul::lampFlashOn(nowMs);
         drawStyledText(label, leftX + dialW * atX + lamp.x,
                        lcdY + 0.0015f + lamp.y, 0.0072f * scale * lamp.size,
-                       colour, 1, 3);
+                       drivingoverhaul::assistTagColour(tag, flash), 1, 3);
     };
     lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
             g_tcCutting.load(std::memory_order_relaxed), 0.545f);
@@ -3216,18 +3167,9 @@ void drawAmgHud() {
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
     char gearText[8] = {};
-    if (engaged < 0 || first < 0)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (mode == kModeManual) {
-        if (engaged < first)
-            std::snprintf(gearText, sizeof(gearText), "MR");
-        else
-            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
-    } else if (mode == kModeSport) {
-        std::snprintf(gearText, sizeof(gearText), "S");
-    } else {
-        std::snprintf(gearText, sizeof(gearText), "D");
-    }
+    drivingoverhaul::gearLabel(mode, engaged, first, engaged >= 0 && first >= 0,
+                               drivingoverhaul::GearFormat::DriveMode, gearText,
+                               sizeof(gearText));
     const Placement& gearSlot = g_devOffset[kSlotGear][kStyleAmg];
     drawStyledText(gearText, anchor.x + w * 0.7607f + gearSlot.x,
                    anchor.y + hImg * 0.6000f + gearSlot.y,
@@ -3338,10 +3280,9 @@ void drawAmg2Hud() {
     // already say it with the ringed selector letter.
     if (mode == kModeManual && gearKnown) {
         char gearText[8] = {};
-        if (engaged < first)
-            std::snprintf(gearText, sizeof(gearText), "MR");
-        else
-            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
+        drivingoverhaul::gearLabel(mode, engaged, first, true,
+                                   drivingoverhaul::GearFormat::DriveMode, gearText,
+                                   sizeof(gearText));
         const Placement& gear = g_devOffset[kSlotGear][kStyleAmg2];
         drawStyledText(gearText, anchor.x + w * 0.500f + gear.x,
                        anchor.y + hImg * 0.355f + gear.y,
@@ -3393,20 +3334,15 @@ void drawAmg2Hud() {
     const unsigned long long nowMs = GetTickCount64();
     auto screenLamp = [&](const char* name, int assistMode, bool cutting,
                           float atX) {
-        const drivingoverhaul::AssistMode value =
-            drivingoverhaul::assistModeFromInt(assistMode);
-        char label[12] = {};
-        uint32_t colour = 0;
-        if (value == drivingoverhaul::AssistMode::Off) {
-            std::snprintf(label, sizeof(label), "%s OFF", name);
-            colour = 0xD0534AFF;
-        } else if (drivingoverhaul::assistLamp(value, cutting) ==
-                   drivingoverhaul::AssistLamp::Active) {
-            std::snprintf(label, sizeof(label), "%s", name);
-            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
-        } else {
+        const drivingoverhaul::AssistTag tag = drivingoverhaul::assistTag(
+            drivingoverhaul::assistModeFromInt(assistMode), cutting);
+        if (!tag.visible)
             return;
-        }
+        char label[12] = {};
+        std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
+        const bool flash = drivingoverhaul::lampFlashOn(nowMs);
+        const uint32_t colour = drivingoverhaul::assistTagColour(
+            tag, flash, drivingoverhaul::kLampOffColourBright);
         const Placement& offset = lampOffsetFor(name, kStyleAmg2);
         drawStyledText(label, anchor.x + w * atX + offset.x,
                        anchor.y + hImg * 0.150f + offset.y,
@@ -3529,12 +3465,9 @@ void drawHud() {
     drawRect(x + 0.014f, y + 0.031f, w - 0.028f, 0.001f, 0x2B2E33FF);
 
     char gearText[8] = {};
-    if (!gearKnown)
-        std::snprintf(gearText, sizeof(gearText), "--");
-    else if (engaged < first)
-        std::snprintf(gearText, sizeof(gearText), "R");
-    else
-        std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
+    drivingoverhaul::gearLabel(mode, engaged, first, gearKnown,
+                               drivingoverhaul::GearFormat::FloorNumber, gearText,
+                               sizeof(gearText));
 
     drawText("GEAR", x + 0.014f, y + 0.037f, 0.008f, 0x93A1B2FF, 0);
     drawText(gearText, x + 0.014f, y + 0.045f, 0.048f, 0xFFFFFFFF, 0);
