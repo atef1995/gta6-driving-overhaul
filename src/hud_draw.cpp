@@ -150,7 +150,7 @@ void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
 void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX) {
     auto disc = [&](float radius, std::uint32_t colour) {
         float points[40] = {};
-        for (int i = 0; i < 20; ++i) {
+        for (std::size_t i = 0; i < 20; ++i) {
             const float a = 2.0f * kPi * static_cast<float>(i) / 20.0f;
             points[i * 2] = cx + std::cos(a) * radius;
             points[i * 2 + 1] = cy + std::sin(a) * radius * kDialAspect;

@@ -164,7 +164,12 @@ bool validPointer(const void* pointer) {
 }
 
 bool readRatio(void* gearbox, int index, float& ratio) {
-    const void* table = loadValue<const void*>(gearbox, kRatiosOffset);
+    // The ratio table pointer is a pointer-sized field in the game's struct, so
+    // it comes out as an integer and has to be turned back into a pointer; there
+    // is no way to express that read without the cast.
+    const uintptr_t tableAddress = loadValue<uintptr_t>(gearbox, kRatiosOffset);
+    // NOLINTNEXTLINE(performance-no-int-to-ptr)
+    const void* table = reinterpret_cast<const void*>(tableAddress);
     if (!validPointer(table) || index < 0)
         return false;
 

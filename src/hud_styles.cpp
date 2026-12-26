@@ -90,7 +90,7 @@ void drawGaugeHud() {
     auto disc = [&](float dx, float dy, float radius, uint32_t colour) {
         float points[48];
         const int n = 20;
-        for (int i = 0; i < n; ++i) {
+        for (std::size_t i = 0; i < static_cast<std::size_t>(n); ++i) {
             const float a =
                 2.0f * kPi * static_cast<float>(i) / static_cast<float>(n);
             points[i * 2] = dx + std::cos(a) * radius;
@@ -891,7 +891,7 @@ void drawBarHud() {
     if (segmentW < 0.001f)
         segmentW = 0.001f;
 
-    int lit = static_cast<int>(rpm * static_cast<float>(segments) + 0.5f);
+    int lit = static_cast<int>(std::lround(rpm * static_cast<float>(segments)));
     if (lit < 0)
         lit = 0;
     if (lit > segments)

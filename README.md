@@ -281,6 +281,28 @@ The plugin is `build/Release/DrivingOverhaul.asi`. The test targets cover the
 gear-hold policy and the pure traction/stability rules; they cannot prove the
 game hook or the assists work in-game.
 
+### Formatting and static analysis
+
+The style is in `.clang-format` (4-space indent, 80 columns, attached braces,
+includes never reordered) and is enforced with:
+
+```bash
+clang-format --dry-run --Werror src/*.cpp src/*.h tests/*.cpp
+```
+
+`.clang-tidy` runs the bugprone, performance and clang-analyzer checks, with the
+noisy ones listed and justified inside the file. It needs a compile database, and
+the Visual Studio generator cannot write one, so use the Ninja generator from a
+developer prompt once:
+
+```bat
+cmake -S . -B build-tidy -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+      -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+```
+
+then `clang-tidy -p build-tidy src/*.cpp`. The MSVC build already runs `/W4 /WX`,
+so clang-tidy is for the classes MSVC does not check.
+
 ## Log and troubleshooting
 
 ViceHook writes `ViceHook.log` beside `ViceHook.dll`. Lines beginning

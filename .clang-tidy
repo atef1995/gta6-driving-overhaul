@@ -1,0 +1,35 @@
+# Static analysis for the plugin sources. The MSVC build already runs /W4 /WX, so
+# this is for the classes MSVC does not look for: bugprone-*, performance-* and
+# the clang analyzer.
+#
+# Run it with a compile database (the Visual Studio generator cannot write one):
+#   .hermes/mktidy.bat            # cmake -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+#   clang-tidy -p build-tidy src/*.cpp
+Checks: >
+  bugprone-*,
+  performance-*,
+  clang-analyzer-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-reserved-identifier,
+  -bugprone-signed-bitwise,
+  -bugprone-narrowing-conversions,
+  -bugprone-throwing-static-initialization,
+  -performance-enum-size,
+WarningsAsErrors: ''
+HeaderFilterRegex: '^(src|tests)/'
+FormatStyle: file
+UseColor: false
+
+# Disabled, and why:
+#   bugprone-easily-swappable-parameters  - 42 hits on (float value, float low,
+#       float high)-shaped builders, where the parameter names are the contract.
+#   bugprone-reserved-identifier          - 5.5k hits, nearly all from the
+#       vendored SDK headers (Vector3::_w) that this project does not own.
+#   bugprone-signed-bitwise               - the hash and mask maths (joaat,
+#       0xRRGGBBAA literals) is deliberately signed-int arithmetic.
+#   bugprone-narrowing-conversions        - int-to-float on layout maths
+#       (`direction * 0.01f`) is intended and cannot lose precision here.
+#   bugprone-throwing-static-initialization - the one hit is a global
+#       std::ofstream for the telemetry log.
+#   performance-enum-size                 - storing the INI enums as 1 byte
+#       would churn the settings table for no measurable gain.

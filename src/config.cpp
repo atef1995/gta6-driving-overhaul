@@ -254,7 +254,10 @@ void onUnknownSettingKey(const char* key, const char* value) {
 
     const int slot = devSlotFromName(name.substr(4, first - 4));
     const char axis = name[first + 1];
-    const int style = std::atoi(name.c_str() + second + 1);
+    char* end = nullptr;
+    const long parsedStyle = std::strtol(name.c_str() + second + 1, &end, 10);
+    const int style =
+        end != name.c_str() + second + 1 ? static_cast<int>(parsedStyle) : -1;
     if (slot < 0 || style < 0 || style >= kHudStyleCount ||
         (axis != 'x' && axis != 'y' && axis != 's' && axis != 'r'))
         return;
