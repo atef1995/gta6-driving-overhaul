@@ -19,7 +19,12 @@ downshifts and full throttle keep stock behaviour.
 - GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp
   `1794606036`) running under a VIctory-family layer (VIctory, larp, VODKA,
   darner).
-- ViceHook 0.10.0 or newer, or VISE with its ViceHook compatibility bridge (`ViceHook.dll` in `compat/` or `plugins/`).
+- ViceHook 0.20.0 or newer, or VISE with its ViceHook compatibility bridge
+  (`ViceHook.dll` in `compat/` or `plugins/`). Anything ViceHook added after
+  0.20 (`drawLine`, `drawPoly`, `drawTextFont`, `showNotification`,
+  `unloadHandlerRegister`, `gameFieldGet`) is resolved by name at first use, so
+  an older loader runs the plugin without that one convenience instead of
+  failing to load with Windows error 127.
 - An analog controller. The plugin identifies the player's gearbox by matching
   the gearbox update's throttle to the pad's right trigger. On VISE the pad
   bridge is sometimes empty, so the plugin also reads the vehicle's throttle
@@ -255,7 +260,7 @@ load at the next start. This includes the drive mode (Normal/Sport/Manual),
 traction and stability modes, key bindings, HUD visibility, hood-camera offsets
 and dev mode. The file is written through a temporary file so a crash during a
 save cannot leave it truncated. On startup the plugin asks GitHub for the latest
-release once; if it is newer than `0.3.0`, a notification names the available
+release once; if it is newer than `0.3.1`, a notification names the available
 version. It never downloads or installs anything.
 
 ## Build

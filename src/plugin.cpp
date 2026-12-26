@@ -23,6 +23,10 @@
 
 namespace {
 
+// Resolved by name later on: a loader without showNotification must not stop
+// the plugin from importing at all (Windows error 127).
+void notify(const char* text);
+
 constexpr uintptr_t kGearboxUpdateRva = 0x5199c60;
 constexpr uint32_t kGameTimestamp = 1794606036u;
 
@@ -603,7 +607,7 @@ bool resolvePadBindings(int bindings[5]) {
                   drivingoverhaul::padButtonName(bindings[3]),
                   drivingoverhaul::padButtonName(bindings[4]));
     logLine(message);
-    showNotification(message);
+    notify(message);
     return true;
 }
 
@@ -1294,7 +1298,7 @@ void activateMenuItem(int item, bool fromPad) {
         // A pad cannot name a keyboard key, so say so instead of leaving the
         // row sitting on "Press..." until the player guesses.
         if (fromPad)
-            showNotification(
+            notify(
                 "Driving Overhaul: press the key on the keyboard to bind");
     } else if (item == 7) {
         toggleHud();
@@ -1839,7 +1843,7 @@ void handleMenuPadToggle(const VhPad& pad, bool seated) {
         // Say it out loud. Otherwise the menu opens on foot, ignores the d-pad
         // and looks broken rather than gated.
         if (open && !seated)
-            showNotification(
+            notify(
                 "Driving Overhaul: sit in a car to change settings");
     }
     aHeld = aDown;
@@ -1886,7 +1890,7 @@ void handleMenuPad(const VhPad& pad, bool seated) {
             const uint64_t now = GetTickCount64();
             if (now - lastNotice > 3000) {
                 lastNotice = now;
-                showNotification(
+                notify(
                     "Driving Overhaul: sit in a car to change settings");
             }
         }
@@ -2288,6 +2292,18 @@ T viceHookExport(const char* name) {
     if (module == nullptr)
         return nullptr;
     return reinterpret_cast<T>(GetProcAddress(module, name));
+}
+
+// Toast when the loader has it, log line when it does not, so a message never
+// disappears silently. Statically importing showNotification would abort the
+// load with Windows error 127 on any ViceHook that predates it.
+void notify(const char* text) {
+    using NotifyFn = void (*)(const char*);
+    static NotifyFn fn = viceHookExport<NotifyFn>("showNotification");
+    if (fn != nullptr)
+        fn(text);
+    else
+        logLine(text);
 }
 
 DrawLineFn drawLineProc() {
@@ -3681,7 +3697,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
         if (reservedActionKey(static_cast<int>(key)) ||
             (binding == 10 && key == static_cast<DWORD>(g_hudKey.load())) ||
             (binding == 11 && key == static_cast<DWORD>(g_hoodCamKey.load()))) {
-            showNotification("Driving Overhaul: that key is reserved");
+            notify("Driving Overhaul: that key is reserved");
             g_bindingItem.store(-1, std::memory_order_relaxed);
             return;
         }
@@ -3975,7 +3991,7 @@ void scriptMain() {
                 std::snprintf(message, sizeof(message),
                               "Driving Overhaul: update %s available",
                               drivingoverhaul::updateTag());
-                showNotification(message);
+                notify(message);
                 logLine(message);
             }
         }
@@ -3989,7 +4005,7 @@ void scriptMain() {
                 if (GetTickCount64() - noGameBaseSince > 5000) {
                     g_installFailed = true;
                     logLine("Driving Overhaul: game base unavailable after 5s; hook not installed");
-                    showNotification(
+                    notify(
                         "Driving Overhaul: hook unavailable; see ViceHook.log");
                     continue;
                 }
@@ -4000,7 +4016,7 @@ void scriptMain() {
             if (!installHook()) {
                 g_installFailed = true;
                 g_mode.store(kModeNormal, std::memory_order_relaxed);
-                showNotification("Driving Overhaul: hook failed; see ViceHook.log");
+                notify("Driving Overhaul: hook failed; see ViceHook.log");
             }
         }
 
@@ -4070,14 +4086,14 @@ void scriptMain() {
 
         if (hoodRequested) {
             if (!seated || !vehicle.valid()) {
-                showNotification("Driving Overhaul: hood camera needs a car");
+                notify("Driving Overhaul: hood camera needs a car");
             } else if (g_hoodCamActive) {
                 stopHoodCam();
-                showNotification("Driving Overhaul: hood camera off");
+                notify("Driving Overhaul: hood camera off");
             } else if (startHoodCam(vehicle)) {
-                showNotification("Driving Overhaul: hood camera on");
+                notify("Driving Overhaul: hood camera on");
             } else {
-                showNotification("Driving Overhaul: hood camera unavailable");
+                notify("Driving Overhaul: hood camera unavailable");
             }
         }
 
@@ -4620,20 +4636,20 @@ void scriptMain() {
                     std::snprintf(text, sizeof(text),
                                   "Driving Overhaul: Manual (PageUp/PageDown)");
                 }
-                showNotification(text);
+                notify(text);
             } else {
-                showNotification(current == kModeSport ? "Driving Overhaul: Sport"
+                notify(current == kModeSport ? "Driving Overhaul: Sport"
                                                        : "Driving Overhaul: Normal");
             }
         }
 
         if (g_hudNotify.exchange(false, std::memory_order_relaxed))
-            showNotification(g_showHud.load(std::memory_order_relaxed)
+            notify(g_showHud.load(std::memory_order_relaxed)
                                  ? "Driving Overhaul: HUD on"
                                  : "Driving Overhaul: HUD off");
 
         if (g_manualRefused.exchange(false, std::memory_order_relaxed))
-            showNotification("Driving Overhaul: downshift refused (over-rev)");
+            notify("Driving Overhaul: downshift refused (over-rev)");
 
         if (g_menuOpen.load(std::memory_order_relaxed)) {
             blockGameKey(VK_UP);
@@ -4687,7 +4703,16 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
                               "DrivingOverhaul-telemetry.csv";
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
-        unloadHandlerRegister(module, onUnload);
+        // Added in a later ViceHook than some players run; without it the
+        // plugin still works and the script loop saves the INI.
+        using UnloadFn = void (*)(HMODULE, void (*)());
+        const UnloadFn unload = viceHookExport<UnloadFn>("unloadHandlerRegister");
+        if (unload != nullptr) {
+            unload(module, onUnload);
+        } else {
+            logLine("Driving Overhaul: this ViceHook has no "
+                    "unloadHandlerRegister; settings save from the script loop");
+        }
     } else if (reason == DLL_PROCESS_DETACH) {
         keyboardHandlerUnregister(onKey);
         scriptUnregister(module);
