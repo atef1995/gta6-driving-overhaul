@@ -2397,7 +2397,13 @@ void drawImageGauge() {
     const DrawPolyFn poly = drawPolyProc();
     const int texture = dialTexture();
     if (texture < 1 || line == nullptr || poly == nullptr) {
-        drawGaugeHud();
+        // Never draw another style's layout in this one: a missing picture is
+        // an empty overlay, not the drawn gauge.
+        static bool loggedImage = false;
+        if (!loggedImage) {
+            loggedImage = true;
+            logLine("Driving Overhaul: Image style has no texture, nothing drawn");
+        }
         return;
     }
 
@@ -2508,7 +2514,12 @@ void drawClusterHud() {
     const DrawPolyFn poly = drawPolyProc();
     const int texture = clusterTexture();
     if (texture < 1 || line == nullptr || poly == nullptr) {
-        drawGaugeHud();
+        static bool loggedCluster = false;
+        if (!loggedCluster) {
+            loggedCluster = true;
+            logLine(
+                "Driving Overhaul: Cluster style has no texture, nothing drawn");
+        }
         return;
     }
 
@@ -2632,7 +2643,16 @@ void drawTwinHud() {
     const int speedTexture = dialTexture();
     const int tachoTextureId = tachoTexture();
     if (poly == nullptr || speedTexture < 1 || tachoTextureId < 1) {
-        drawGaugeHud();
+        static bool loggedTwin = false;
+        if (!loggedTwin) {
+            loggedTwin = true;
+            char message[160] = {};
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: Twin missing textures (speed=%d "
+                          "tacho=%d), nothing drawn",
+                          speedTexture, tachoTextureId);
+            logLine(message);
+        }
         return;
     }
 
@@ -2740,6 +2760,15 @@ void drawHud() {
         return;
 
     const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    static int loggedStyle = -1;
+    if (hudStyle != loggedStyle) {
+        loggedStyle = hudStyle;
+        char styleLine[220] = {};
+        std::snprintf(styleLine, sizeof(styleLine),
+                      "hud style -> %d (files: %s | %s | %s)", hudStyle,
+                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath);
+        logLine(styleLine);
+    }
     if (hudStyle == 5) {
         drawTwinHud();
         return;
