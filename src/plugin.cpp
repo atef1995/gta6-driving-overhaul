@@ -590,6 +590,19 @@ void loadConfig() {
                   dialImage.c_str());
     std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath), "%s",
                   clusterImage.c_str());
+    // The game keeps a handle on dial_cluster.png for as long as it runs, so a
+    // corrected artwork has to ship under a versioned name. When the INI still
+    // names the original and the newer file sits next to it, take the newer
+    // one: an artwork swap then lands on the next load instead of waiting for
+    // the player to close the game.
+    if (std::strcmp(g_clusterImagePath, "dial_cluster.png") == 0) {
+        std::ifstream newerArt("dial_cluster_v3.png", std::ios::binary);
+        if (newerArt.good()) {
+            std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath), "%s",
+                          "dial_cluster_v3.png");
+            logLine("Driving Overhaul: cluster artwork is dial_cluster_v3.png");
+        }
+    }
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "%s",
                   tachoImage.c_str());
     std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "%s",
