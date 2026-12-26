@@ -127,6 +127,8 @@ std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
 char g_clusterImagePath[260] = "dial_cluster.png";
+// Single tacho, paired with dial_m5.png as the Twin style.
+char g_tachoImagePath[260] = "dial_tacho.png";
 // Fuel and coolant: negative means the game did not give us a reading, in which
 // case the needle is left off rather than parked at a made-up value.
 std::atomic<float> g_fuelLevel{-1.0f};    // 0..1
@@ -299,6 +301,7 @@ void resetConfig() {
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "dial_m5.png");
     std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath),
                   "dial_cluster.png");
+    std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "dial_tacho.png");
     g_speedUnit.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
@@ -383,6 +386,7 @@ void loadConfig() {
     bool lockAssistButtons = false;
     std::string dialImage(g_dialImagePath);
     std::string clusterImage(g_clusterImagePath);
+    std::string tachoImage(g_tachoImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -451,6 +455,10 @@ void loadConfig() {
         else if (key == "cluster_image") {
             if (!value.empty())
                 clusterImage = value;
+        }
+        else if (key == "tacho_image") {
+            if (!value.empty())
+                tachoImage = value;
         }
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
@@ -521,7 +529,7 @@ void loadConfig() {
         downshiftPad = padBindings[4];
         g_configDirty.store(true);
     }
-    hudStyle = hudStyle < 0 || hudStyle > 4 ? 0 : hudStyle;
+    hudStyle = hudStyle < 0 || hudStyle > 5 ? 0 : hudStyle;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
@@ -556,6 +564,8 @@ void loadConfig() {
                   dialImage.c_str());
     std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath), "%s",
                   clusterImage.c_str());
+    std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "%s",
+                  tachoImage.c_str());
     g_speedUnit.store(speedUnit);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
@@ -605,6 +615,7 @@ void saveConfig() {
     file << "hud_style=" << g_hudStyle.load() << "\n";
     file << "dial_image=" << g_dialImagePath << "\n";
     file << "cluster_image=" << g_clusterImagePath << "\n";
+    file << "tacho_image=" << g_tachoImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
@@ -833,7 +844,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store((g_hudStyle.load() + 1) % 5);
+        g_hudStyle.store((g_hudStyle.load() + 1) % 6);
         g_configDirty.store(true);
         break;
     case 19:
@@ -1706,7 +1717,9 @@ void drawMenu() {
                                                    : (style == 3 ? "Image"
                                                                  : (style == 4
                                                                         ? "Cluster"
-                                                                        : "Bar"))));
+                                                                        : (style == 5
+                                                                               ? "Twin"
+                                                                               : "Bar")))));
             break;
         }
         case 19:
@@ -2229,9 +2242,9 @@ void drawGaugeHud() {
 // sweep, with the digits in the artwork's own LCD window. A missing file falls
 // back to the drawn gauge instead of an empty panel.
 int cachedTexture(int slot, const char* path) {
-    static int cached[2] = {-2, -2};
-    static char cachedPath[2][260] = {};
-    if (slot < 0 || slot > 1)
+    static int cached[3] = {-2, -2, -2};
+    static char cachedPath[3][260] = {};
+    if (slot < 0 || slot > 2)
         return -1;
 
     if (cached[slot] != -2 && std::strcmp(cachedPath[slot], path) == 0)
@@ -2254,6 +2267,8 @@ int cachedTexture(int slot, const char* path) {
 int dialTexture() { return cachedTexture(0, g_dialImagePath); }
 
 int clusterTexture() { return cachedTexture(1, g_clusterImagePath); }
+
+int tachoTexture() { return cachedTexture(2, g_tachoImagePath); }
 
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
@@ -2443,20 +2458,20 @@ void drawClusterHud() {
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.3486f, 0.4602f, 0.127f,
+    needle(0.3563f, 0.4622f, 0.127f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
            0.0016f, 0xFFF4EAFF);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.6455f, 0.4558f, 0.127f,
+    needle(0.6494f, 0.4617f, 0.127f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0016f, 0xFFF4EAFF);
 
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.1387f, 0.5796f, 0.046f,
+        needle(0.1342f, 0.5553f, 0.046f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
                0.0011f, 0xFFE9C8FF);
 
@@ -2465,7 +2480,7 @@ void drawClusterHud() {
     const float coolant = g_coolantC.load(std::memory_order_relaxed);
     if (coolant > -100.0f) {
         const float t = clampValue((coolant - 40.0f) / 90.0f, 0.0f, 1.0f);
-        needle(0.8789f, 0.5796f, 0.046f,
+        needle(0.8623f, 0.5931f, 0.046f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterTemp, t),
                0.0011f, 0xFFE9C8FF);
     }
@@ -2519,12 +2534,89 @@ void drawClusterHud() {
                 g_scCutting.load(std::memory_order_relaxed), 0.560f);
 }
 
+// Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
+// LCD takes the fuel percentage, which the petrol native does report on this
+// build even though no game field exposes it.
+void drawTwinHud() {
+    const DrawPolyFn poly = drawPolyProc();
+    const int speedTexture = dialTexture();
+    const int tachoTextureId = tachoTexture();
+    if (poly == nullptr || speedTexture < 1 || tachoTextureId < 1) {
+        drawGaugeHud();
+        return;
+    }
+
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float dialW = 0.16f;
+    const float dialH = dialW * kAspect;
+    const float y = 0.965f - dialH;
+    const float leftX = 0.5f - dialW - 0.004f;
+    const float rightX = 0.5f + 0.004f;
+
+    drawImage(speedTexture, leftX, y, dialW, dialH, 1.0f);
+    drawImage(tachoTextureId, rightX, y, dialW, dialH, 1.0f);
+
+    auto needle = [&](float originX, float hubFx, float hubFy, float lengthFrac,
+                      float angle, float halfWidth) {
+        const float hubX = originX + dialW * hubFx;
+        const float hubY = y + dialH * hubFy;
+        const float radius = dialW * lengthFrac;
+        const float ca = std::cos(angle);
+        const float sa = std::sin(angle);
+        const float ox = -sa * halfWidth;
+        const float oy = ca * halfWidth * kAspect;
+        const float tipX = hubX + ca * radius * 0.96f;
+        const float tipY = hubY + sa * radius * 0.96f * kAspect;
+        const float tailX = hubX - ca * radius * 0.14f;
+        const float tailY = hubY - sa * radius * 0.14f * kAspect;
+        const float points[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
+                                  hubX + ox,          hubY + oy,
+                                  tipX + ox * 0.16f,  tipY + oy * 0.16f,
+                                  tipX - ox * 0.16f,  tipY - oy * 0.16f,
+                                  hubX - ox,          hubY - oy,
+                                  tailX - ox * 0.25f, tailY - oy * 0.25f};
+        poly(points, 6, 0xFFF1E2FF);
+    };
+
+    const float kmh =
+        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    needle(leftX, 0.500f, 0.484f, 0.360f,
+           drivingoverhaul::dialNeedleAngle(kmh), 0.0022f);
+
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+    needle(rightX, 0.4996f, 0.5186f, 0.350f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
+                                       rpm * drivingoverhaul::kClusterRpmMax),
+           0.0022f);
+
+    // Fuel in the tacho's LCD window. Unknown reads as two dashes rather than a
+    // number nobody can trust.
+    const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
+    char fuelText[24] = {};
+    if (fuel >= 0.0f)
+        std::snprintf(fuelText, sizeof(fuelText), "FUEL %.0f%%", fuel * 100.0f);
+    else
+        std::snprintf(fuelText, sizeof(fuelText), "FUEL --");
+    drawStyledText(fuelText, rightX + dialW * 0.500f, y + dialH * 0.762f, 0.012f,
+                   fuel >= 0.0f ? 0xFFC078FF : 0x8A6A2EFF, 1, 3);
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
         return;
 
     const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    if (hudStyle == 5) {
+        drawTwinHud();
+        return;
+    }
     if (hudStyle == 4) {
         drawClusterHud();
         return;
