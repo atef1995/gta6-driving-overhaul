@@ -2413,6 +2413,15 @@ void logStyleState(const char* style, int texture, int engaged, int first,
     logLine(line);
 }
 
+// The needle every picture style draws, with its width and cap derived from the
+// radius rather than passed per call site: that is what keeps Cluster looking
+// like Twin instead of merely similar.
+void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
+                     float angle) {
+    drawNeedlePoly(poly, hubX, hubY, radius, angle, radius * 0.055f);
+    drawNeedleHub(poly, hubX, hubY, radius * 0.165f);
+}
+
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
@@ -2468,9 +2477,7 @@ void drawImageGauge() {
     const float radius = w * 0.360f;
     const float angle = drivingoverhaul::dialNeedleAngle(kmh);
 
-    drawNeedlePoly(poly, hubX, hubY, radius, angle, 0.0026f);
-
-    drawNeedleHub(poly, hubX, hubY, w * 0.0600f);
+    drawGaugeNeedle(poly, hubX, hubY, radius, angle);
 
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
@@ -2590,8 +2597,9 @@ void drawClusterHud() {
                       float halfWidth, float hubFrac) {
         const float hubX = x + w * hubFx;
         const float hubY = y + hImg * hubFy;
-        drawNeedlePoly(poly, hubX, hubY, w * lengthFrac, angle, halfWidth);
-        drawNeedleHub(poly, hubX, hubY, w * hubFrac);
+        (void)halfWidth;
+        (void)hubFrac;
+        drawGaugeNeedle(poly, hubX, hubY, w * lengthFrac, angle);
     };
 
     const unsigned long long nowMs = GetTickCount64();
@@ -2728,8 +2736,9 @@ void drawTwinHud() {
                       float angle, float halfWidth, float hubFrac) {
         const float hubX = originX + dialW * hubFx;
         const float hubY = y + dialH * hubFy;
-        drawNeedlePoly(poly, hubX, hubY, dialW * lengthFrac, angle, halfWidth);
-        drawNeedleHub(poly, hubX, hubY, dialW * hubFrac);
+        (void)halfWidth;
+        (void)hubFrac;
+        drawGaugeNeedle(poly, hubX, hubY, dialW * lengthFrac, angle);
     };
 
     const float kmh =
