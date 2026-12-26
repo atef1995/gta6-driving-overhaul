@@ -2340,25 +2340,33 @@ void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
     const float ca = std::cos(angle);
     const float sa = std::sin(angle);
 
-    auto shape = [&](float widen, uint32_t colour) {
-        const float ox = -sa * halfWidth * widen;
-        const float oy = ca * halfWidth * widen * kAspect;
-        auto at = [&](float along, float side, float& px, float& py) {
-            px = hubX + ca * radius * along + ox * side;
-            py = hubY + sa * radius * along * kAspect + oy * side;
-        };
-        float points[12] = {};
-        at(-0.16f, -0.35f, points[0], points[1]);
-        at(0.55f, -1.00f, points[2], points[3]);
-        at(0.99f, -0.30f, points[4], points[5]);
-        at(0.99f, 0.30f, points[6], points[7]);
-        at(0.55f, 1.00f, points[8], points[9]);
-        at(-0.16f, 0.35f, points[10], points[11]);
-        poly(points, 6, colour);
+    auto at = [&](float along, float side, float& px, float& py) {
+        const float ox = -sa * halfWidth * side;
+        const float oy = ca * halfWidth * side * kAspect;
+        px = hubX + ca * radius * along + ox;
+        py = hubY + sa * radius * along * kAspect + oy;
     };
 
-    shape(2.35f, 0x8C24007A);  // glow
-    shape(1.00f, 0xFF3D0CFF);  // needle
+    // Blade: wide at the hub, tapering to a point at the tip, the way the
+    // reference instrument needle is cut. Drawn twice, the wider dimmer copy
+    // first so the edge reads as a glow.
+    auto blade = [&](float widen, uint32_t colour) {
+        float points[6] = {};
+        at(0.02f, -1.00f * widen, points[0], points[1]);
+        at(1.00f, 0.0f, points[2], points[3]);
+        at(0.02f, 1.00f * widen, points[4], points[5]);
+        poly(points, 3, colour);
+    };
+    blade(1.55f, 0x8C240066);  // glow
+    blade(1.00f, 0xFF4A10FF);  // blade
+
+    // Counterweight tail behind the pivot, part of the same painted assembly.
+    float tail[8] = {};
+    at(-0.22f, -0.30f, tail[0], tail[1]);
+    at(0.06f, -0.38f, tail[2], tail[3]);
+    at(0.06f, 0.38f, tail[4], tail[5]);
+    at(-0.22f, 0.30f, tail[6], tail[7]);
+    poly(tail, 4, 0x0E1014FF);
 }
 
 // Cap over the pivot, drawn to the artwork's own cap size: chrome rim, black
@@ -2376,9 +2384,12 @@ void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX) {
         }
         poly(points, 20, colour);
     };
-    disc(radiusX, 0x8E97A2FF);
-    disc(radiusX * 0.82f, 0x14171CFF);
-    disc(radiusX * 0.30f, 0x2E343CFF);
+    // Black instrument cap with a raised face and a centre pin, like the
+    // reference needle: the rim is only slightly lighter than the body.
+    disc(radiusX, 0x0E1014FF);
+    disc(radiusX * 0.86f, 0x1B1F25FF);
+    disc(radiusX * 0.62f, 0x23282FFF);
+    disc(radiusX * 0.07f, 0x424A54FF);
 }
 
 void drawImageGauge() {
@@ -2422,7 +2433,7 @@ void drawImageGauge() {
 
     drawNeedlePoly(poly, hubX, hubY, radius, angle, 0.0026f);
 
-    drawNeedleHub(poly, hubX, hubY, w * 0.0430f);
+    drawNeedleHub(poly, hubX, hubY, w * 0.0600f);
 
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
@@ -2655,14 +2666,14 @@ void drawTwinHud() {
     const float kmh =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
     needle(leftX, 0.49960f, 0.49520f, 0.360f,
-           drivingoverhaul::dialNeedleAngle(kmh), 0.0022f, 0.0430f);
+           drivingoverhaul::dialNeedleAngle(kmh), 0.0022f, 0.0600f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     needle(rightX, 0.49960f, 0.49520f, 0.350f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
-           0.0022f, 0.0495f);
+           0.0022f, 0.0620f);
 
     // Fuel in the tacho's LCD window. Unknown reads as two dashes rather than a
     // number nobody can trust.
