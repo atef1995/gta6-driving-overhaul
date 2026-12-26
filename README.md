@@ -32,10 +32,11 @@ Copy `DrivingOverhaul.asi` next to `ViceHook.dll` in the layer's mods folder. Fo
 VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
-The four picture styles read their artwork from that same folder, so copy them
-alongside the `.asi`: `dial_m5.png` (Image), `dial_cluster.png` (Cluster),
-`dial_tacho.png` (Twin's tacho), `dial_amg.png` (AMG) and `dial_amg2.png`
-(AMG2). A missing file logs one line and leaves that style blank.
+The picture styles read their artwork from that same folder. The release archive
+ships it, so copy these five beside the `.asi` too: `dial_m5.png` (M5 dial),
+`dial_cluster.png` (BMW M5 cluster), `dial_tacho.png` (M5 twin's tacho),
+`dial_amg.png` (AMG dial) and `dial_amg2.png` (AMG cluster). A missing file logs
+one line and leaves that style blank.
 
 Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.
