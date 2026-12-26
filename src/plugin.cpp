@@ -2302,6 +2302,7 @@ int cachedTexture(int slot, const char* path) {
 
     std::snprintf(cachedPath[slot], sizeof(cachedPath[slot]), "%s", path);
     cached[slot] = createTexture(path);
+    // The API returns -1 for a missing file; 0 is a valid texture id.
     if (cached[slot] < 0) {
         char message[320] = {};
         std::snprintf(message, sizeof(message),
@@ -2416,7 +2417,7 @@ void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
     const int texture = dialTexture();
-    if (texture < 1 || line == nullptr || poly == nullptr) {
+    if (texture < 0 || line == nullptr || poly == nullptr) {
         // Never draw another style's layout in this one: a missing picture is
         // an empty overlay, not the drawn gauge.
         static bool loggedImage = false;
@@ -2545,7 +2546,7 @@ void drawClusterHud() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
     const int texture = clusterTexture();
-    if (texture < 1 || line == nullptr || poly == nullptr) {
+    if (texture < 0 || line == nullptr || poly == nullptr) {
         static bool loggedCluster = false;
         if (!loggedCluster) {
             loggedCluster = true;
@@ -2686,7 +2687,7 @@ void drawTwinHud() {
     const DrawPolyFn poly = drawPolyProc();
     const int speedTexture = dialTexture();
     const int tachoTextureId = tachoTexture();
-    if (poly == nullptr || speedTexture < 1 || tachoTextureId < 1) {
+    if (poly == nullptr || speedTexture < 0 || tachoTextureId < 0) {
         static bool loggedTwin = false;
         if (!loggedTwin) {
             loggedTwin = true;
