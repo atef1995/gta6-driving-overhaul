@@ -2312,6 +2312,24 @@ int clusterTexture() { return cachedTexture(1, g_clusterImagePath); }
 
 int tachoTexture() { return cachedTexture(2, g_tachoImagePath); }
 
+struct HudAnchor {
+    float x;
+    float y;
+};
+
+// Corner placement for a picture HUD: 0 bottom right, 1 bottom left, 2 top
+// right, 3 top left. Margins keep the artwork clear of the screen edge.
+HudAnchor hudAnchor(int corner, float boxW, float boxH) {
+    constexpr float marginX = 0.014f;
+    constexpr float marginY = 0.022f;
+    const bool rightSide = corner == 0 || corner == 2;
+    const bool bottomSide = corner == 0 || corner == 1;
+    HudAnchor anchor{};
+    anchor.x = rightSide ? (0.995f - marginX - boxW) : marginX;
+    anchor.y = bottomSide ? (0.995f - marginY - boxH) : marginY;
+    return anchor;
+}
+
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
@@ -2335,10 +2353,14 @@ void drawImageGauge() {
                                 ? 0x00B4FFFF
                                 : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
     constexpr float kAspect = drivingoverhaul::kDialAspect;
-    const float w = 0.150f;          // x extent of the artwork
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
+    const float w = 0.150f * scale;
     const float hImg = w * kAspect;  // same width in pixels once y is corrected
-    const float x = 0.818f - w * 0.5f;
-    const float y = 0.668f;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
+    const float x = anchor.x;
+    const float y = anchor.y;
     // No backing panel: the artwork has its own face and bezel, and a dark
     // rectangle behind a round dial reads as a box glued to the screen.
     drawImage(texture, x, y, w, hImg, 1.0f);
@@ -2465,12 +2487,16 @@ void drawClusterHud() {
     if (engaged < 0 || first < 0)
         return;
 
-    constexpr float kImageAspect = 2.265f;  // 1024 x 452
+    constexpr float kImageAspect = 2.151f;  // 1024 x 476
     constexpr float kAspect = drivingoverhaul::kDialAspect;
-    const float w = 0.40f;
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
+    const float w = 0.40f * scale;
     const float hImg = w * kAspect / kImageAspect;
-    const float x = 0.50f - w * 0.5f;
-    const float y = 0.97f - hImg;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
+    const float x = anchor.x;
+    const float y = anchor.y;
     drawImage(texture, x, y, w, hImg, 1.0f);
 
     // Needle: widest at the hub, tapering to both ends, placed by fractions of
@@ -2500,41 +2526,34 @@ void drawClusterHud() {
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.3563f, 0.4622f, 0.127f,
+    needle(0.4439f, 0.4172f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
            0.0016f, 0xFFF4EAFF);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.6494f, 0.4617f, 0.127f,
+    needle(0.8229f, 0.4097f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0016f, 0xFFF4EAFF);
 
+    // Fuel gauge on the left. Coolant has no source on this build and this
+    // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.1342f, 0.5553f, 0.046f,
+        needle(0.1250f, 0.5318f, 0.045f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
                0.0011f, 0xFFE9C8FF);
 
-    // Coolant is a needle over a cold/hot band, so map the reading across the
-    // usual running span rather than raw Celsius.
-    const float coolant = g_coolantC.load(std::memory_order_relaxed);
-    if (coolant > -100.0f) {
-        const float t = clampValue((coolant - 40.0f) / 90.0f, 0.0f, 1.0f);
-        needle(0.8623f, 0.5931f, 0.046f,
-               drivingoverhaul::scaleAngle(drivingoverhaul::kClusterTemp, t),
-               0.0011f, 0xFFE9C8FF);
-    }
-
     // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
-    // is on.
+    // is on. This artwork has no printed arrows, so they go either side of the
+    // segment strip.
     const bool blink = ((nowMs / 380ull) % 2ull) == 0ull;
     if (blink && g_indicatorLeft.load(std::memory_order_relaxed))
-        drawStyledText("<", x + w * 0.181f, y + hImg * 0.392f, 0.016f,
+        drawStyledText("<", x + w * 0.108f, y + hImg * 0.845f, 0.016f,
                        0x2FFF6AFF, 1, 3);
     if (blink && g_indicatorRight.load(std::memory_order_relaxed))
-        drawStyledText(">", x + w * 0.819f, y + hImg * 0.392f, 0.016f,
+        drawStyledText(">", x + w * 0.892f, y + hImg * 0.845f, 0.016f,
                        0x2FFF6AFF, 1, 3);
 
     char gearText[8] = {};
@@ -2548,7 +2567,17 @@ void drawClusterHud() {
     } else {
         std::snprintf(gearText, sizeof(gearText), "D");
     }
-    drawStyledText(gearText, x + w * 0.245f, y + hImg * 0.812f, 0.010f,
+    drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.845f, 0.011f,
+                   0xFFC078FF, 1, 3);
+
+    // Fuel percentage in the right block of the strip: the gauge has a needle,
+    // this saves reading it at a glance.
+    char fuelText[24] = {};
+    if (fuel >= 0.0f)
+        std::snprintf(fuelText, sizeof(fuelText), "%.0f%%", fuel * 100.0f);
+    else
+        std::snprintf(fuelText, sizeof(fuelText), "--");
+    drawStyledText(fuelText, x + w * 0.765f, y + hImg * 0.845f, 0.011f,
                    0xFFC078FF, 1, 3);
 
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
@@ -2571,9 +2600,9 @@ void drawClusterHud() {
                        3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
-                g_tcCutting.load(std::memory_order_relaxed), 0.470f);
+                g_tcCutting.load(std::memory_order_relaxed), 0.395f);
     assistLabel("SC", g_scMode.load(std::memory_order_relaxed),
-                g_scCutting.load(std::memory_order_relaxed), 0.560f);
+                g_scCutting.load(std::memory_order_relaxed), 0.495f);
 }
 
 // Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
@@ -2600,13 +2629,10 @@ void drawTwinHud() {
     const float dialH = dialW * kAspect;
     const float gapX = 0.004f * scale;
     const float pairW = dialW * 2.0f + gapX;
-    const int corner = g_twinCorner.load(std::memory_order_relaxed);
-    const bool rightSide = corner == 0 || corner == 2;
-    const bool bottomSide = corner == 0 || corner == 1;
-    const float marginX = 0.014f;
-    const float marginY = 0.022f;
-    const float leftX = rightSide ? (0.995f - marginX - pairW) : marginX;
-    const float y = bottomSide ? (0.995f - marginY - dialH) : marginY;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), pairW, dialH);
+    const float leftX = anchor.x;
+    const float y = anchor.y;
     const float rightX = leftX + dialW + gapX;
 
     drawImage(speedTexture, leftX, y, dialW, dialH, 1.0f);
