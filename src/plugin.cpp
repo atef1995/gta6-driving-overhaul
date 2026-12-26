@@ -2543,13 +2543,13 @@ void drawClusterHud() {
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.44390f, 0.41720f, 0.105f,
+    needle(0.44430f, 0.41150f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
            0.0016f, 0.0410f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.82290f, 0.40970f, 0.105f,
+    needle(0.82700f, 0.40200f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0016f, 0.0410f);
@@ -2558,7 +2558,7 @@ void drawClusterHud() {
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.12500f, 0.53180f, 0.045f,
+        needle(0.11150f, 0.49640f, 0.060f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
                0.0011f, 0.0f);
 
@@ -2584,7 +2584,7 @@ void drawClusterHud() {
     } else {
         std::snprintf(gearText, sizeof(gearText), "D");
     }
-    drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.845f, 0.011f,
+    drawStyledText(gearText, x + w * 0.225f, y + hImg * 0.862f, 0.011f,
                    0xFFC078FF, 1, 3);
 
     // Fuel percentage in the right block of the strip: the gauge has a needle,
@@ -2594,7 +2594,7 @@ void drawClusterHud() {
         std::snprintf(fuelText, sizeof(fuelText), "%.0f%%", fuel * 100.0f);
     else
         std::snprintf(fuelText, sizeof(fuelText), "--");
-    drawStyledText(fuelText, x + w * 0.765f, y + hImg * 0.845f, 0.011f,
+    drawStyledText(fuelText, x + w * 0.765f, y + hImg * 0.862f, 0.011f,
                    0xFFC078FF, 1, 3);
 
     auto assistLabel = [&](const char* name, int assistMode, bool cutting,
@@ -2613,7 +2613,9 @@ void drawClusterHud() {
         } else {
             return;
         }
-        drawStyledText(label, x + w * atX, y + hImg * 0.812f, 0.0072f, colour, 1,
+        // Same baseline as the gear and the fuel percentage: the middle block of
+        // the strip sits at the same height as its two end blocks.
+        drawStyledText(label, x + w * atX, y + hImg * 0.884f, 0.0075f, colour, 1,
                        3);
     };
     assistLabel("TC", g_tcMode.load(std::memory_order_relaxed),
