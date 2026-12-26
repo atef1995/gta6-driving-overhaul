@@ -1944,8 +1944,10 @@ void drawCircularHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
 
     const float rpm = clampValue(
         g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
@@ -2002,7 +2004,9 @@ void drawCircularHud() {
                  0);
 
     char gearText[8] = {};
-    if (engaged < first)
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (engaged < first)
         std::snprintf(gearText, sizeof(gearText), "R");
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
@@ -2128,8 +2132,10 @@ void drawGaugeHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
 
     const float rpm = clampValue(
         g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
@@ -2246,7 +2252,9 @@ void drawGaugeHud() {
     disc(cx, cy, 0.0034f, accent);
 
     char gearText[8] = {};
-    if (engaged < first)
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (engaged < first)
         std::snprintf(gearText, sizeof(gearText), "R");
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
@@ -2392,6 +2400,18 @@ void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX) {
     disc(radiusX * 0.07f, 0x424A54FF);
 }
 
+// One line per style entry: the texture id it resolved and the values the layout
+// depends on. When a picture HUD does not appear, this says which of them was
+// empty instead of leaving it to guesswork.
+void logStyleState(const char* style, int texture, int engaged, int first,
+                   float speedMs, float rpm) {
+    char line[200] = {};
+    std::snprintf(line, sizeof(line),
+                  "%s: texture=%d gear=%d first=%d speed=%.1f rpm=%.2f", style,
+                  texture, engaged, first, speedMs * 2.23694f, rpm);
+    logLine(line);
+}
+
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
@@ -2410,8 +2430,18 @@ void drawImageGauge() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
+
+    static bool loggedImageState = false;
+    if (!loggedImageState) {
+        loggedImageState = true;
+        logStyleState("Image", texture, engaged, first,
+                      g_telemetrySpeed.load(std::memory_order_relaxed),
+                      g_telemetryRpm.load(std::memory_order_relaxed));
+    }
 
     // The needle is the speedometer here, so no digits repeat it in the LCD.
     const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
@@ -2444,7 +2474,9 @@ void drawImageGauge() {
     // Read like a real BMW cluster: D in normal, S in sport, and the gear number
     // in front of an M when you are shifting yourself.
     char gearText[8] = {};
-    if (mode == kModeManual) {
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (mode == kModeManual) {
         if (engaged < first)
             std::snprintf(gearText, sizeof(gearText), "MR");
         else
@@ -2526,8 +2558,18 @@ void drawClusterHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
+
+    static bool loggedClusterState = false;
+    if (!loggedClusterState) {
+        loggedClusterState = true;
+        logStyleState("Cluster", texture, engaged, first,
+                      g_telemetrySpeed.load(std::memory_order_relaxed),
+                      g_telemetryRpm.load(std::memory_order_relaxed));
+    }
 
     constexpr float kImageAspect = 2.151f;  // 1024 x 476
     constexpr float kAspect = drivingoverhaul::kDialAspect;
@@ -2585,7 +2627,9 @@ void drawClusterHud() {
                        0x2FFF6AFF, 1, 3);
 
     char gearText[8] = {};
-    if (mode == kModeManual) {
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (mode == kModeManual) {
         if (engaged < first)
             std::snprintf(gearText, sizeof(gearText), "MR");
         else
@@ -2658,8 +2702,10 @@ void drawTwinHud() {
 
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
 
     constexpr float kAspect = drivingoverhaul::kDialAspect;
     const float scale = clampValue(g_twinScale.load(std::memory_order_relaxed),
@@ -2714,7 +2760,9 @@ void drawTwinHud() {
     // reading "TC OFF" / "SC OFF" when switched off.
     const int mode = g_mode.load(std::memory_order_relaxed);
     char gearText[8] = {};
-    if (mode == kModeManual) {
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (mode == kModeManual) {
         if (engaged < first)
             std::snprintf(gearText, sizeof(gearText), "MR");
         else
@@ -2793,8 +2841,10 @@ void drawHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
-    if (engaged < 0 || first < 0)
-        return;
+    // A parked car with the engine off can leave the gear fields unavailable.
+    // That is no reason to hide the whole dial: the needles still work, only the
+    // gear letter is unknown.
+    const bool gearKnown = engaged >= 0 && first >= 0;
 
     const float rpm = clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
     const float throttle = clampValue(
@@ -2858,7 +2908,9 @@ void drawHud() {
     drawRect(x + 0.014f, y + 0.031f, w - 0.028f, 0.001f, 0x2B2E33FF);
 
     char gearText[8] = {};
-    if (engaged < first)
+    if (!gearKnown)
+        std::snprintf(gearText, sizeof(gearText), "--");
+    else if (engaged < first)
         std::snprintf(gearText, sizeof(gearText), "R");
     else
         std::snprintf(gearText, sizeof(gearText), "%d", engaged - first + 1);
