@@ -130,6 +130,10 @@ std::atomic<int> g_launchState{
     static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
 Entity g_launchOverrideVehicle{};
 std::atomic<int> g_modeButton{drivingoverhaul::kPadButtonDefaultMode};
+// Locks the TC/SC pad shortcuts so a long drive cannot change them by accident.
+// Off by default: the player asked for the shortcuts, so they work until they say
+// otherwise. The menu rows keep working either way.
+std::atomic<bool> g_lockAssistButtons{false};
 std::atomic<int> g_tcButton{drivingoverhaul::kPadButtonDefaultTc};
 std::atomic<int> g_scButton{drivingoverhaul::kPadButtonDefaultSc};
 std::atomic<int> g_upshiftPad{drivingoverhaul::kPadButtonDefaultShiftUp};
@@ -296,6 +300,7 @@ void resetConfig() {
     g_brakeStrength.store(1.0f);
     g_brakeBias.store(0.0f);
     g_modeButton.store(drivingoverhaul::kPadButtonDefaultMode);
+    g_lockAssistButtons.store(false);
     g_tcButton.store(drivingoverhaul::kPadButtonDefaultTc);
     g_scButton.store(drivingoverhaul::kPadButtonDefaultSc);
     g_upshiftPad.store(drivingoverhaul::kPadButtonDefaultShiftUp);
@@ -362,6 +367,7 @@ void loadConfig() {
     float scSlipSport = 9.0f;
     int hudStyle = 0;
     int speedUnit = 0;
+    bool lockAssistButtons = false;
     std::string dialImage(g_dialImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
@@ -422,8 +428,11 @@ void loadConfig() {
         else if (key == "dial_image") {
             if (!value.empty())
                 dialImage = value;
-        } else if (key == "speed_unit")
+        }
+        else if (key == "speed_unit")
             speedUnit = readInt(value, speedUnit);
+        else if (key == "lock_assist_buttons")
+            lockAssistButtons = readBool(value, lockAssistButtons);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
         else if (key == "hud_key")
@@ -521,6 +530,7 @@ void loadConfig() {
     g_scSlipNormal.store(scSlipNormal);
     g_scSlipSport.store(scSlipSport);
     g_hudStyle.store(hudStyle);
+    g_lockAssistButtons.store(lockAssistButtons);
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "%s",
                   dialImage.c_str());
     g_speedUnit.store(speedUnit);
@@ -583,6 +593,8 @@ void saveConfig() {
     file << "brake_strength=" << g_brakeStrength.load() << "\n";
     file << "brake_bias=" << g_brakeBias.load() << "\n";
     file << "mode_button=" << g_modeButton.load() << "\n";
+    file << "lock_assist_buttons=" << (g_lockAssistButtons.load() ? 1 : 0)
+         << "\n";
     file << "tc_button=" << g_tcButton.load() << "\n";
     file << "sc_button=" << g_scButton.load() << "\n";
     file << "upshift_pad=" << g_upshiftPad.load() << "\n";
@@ -823,6 +835,10 @@ void adjustMenuItem(int item, int direction) {
     case 24:
         g_brakeBias.store(clampValue(g_brakeBias.load() + direction * 0.05f,
                                      -1.00f, 1.00f));
+        g_configDirty.store(true);
+        break;
+    case 25:
+        g_lockAssistButtons.store(!g_lockAssistButtons.load());
         g_configDirty.store(true);
         break;
     case 26:
@@ -1321,7 +1337,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {7, 10, 11, 18, 22, 12, 13, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1, -1,
+    {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
@@ -1407,16 +1423,21 @@ int currentMenuItem() {
 // B+A opens and closes the menu, so it never needs the keyboard. B and A are the
 // two face buttons ViceHook can keep from the game, so the combo is silent: no
 // jump, no weapon. Fired on the A rising edge with B held.
-void handleMenuPadToggle(const VhPad& pad) {
+void handleMenuPadToggle(const VhPad& pad, bool seated) {
     static bool aHeld = false;
     const bool modifier = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
     const bool aDown = drivingoverhaul::padButtonDown(
         pad.buttons, drivingoverhaul::kPadButtonMenuButton);
     if (aDown && !aHeld && modifier) {
-        g_menuOpen.store(!g_menuOpen.load(std::memory_order_relaxed),
-                         std::memory_order_relaxed);
+        const bool open = !g_menuOpen.load(std::memory_order_relaxed);
+        g_menuOpen.store(open, std::memory_order_relaxed);
         blockGameInput(VH_BLOCK_PAD_NAV);
+        // Say it out loud. Otherwise the menu opens on foot, ignores the d-pad
+        // and looks broken rather than gated.
+        if (open && !seated)
+            showNotification(
+                "Driving Overhaul: sit in a car to change settings");
     }
     aHeld = aDown;
 }
@@ -1455,6 +1476,17 @@ void handleMenuPad(const VhPad& pad, bool seated) {
     for (MenuPadButton& button : buttons) {
         const bool down =
             drivingoverhaul::padButtonDown(pad.buttons, button.index);
+        // Attempting a change on foot says why nothing happened, once every few
+        // seconds rather than on every press.
+        if (down && !button.held && !editAllowed) {
+            static uint64_t lastNotice = 0;
+            const uint64_t now = GetTickCount64();
+            if (now - lastNotice > 3000) {
+                lastNotice = now;
+                showNotification(
+                    "Driving Overhaul: sit in a car to change settings");
+            }
+        }
         if (down && !button.held && editAllowed) {
             if (button.index == drivingoverhaul::kPadButtonMenuUp)
                 moveMenuSelection(-1);
@@ -1680,6 +1712,13 @@ void drawMenu() {
             label = "Brake bias";
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
+            break;
+        case 25:
+            label = "Lock TC/SC pad";
+            std::snprintf(value, sizeof(value), "%s",
+                          g_lockAssistButtons.load(std::memory_order_relaxed)
+                              ? "On"
+                              : "Off");
             break;
         case 26:
             label = "Mode pad";
@@ -2269,14 +2308,23 @@ void drawImageGauge() {
     drawStyledText(gearText, x + w * 0.375f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
     // The LCD is otherwise empty, so a TC or SC there is the closest thing this
-    // dial has to a warning light: it appears only while that assist is cutting,
-    // and blinks with the lamp instead of sitting on screen doing nothing.
+    // dial has to a warning light: it appears while that assist is cutting and
+    // blinks with the lamp, and stays put as "TC OFF" when the player turned the
+    // assist off, which is the one state worth knowing at a glance.
     const unsigned long long nowMs = GetTickCount64();
     auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
                        float atX) {
-        const bool lit = drivingoverhaul::assistLamp(
-                             drivingoverhaul::assistModeFromInt(assistMode),
-                             cutting) == drivingoverhaul::AssistLamp::Active;
+        const drivingoverhaul::AssistMode modeValue =
+            drivingoverhaul::assistModeFromInt(assistMode);
+        if (modeValue == drivingoverhaul::AssistMode::Off) {
+            char label[12] = {};
+            std::snprintf(label, sizeof(label), "%s OFF", name);
+            drawStyledText(label, x + w * atX, lcdY + 0.0022f, 0.0058f,
+                           0x9A4A4AFF, 1, 3);
+            return;
+        }
+        const bool lit = drivingoverhaul::assistLamp(modeValue, cutting) ==
+                         drivingoverhaul::AssistLamp::Active;
         if (!lit)
             return;
         const bool flash = drivingoverhaul::lampFlashOn(nowMs);
@@ -2284,9 +2332,9 @@ void drawImageGauge() {
                        flash ? 0xFFC24BFF : 0x7A5620FF, 1, 3);
     };
     lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
-            g_tcCutting.load(std::memory_order_relaxed), 0.560f);
+            g_tcCutting.load(std::memory_order_relaxed), 0.545f);
     lcdLamp("SC", g_scMode.load(std::memory_order_relaxed),
-            g_scCutting.load(std::memory_order_relaxed), 0.650f);
+            g_scCutting.load(std::memory_order_relaxed), 0.655f);
 
     // Drive mode sits in the gap between the ends of the printed scale, above the
     // LCD. The assists are warning lights in the LCD instead of a second copy of
@@ -2912,7 +2960,7 @@ void scriptMain() {
 
         // RB+A opens and closes the menu whether or not it is already open, so
         // it runs before the bindings loop (which then sees the new state).
-        handleMenuPadToggle(pad);
+        handleMenuPadToggle(pad, seated);
 
         // Configurable pad buttons: drive mode (RB), traction control (D-pad
         // down), stability control (D-pad right) and the two Manual gear
@@ -2943,7 +2991,12 @@ void scriptMain() {
                 }
                 const bool down =
                     drivingoverhaul::padButtonDown(pad.buttons, bindings[i]);
-                if (down && !held[i] && !blocked) {
+                // TC and SC can be locked so a hand slipping on the pad mid-drive
+                // does not switch an assist off without the menu.
+                const bool lockedAssist =
+                    (i == 1 || i == 2) &&
+                    g_lockAssistButtons.load(std::memory_order_relaxed);
+                if (down && !held[i] && !blocked && !lockedAssist) {
                     if (i == 3) {
                         adjustManualGear(1);
                     } else if (i == 4) {

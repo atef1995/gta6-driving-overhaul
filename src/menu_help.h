@@ -83,6 +83,9 @@ inline const char* menuItemHelp(int item) {
     case 24:
         return "Negative moves braking force forward, positive rearward. Past "
                "-0.35 the handbrake pulses to help the car rotate.";
+    case 25:
+        return "Locks the TC and SC pad shortcuts so they cannot be changed by "
+               "accident while driving. The menu rows keep working.";
     case 26:
         return "Pad button that cycles the drive mode while driving.";
     case 27:

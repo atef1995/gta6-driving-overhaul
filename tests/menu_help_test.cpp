@@ -20,15 +20,10 @@ int main() {
     using drivingoverhaul::menuItemHelp;
     using drivingoverhaul::wrapHelp;
 
-    // Every row the F11 menu can show must have a tooltip. Item 25 is the gap in
-    // the id space (the page tables skip it); everything else has text.
-    for (int i = 0; i < kMenuHelpCount; ++i) {
-        if (i == 25) {
-            CHECK(std::strlen(menuItemHelp(i)) == 0);
-            continue;
-        }
+    // Every row the F11 menu can show must have a tooltip. The ids are now
+    // contiguous (25 is the TC/SC shortcut lock), so there is no gap to skip.
+    for (int i = 0; i < kMenuHelpCount; ++i)
         CHECK(std::strlen(menuItemHelp(i)) > 10);
-    }
     CHECK(std::strlen(menuItemHelp(-1)) == 0);
     CHECK(std::strlen(menuItemHelp(99)) == 0);
 
