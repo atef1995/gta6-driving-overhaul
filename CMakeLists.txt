@@ -19,6 +19,7 @@ target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 add_library(DrivingOverhaul SHARED
     src/plugin.cpp
     src/settings.cpp
+    src/hud_draw.cpp
     src/update.cpp
     src/update_check.cpp)
 set_target_properties(DrivingOverhaul PROPERTIES

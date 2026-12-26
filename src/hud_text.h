@@ -53,10 +53,38 @@ inline bool gearLabel(int driveModeValue, int engaged, int first, bool gearKnown
     return gearKnown;
 }
 
+// A chip's accent and short label carry the mode, so the panel and the picture
+// styles spell the same state the same way.
+inline std::uint32_t assistColour(int modeValue) {
+    switch (modeValue) {
+    case 1:
+        return 0x32D74BFF;
+    case 2:
+        return 0xFF8C00FF;
+    case 3:
+        return 0xFF453AFF;
+    default:
+        return 0x7A8494FF;
+    }
+}
+
+inline const char* assistShortName(int modeValue) {
+    switch (modeValue) {
+    case 1:
+        return "N";
+    case 2:
+        return "S";
+    case 3:
+        return "OFF";
+    default:
+        return "D";
+    }
+}
+
 // A picture HUD's TC/SC tag: the name while that assist is cutting (blinking),
 // a standing "<name> OFF" when the player switched it off, and nothing at all
-// while the assist is enabled but not intervening. NullHandling keeps the frame
-// uncluttered, which is what every picture style does.
+// while the assist is enabled but not intervening. An invisible tag keeps the frame uncluttered,
+// which is what every picture style does.
 struct AssistTag {
     bool visible;
     bool off;

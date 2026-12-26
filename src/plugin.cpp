@@ -13,6 +13,8 @@
 #include "hud_dial.h"
 #include "hud_text.h"
 #include "settings.h"
+#include "hud_draw.h"
+#include "vicehook_exports.h"
 
 #include <atomic>
 #include <cmath>
@@ -28,6 +30,29 @@ namespace {
 // Resolved by name later on: a loader without showNotification must not stop
 // the plugin from importing at all (Windows error 127).
 void notify(const char* text);
+
+// The overlay primitives live in src/hud_draw.cpp; these declarations keep the
+// call sites in this file reading as they always have.
+using drivingoverhaul::cachedTexture;
+using drivingoverhaul::DrawLineFn;
+using drivingoverhaul::DrawPolyFn;
+using drivingoverhaul::DrawTextFontFn;
+using drivingoverhaul::drawArcFill;
+using drivingoverhaul::drawAssistChip;
+using drivingoverhaul::drawGaugeNeedle;
+using drivingoverhaul::drawLineProc;
+using drivingoverhaul::drawNeedleHub;
+using drivingoverhaul::drawNeedlePoly;
+using drivingoverhaul::drawPolyProc;
+using drivingoverhaul::drawStyledText;
+using drivingoverhaul::drawTextFontProc;
+using drivingoverhaul::drawTinyChip;
+using drivingoverhaul::hudAnchor;
+using drivingoverhaul::logStyleState;
+using drivingoverhaul::HudAnchor;
+using drivingoverhaul::assistColour;
+using drivingoverhaul::assistShortName;
+using drivingoverhaul::viceHookExport;
 
 constexpr uintptr_t kGearboxUpdateRva = 0x5199c60;
 constexpr uint32_t kGameTimestamp = 1794606036u;
@@ -2061,52 +2086,6 @@ void drawMenu() {
     }
 }
 
-uint32_t assistColour(int mode) {
-    switch (mode) {
-    case 1:
-        return 0x32D74BFF;
-    case 2:
-        return 0xFF8C00FF;
-    case 3:
-        return 0xFF453AFF;
-    default:
-        return 0x7A8494FF;
-    }
-}
-
-const char* assistShortName(int mode) {
-    switch (mode) {
-    case 1:
-        return "N";
-    case 2:
-        return "S";
-    case 3:
-        return "OFF";
-    default:
-        return "D";
-    }
-}
-
-// A chip that behaves like a dashboard lamp: dim while armed, bright amber and
-// flashing while the system is actually working, quiet when it cannot be lit.
-void drawAssistChip(const char* name, int mode, float x, float y, float w,
-                    bool intervening = false) {
-    const uint32_t accent = assistColour(mode);
-    const bool lit =
-        drivingoverhaul::assistLamp(drivingoverhaul::assistModeFromInt(mode),
-                                    intervening) ==
-        drivingoverhaul::AssistLamp::Active;
-    const bool flash = lit && drivingoverhaul::lampFlashOn(GetTickCount64());
-
-    drawRect(x, y, w, 0.018f, lit ? (flash ? 0x4A3410FF : 0x2A1E0AFF)
-                                 : 0x1A1E24FF);
-    drawRect(x, y, 0.0025f, 0.018f, lit ? 0xFFC24BFF : accent);
-    drawText(name, x + 0.008f, y + 0.003f, 0.0075f,
-             lit ? 0xFFC24BFF : 0x93A1B2FF, 0);
-    drawText(assistShortName(mode), x + w - 0.008f, y + 0.003f, 0.0075f,
-             lit ? 0xFFFFFFFF : accent, 2);
-}
-
 bool useMetricSpeed() {
     const int unit = g_speedUnit.load(std::memory_order_relaxed);
     if (unit == 1)
@@ -2114,22 +2093,6 @@ bool useMetricSpeed() {
     if (unit == 2)
         return false;
     return MISC::SHOULD_USE_METRIC_MEASUREMENTS() != 0;
-}
-
-// ViceHook 0.16+ drawing: real lines and polygons, so the gauge does not have
-// to be approximated with axis-aligned rectangles. Resolved dynamically: an
-// older loader simply has none and the gauge falls back to the circular style.
-typedef void (*DrawLineFn)(float, float, float, float, float, std::uint32_t);
-typedef void (*DrawPolyFn)(const float*, int, std::uint32_t);
-typedef void (*DrawTextFontFn)(const char*, float, float, float, std::uint32_t,
-                               int, int);
-
-template <typename T>
-T viceHookExport(const char* name) {
-    HMODULE module = GetModuleHandleW(L"ViceHook.dll");
-    if (module == nullptr)
-        return nullptr;
-    return reinterpret_cast<T>(GetProcAddress(module, name));
 }
 
 // Toast when the loader has it, log line when it does not, so a message never
@@ -2144,50 +2107,9 @@ void notify(const char* text) {
         logLine(text);
 }
 
-DrawLineFn drawLineProc() {
-    static DrawLineFn proc = viceHookExport<DrawLineFn>("drawLine");
-    return proc;
-}
-
-DrawPolyFn drawPolyProc() {
-    static DrawPolyFn proc = viceHookExport<DrawPolyFn>("drawPoly");
-    return proc;
-}
-
-DrawTextFontFn drawTextFontProc() {
-    static DrawTextFontFn proc = viceHookExport<DrawTextFontFn>("drawTextFont");
-    return proc;
-}
-
-void drawStyledText(const char* text, float px, float py, float size,
-                    std::uint32_t colour, int align, int font) {
-    const DrawTextFontFn proc = drawTextFontProc();
-    if (proc != nullptr)
-        proc(text, px, py, size, colour, align, font);
-    else
-        drawText(text, px, py, size, colour, align);
-}
-
-// Compact variant of drawAssistChip for the gauge corner: same colours and
-// labels, smaller box and text so two of them fit a narrower panel.
-void drawTinyChip(const char* name, int mode, float x, float y, float w,
-                  bool intervening = false) {
-    const uint32_t accent = assistColour(mode);
-    const bool lit =
-        drivingoverhaul::assistLamp(drivingoverhaul::assistModeFromInt(mode),
-                                    intervening) ==
-        drivingoverhaul::AssistLamp::Active;
-    const bool flash = lit && drivingoverhaul::lampFlashOn(GetTickCount64());
-
-    drawRect(x, y, w, 0.013f, lit ? (flash ? 0x4A3410FF : 0x2A1E0AFF)
-                                  : 0x1A1E24FF);
-    drawRect(x, y, 0.002f, 0.013f, lit ? 0xFFC24BFF : accent);
-    drawText(name, x + 0.005f, y + 0.0025f, 0.0055f,
-             lit ? 0xFFC24BFF : 0x93A1B2FF, 0);
-    drawText(assistShortName(mode), x + w - 0.005f, y + 0.0025f, 0.0055f,
-             lit ? 0xFFFFFFFF : accent, 2);
-}
-
+// ViceHook 0.16+ drawing: real lines and polygons, so the gauge does not have
+// to be approximated with axis-aligned rectangles. Resolved dynamically: an
+// older loader simply has none and the gauge falls back to the circular style.
 // Needle gauge drawn with ViceHook's line and polygon calls (0.16+): a real
 // annulus for the ring, real ticks, a real needle. On an older loader the calls
 // are missing and the circular style stands in.
@@ -2364,30 +2286,6 @@ void drawGaugeHud() {
 // only blits it once a frame and draws the needle over the printed 0-300 km/h
 // sweep, with the digits in the artwork's own LCD window. A missing file falls
 // back to the drawn gauge instead of an empty panel.
-int cachedTexture(int slot, const char* path) {
-    static int cached[6] = {-2, -2, -2, -2, -2, -2};
-    static char cachedPath[6][260] = {};
-    if (slot < 0 || slot > 5)
-        return -1;
-
-    if (cached[slot] != -2 && std::strcmp(cachedPath[slot], path) == 0)
-        return cached[slot];
-
-    std::snprintf(cachedPath[slot], sizeof(cachedPath[slot]), "%s", path);
-    cached[slot] = createTexture(path);
-    // The API returns -1 for a missing file; 0 is a valid texture id.
-    if (cached[slot] < 0) {
-        char message[320] = {};
-        std::snprintf(message, sizeof(message),
-                      "Driving Overhaul: image %s not found next to "
-                      "ViceHook.dll, that HUD style falls back to the drawn "
-                      "gauge",
-                      path);
-        logLine(message);
-    }
-    return cached[slot];
-}
-
 int dialTexture() { return cachedTexture(0, g_dialImagePath); }
 
 int clusterTexture() { return cachedTexture(1, g_clusterImagePath); }
@@ -2397,136 +2295,6 @@ int tachoTexture() { return cachedTexture(2, g_tachoImagePath); }
 int amgTexture() { return cachedTexture(3, g_amgImagePath); }
 
 int amg2Texture() { return cachedTexture(4, g_amg2ImagePath); }
-
-struct HudAnchor {
-    float x;
-    float y;
-};
-
-// Corner placement for a picture HUD: 0 bottom right, 1 bottom left, 2 top
-// right, 3 top left. Margins keep the artwork clear of the screen edge.
-HudAnchor hudAnchor(int corner, float boxW, float boxH) {
-    constexpr float marginX = 0.014f;
-    constexpr float marginY = 0.022f;
-    const bool rightSide = corner == 0 || corner == 2;
-    const bool bottomSide = corner == 0 || corner == 1;
-    HudAnchor anchor{};
-    anchor.x = rightSide ? (0.995f - marginX - boxW) : marginX;
-    anchor.y = bottomSide ? (0.995f - marginY - boxH) : marginY;
-    return anchor;
-}
-
-// Orange needle with a soft glow and a short tail, the way the reference dial
-// draws it: a rod of near-constant width that tapers only at the tip, over a
-// dim wider pass that reads as glow. Keeping one implementation means the three
-// picture styles cannot drift into three different needles.
-void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
-                    float angle, float halfWidth) {
-    constexpr float kAspect = drivingoverhaul::kDialAspect;
-    const float ca = std::cos(angle);
-    const float sa = std::sin(angle);
-
-    auto at = [&](float along, float side, float& px, float& py) {
-        const float ox = -sa * halfWidth * side;
-        const float oy = ca * halfWidth * side * kAspect;
-        px = hubX + ca * radius * along + ox;
-        py = hubY + sa * radius * along * kAspect + oy;
-    };
-
-    // Blade: wide at the hub, tapering to a point at the tip, the way the
-    // reference instrument needle is cut. Drawn twice, the wider dimmer copy
-    // first so the edge reads as a glow.
-    auto blade = [&](float widen, uint32_t colour) {
-        float points[6] = {};
-        at(0.02f, -1.00f * widen, points[0], points[1]);
-        at(1.00f, 0.0f, points[2], points[3]);
-        at(0.02f, 1.00f * widen, points[4], points[5]);
-        poly(points, 3, colour);
-    };
-    blade(1.55f, 0x8C240066);  // glow
-    blade(1.00f, 0xFF4A10FF);  // blade
-
-    // Counterweight tail behind the pivot, part of the same painted assembly.
-    float tail[8] = {};
-    at(-0.22f, -0.30f, tail[0], tail[1]);
-    at(0.06f, -0.38f, tail[2], tail[3]);
-    at(0.06f, 0.38f, tail[4], tail[5]);
-    at(-0.22f, 0.30f, tail[6], tail[7]);
-    poly(tail, 4, 0x0E1014FF);
-}
-
-// Cap over the pivot, drawn to the artwork's own cap size: chrome rim, black
-// disc, small boss. It covers the printed cap, so a pixel or two of error in the
-// hub fraction can never show as an off-centre needle.
-void drawNeedleHub(const DrawPolyFn poly, float cx, float cy, float radiusX) {
-    auto disc = [&](float radius, uint32_t colour) {
-        float points[40] = {};
-        for (int i = 0; i < 20; ++i) {
-            const float a = 2.0f * drivingoverhaul::kPi *
-                            static_cast<float>(i) / 20.0f;
-            points[i * 2] = cx + std::cos(a) * radius;
-            points[i * 2 + 1] =
-                cy + std::sin(a) * radius * drivingoverhaul::kDialAspect;
-        }
-        poly(points, 20, colour);
-    };
-    // Black instrument cap with a raised face and a centre pin, like the
-    // reference needle: the rim is only slightly lighter than the body.
-    disc(radiusX, 0x0E1014FF);
-    disc(radiusX * 0.86f, 0x1B1F25FF);
-    disc(radiusX * 0.62f, 0x23282FFF);
-    disc(radiusX * 0.07f, 0x424A54FF);
-}
-
-// One line per style entry: the texture id it resolved and the values the layout
-// depends on. When a picture HUD does not appear, this says which of them was
-// empty instead of leaving it to guesswork.
-void logStyleState(const char* style, int texture, int engaged, int first,
-                   float speedMs, float rpm) {
-    char line[200] = {};
-    std::snprintf(line, sizeof(line),
-                  "%s: texture=%d gear=%d first=%d speed=%.1f rpm=%.2f", style,
-                  texture, engaged, first, speedMs * 2.23694f, rpm);
-    logLine(line);
-}
-
-// The needle every picture style draws, with its width and cap derived from the
-// radius rather than passed per call site: that is what keeps Cluster looking
-// like Twin instead of merely similar.
-// Paints a slice of a dial's printed ring, for the fuel bar the AMG artwork
-// prints along its lower-left bezel. Angles are degrees clockwise from twelve,
-// `radius`/`thickness` are x-fractions of the window like the needle's.
-void drawArcFill(const DrawPolyFn poly, float cx, float cy, float radius,
-                 float thickness, float fromDeg, float toDeg, uint32_t colour) {
-    constexpr float kAspect = drivingoverhaul::kDialAspect;
-    constexpr int kSteps = 24;
-    const float span = toDeg - fromDeg;
-    if (poly == nullptr || std::fabs(span) < 0.5f)
-        return;
-
-    auto at = [&](float deg, float r, float& px, float& py) {
-        const float angle = (deg - 90.0f) * 0.017453292f;
-        px = cx + std::cos(angle) * r;
-        py = cy + std::sin(angle) * r * kAspect;
-    };
-
-    for (int i = 0; i < kSteps; ++i) {
-        const float t0 = fromDeg + span * (static_cast<float>(i) / kSteps);
-        const float t1 = fromDeg + span * (static_cast<float>(i + 1) / kSteps);
-        float points[8] = {};
-        at(t0, radius + thickness * 0.5f, points[0], points[1]);
-        at(t1, radius + thickness * 0.5f, points[2], points[3]);
-        at(t1, radius - thickness * 0.5f, points[4], points[5]);
-        at(t0, radius - thickness * 0.5f, points[6], points[7]);
-        poly(points, 4, colour);
-    }
-}
-
-void drawGaugeNeedle(const DrawPolyFn poly, float hubX, float hubY, float radius,
-                     float angle, float capRadius) {
-    drawNeedlePoly(poly, hubX, hubY, radius, angle, radius * 0.055f);
-    drawNeedleHub(poly, hubX, hubY, capRadius);
-}
 
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
@@ -3156,47 +2924,12 @@ void drawAmg2Hud() {
                g_scCutting.load(std::memory_order_relaxed), 0.468f);
 }
 
-void drawHud() {
-    if (!g_showHud.load(std::memory_order_relaxed) ||
-        !g_inVehicle.load(std::memory_order_relaxed))
-        return;
+// One draw function per style, indexed by the style constant, so the menu's
+// "does this style exist" check and the draw path cannot disagree: a retired
+// style keeps its index as a null hole and the dispatcher skips it.
+using HudStyleDraw = void (*)();
 
-    const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
-    static int loggedStyle = -1;
-    if (hudStyle != loggedStyle) {
-        loggedStyle = hudStyle;
-        char styleLine[900] = {};
-        std::snprintf(styleLine, sizeof(styleLine),
-                      "hud style -> %d (files: %s | %s | %s | %s | %s)", hudStyle,
-                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath,
-                      g_amgImagePath, g_amg2ImagePath);
-        logLine(styleLine);
-    }
-    if (hudStyle == 7) {
-        drawAmg2Hud();
-        return;
-    }
-    if (hudStyle == 6) {
-        drawAmgHud();
-        return;
-    }
-    if (hudStyle == 5) {
-        drawTwinHud();
-        return;
-    }
-    if (hudStyle == 4) {
-        drawClusterHud();
-        return;
-    }
-    if (hudStyle == 3) {
-        drawImageGauge();
-        return;
-    }
-    if (hudStyle == 2) {
-        drawGaugeHud();
-        return;
-    }
-
+void drawBarHud() {
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
     const int first = g_telemetryFirst.load(std::memory_order_relaxed);
@@ -3318,6 +3051,43 @@ void drawHud() {
     drawRect(throttleX + 0.001f, barY + 0.021f, throttleW - 0.002f, 0.006f, 0x000000FF);
     drawRect(throttleX + 0.001f, barY + 0.021f, (throttleW - 0.002f) * throttle,
              0.006f, 0x35D07FFF);
+}
+
+const HudStyleDraw kStyleDraws[] = {
+    drawBarHud,      // 0 Bar
+    nullptr,         // 1 retired
+    drawGaugeHud,    // 2 Gauge
+    drawImageGauge,  // 3 Image
+    drawClusterHud,  // 4 Cluster
+    drawTwinHud,     // 5 Twin
+    drawAmgHud,      // 6 AMG
+    drawAmg2Hud,     // 7 AMG2
+};
+static_assert(sizeof(kStyleDraws) / sizeof(kStyleDraws[0]) == kHudStyleCount,
+              "one draw function per HUD style");
+
+void drawHud() {
+    if (!g_showHud.load(std::memory_order_relaxed) ||
+        !g_inVehicle.load(std::memory_order_relaxed))
+        return;
+
+    const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    static int loggedStyle = -1;
+    if (hudStyle != loggedStyle) {
+        loggedStyle = hudStyle;
+        char styleLine[900] = {};
+        std::snprintf(styleLine, sizeof(styleLine),
+                      "hud style -> %d (files: %s | %s | %s | %s | %s)", hudStyle,
+                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath,
+                      g_amgImagePath, g_amg2ImagePath);
+        logLine(styleLine);
+    }
+
+    if (hudStyle < 0 || hudStyle >= kHudStyleCount)
+        return;
+    const HudStyleDraw draw = kStyleDraws[hudStyle];
+    if (draw != nullptr)
+        draw();
 }
 
 void drawDevHud() {

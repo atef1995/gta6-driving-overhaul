@@ -90,5 +90,16 @@ int main() {
                                            drivingoverhaul::kLampOffColourBright) ==
           drivingoverhaul::kLampOffColourBright);
 
+    // Chip accents and short labels carry the same mode table for the panel and
+    // the picture styles: Default/Normal/Sport/Off.
+    CHECK(drivingoverhaul::assistColour(0) == 0x7A8494FFu);
+    CHECK(drivingoverhaul::assistColour(1) == 0x32D74BFFu);
+    CHECK(drivingoverhaul::assistColour(2) == 0xFF8C00FFu);
+    CHECK(drivingoverhaul::assistColour(3) == 0xFF453AFFu);
+    CHECK(std::strcmp(drivingoverhaul::assistShortName(0), "D") == 0);
+    CHECK(std::strcmp(drivingoverhaul::assistShortName(1), "N") == 0);
+    CHECK(std::strcmp(drivingoverhaul::assistShortName(2), "S") == 0);
+    CHECK(std::strcmp(drivingoverhaul::assistShortName(3), "OFF") == 0);
+
     return failures == 0 ? 0 : 1;
 }
