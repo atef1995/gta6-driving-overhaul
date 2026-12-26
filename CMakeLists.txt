@@ -20,6 +20,8 @@ add_library(DrivingOverhaul SHARED
     src/plugin.cpp
     src/settings.cpp
     src/hud_draw.cpp
+    src/hud_state.cpp
+    src/hud_styles.cpp
     src/update.cpp
     src/update_check.cpp)
 set_target_properties(DrivingOverhaul PROPERTIES
