@@ -19,6 +19,9 @@ target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 add_library(DrivingOverhaul SHARED
     src/plugin.cpp
     src/settings.cpp
+    src/telemetry_log.cpp
+    src/vehicle_probe.cpp
+    src/engine_hook.cpp
     src/hud_draw.cpp
     src/plugin_state.cpp
     src/hud_styles.cpp

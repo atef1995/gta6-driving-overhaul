@@ -31,6 +31,10 @@ std::atomic<bool> g_tcCutting{false};
 // Handbrake input, published for the AMG2 screen's parking-brake lamp.
 std::atomic<bool> g_handbrakeOn{false};
 std::atomic<bool> g_scCutting{false};
+// Assist output the telemetry log records; written by the script fiber.
+bool g_hoodCamActive = false;
+float g_smoothedPowerScale = 1.0f;
+
 std::atomic<int> g_launchState{
     static_cast<int>(drivingoverhaul::LaunchState::Disabled)};
 

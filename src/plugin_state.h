@@ -94,6 +94,10 @@ extern std::atomic<int> g_lampEditTarget;
 extern std::atomic<bool> g_telemetryEnabled;
 extern std::atomic<unsigned> g_telemetryModel;
 
+// Assist output and camera state the telemetry log records.
+extern bool g_hoodCamActive;
+extern float g_smoothedPowerScale;
+
 // Driving and input state.
 extern std::atomic<float> g_rightTrigger;
 extern std::atomic<int> g_manualGear;

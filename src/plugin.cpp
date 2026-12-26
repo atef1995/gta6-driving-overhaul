@@ -17,7 +17,10 @@
 #include "hud_layout.h"
 #include "plugin_state.h"
 #include "hud_styles.h"
+#include "engine_hook.h"
 #include "menu.h"
+#include "telemetry_log.h"
+#include "vehicle_probe.h"
 #include "vicehook_exports.h"
 
 #include <atomic>
@@ -53,6 +56,18 @@ using drivingoverhaul::drawTinyChip;
 using drivingoverhaul::hudAnchor;
 using drivingoverhaul::logStyleState;
 using drivingoverhaul::drawHud;
+using drivingoverhaul::installHook;
+using drivingoverhaul::removeHook;
+using drivingoverhaul::readVehicleField;
+using drivingoverhaul::setVehicleControlInput;
+using drivingoverhaul::setVehicleControlOverride;
+using drivingoverhaul::speedVector;
+using drivingoverhaul::vehicleBrake;
+using drivingoverhaul::vehicleControl;
+using drivingoverhaul::vehicleHandbrake;
+using drivingoverhaul::vehicleSteering;
+using drivingoverhaul::vehicleThrottle;
+using drivingoverhaul::wheelTraction;
 using drivingoverhaul::activateMenuItem;
 using drivingoverhaul::adjustMenuItem;
 using drivingoverhaul::changeMenuTab;
@@ -67,40 +82,11 @@ using drivingoverhaul::assistColour;
 using drivingoverhaul::assistShortName;
 using drivingoverhaul::viceHookExport;
 
-constexpr uintptr_t kGearboxUpdateRva = 0x5199c60;
-constexpr uint32_t kGameTimestamp = 1794606036u;
-
-constexpr int kEngagedOffset = 0xc4;
-constexpr int kWantedOffset = 0xcc;
-constexpr int kHighestOffset = 0xd8;
-constexpr int kFirstOffset = 0xe8;
-
-constexpr uint32_t kNeeded = 20;
-constexpr int kMaxCandidates = 256;
-
-constexpr int kGearsOffset = 0xd4;
-constexpr int kLowestOffset = 0xdc;
-constexpr int kReverseOffset = 0xe4;
-constexpr int kRatiosOffset = 0x28;
-
-using GearboxUpdate = void (*)(void*, float, float, float, float,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t, uint64_t, uint64_t, uint64_t,
-                               uint64_t);
-
-GearboxUpdate g_original = nullptr;
-void* g_target = nullptr;
-bool g_hookEnabled = false;
-bool g_installFailed = false;
-
-// Set every frame by the assist block, read by the HUD: true while traction
-// control is cutting power / stability control is trimming it.
 // Learned per-gear grip ratios for the rpm/speed wheelspin detector.
 drivingoverhaul::SlipRatioState g_slipState{};
 
 
 std::atomic<bool> g_hoodCamRequest{false};
-bool g_hoodCamActive = false;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
@@ -263,6 +249,7 @@ Placement* devEditSlot(int style, int target) {
 // every style that prints a clock so they cannot disagree.
 // Steps to the next (or previous) style that still exists, so a retired index
 // can never be selected from the menu.
+
 // Fuel and coolant: negative means the game did not give us a reading, in which
 // case the needle is left off rather than parked at a made-up value.
 std::atomic<float> g_coolantC{-1000.0f};  // Celsius
@@ -278,37 +265,8 @@ bool g_brakeHandbrakePulsed = false;
 Entity g_lastAssistVehicle{};
 Entity g_powerCutVehicle{};
 bool g_powerCutActive = false;
-float g_smoothedPowerScale = 1.0f;
 
 char g_iniPath[MAX_PATH] = {};
-
-struct Candidate {
-    void* gearbox;
-    uint32_t score;
-    uint64_t seen;
-};
-
-Candidate g_candidates[kMaxCandidates];
-int g_candidateCount = 0;
-void* g_playerGearbox = nullptr;
-void* g_manualGearbox = nullptr;
-uint64_t g_lastHoldLog = 0;
-
-template <typename T>
-T loadValue(const void* base, int offset) {
-    T value;
-    std::memcpy(&value,
-                static_cast<const unsigned char*>(base) + offset,
-                sizeof(T));
-    return value;
-}
-
-template <typename T>
-void storeValue(void* base, int offset, T value) {
-    std::memcpy(static_cast<unsigned char*>(base) + offset,
-                &value,
-                sizeof(T));
-}
 
 float readFloat(const std::string& text, float fallback) {
     char* end = nullptr;
@@ -594,406 +552,6 @@ void saveConfig() {
         !g_configLoaded.load(std::memory_order_relaxed))
         return;
     drivingoverhaul::saveSettings(kSettings, g_iniPath, devPlacementLines);
-}
-
-float vehicleBrake(Entity vehicle);
-float vehicleHandbrake(Entity vehicle);
-float vehicleSteering(Entity vehicle);
-float wheelTraction(Entity vehicle);
-
-void closeTelemetry() {
-    if (g_telemetryFile.is_open()) {
-        g_telemetryFile.flush();
-        g_telemetryFile.close();
-    }
-    g_lastTelemetryWrite = 0;
-}
-
-void openTelemetry() {
-    if (!g_telemetryEnabled.load(std::memory_order_relaxed) ||
-        g_telemetryPath.empty() || g_telemetryFile.is_open())
-        return;
-    g_telemetryFile.open(g_telemetryPath, std::ios::app);
-    if (!g_telemetryFile)
-        return;
-    g_telemetryFile.seekp(0, std::ios::end);
-    if (g_telemetryFile.tellp() == 0) {
-        g_telemetryFile << drivingoverhaul::kTelemetryHeader;
-        return;
-    }
-
-    // A log written by an older build has the wrong columns. Start a new one
-    // instead of appending rows that its header does not describe.
-    g_telemetryFile.flush();
-    std::string firstLine;
-    {
-        std::ifstream reader(g_telemetryPath);
-        std::getline(reader, firstLine);
-    }
-    // Compare the whole line, not a prefix: an older build's header is a prefix
-    // of this one, and a prefix test happily accepts it.
-    std::string expected(drivingoverhaul::kTelemetryHeader);
-    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r'))
-        expected.pop_back();
-    while (!firstLine.empty() && (firstLine.back() == '\r'))
-        firstLine.pop_back();
-    if (!firstLine.empty() && expected == firstLine)
-        return;
-
-    g_telemetryFile.close();
-    g_telemetryFile.open(g_telemetryPath, std::ios::trunc);
-    if (g_telemetryFile)
-        g_telemetryFile << drivingoverhaul::kTelemetryHeader;
-}
-
-void writeTelemetry(Entity vehicle, float speed, float slip,
-                    const drivingoverhaul::AssistOutput& assist,
-                    std::uint32_t model, int gear, int firstGear,
-                    int tc, int sc, bool wheelspin) {
-    if (!g_telemetryEnabled.load(std::memory_order_relaxed)) {
-        closeTelemetry();
-        return;
-    }
-    openTelemetry();
-    if (!g_telemetryFile.is_open())
-        return;
-
-    const std::uint64_t now = GetTickCount64();
-    if (g_lastTelemetryWrite != 0 && now - g_lastTelemetryWrite < 100)
-        return;
-    g_lastTelemetryWrite = now;
-
-    drivingoverhaul::TelemetrySample sample{};
-    sample.timeMs = now;
-    sample.model = model;
-    sample.speedMps = speed;
-    sample.rpmShare = g_telemetryRpm.load(std::memory_order_relaxed);
-    sample.throttle = g_rightTrigger.load(std::memory_order_relaxed);
-    sample.brake = vehicleBrake(vehicle);
-    sample.handbrake = vehicleHandbrake(vehicle);
-    sample.steer = vehicleSteering(vehicle);
-    sample.gear = gear;
-    sample.firstGear = firstGear;
-    sample.slipDegrees = slip;
-    sample.wheelTraction = wheelTraction(vehicle);
-    sample.tcMode = tc;
-    sample.scMode = sc;
-    sample.powerScale = g_smoothedPowerScale;
-    sample.stabilityCut = assist.stabilityCut;
-    sample.hoodCamera = g_hoodCamActive;
-    sample.launchState = g_launchState.load(std::memory_order_relaxed);
-    sample.wheelspin = wheelspin ? 1 : 0;
-    g_telemetryFile << drivingoverhaul::telemetryLine(sample);
-    g_telemetryFile.flush();
-}
-
-// What Enter does on a row. The keyboard handler and the pad's RB+A both land
-// here, so the two input paths cannot disagree about what a row means.
-// The player's gearbox is the one whose update throttle follows the pad's RT.
-// This is the same signal Manual-6 uses; it is distinctive at part throttle.
-bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
-    // Launch control clamps the throttle input while it holds the revs, which
-    // breaks the "gearbox throttle follows RT" test. Freezing identification
-    // keeps the engine-speed feed alive for as long as the launch is active.
-    const int launch = g_launchState.load(std::memory_order_relaxed);
-    if (launch == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
-        launch == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
-        launch == static_cast<int>(drivingoverhaul::LaunchState::Launched))
-        return g_playerGearbox == gearbox;
-
-    const uint64_t now = GetTickCount64();
-
-    int kept = 0;
-    for (int i = 0; i < g_candidateCount; ++i) {
-        if (now - g_candidates[i].seen < 2000)
-            g_candidates[kept++] = g_candidates[i];
-    }
-    g_candidateCount = kept;
-
-    if (g_playerGearbox != nullptr) {
-        bool present = false;
-        for (int i = 0; i < g_candidateCount; ++i) {
-            if (g_candidates[i].gearbox == g_playerGearbox)
-                present = true;
-        }
-        if (!present)
-            g_playerGearbox = nullptr;
-    }
-
-    int at = -1;
-    for (int i = 0; i < g_candidateCount; ++i) {
-        if (g_candidates[i].gearbox == gearbox) {
-            at = i;
-            break;
-        }
-    }
-    if (at < 0) {
-        if (g_candidateCount >= kMaxCandidates)
-            return false;
-        at = g_candidateCount++;
-        g_candidates[at] = {gearbox, 0, now};
-    }
-
-    int gain;
-    if (rt > 0.05f && rt < 0.95f) {
-        gain = std::fabs(throttle - rt) < 0.1f ? 3 : -1;
-    } else if (rt <= 0.05f) {
-        gain = throttle < 0.05f ? 1 : (throttle > 0.3f ? -1 : 0);
-    } else {
-        gain = throttle > 0.9f ? 1 : -1;
-    }
-
-    // A shut throttle under a pressed trigger is the game shifting or limiting.
-    if (gain < 0 && cut && throttle < 0.05f)
-        gain = 0;
-
-    Candidate& candidate = g_candidates[at];
-    candidate.seen = now;
-
-    const uint32_t cost = (g_playerGearbox == gearbox) ? 4 : kNeeded;
-    if (gain > 0) {
-        candidate.score += static_cast<uint32_t>(gain);
-        if (candidate.score > kNeeded * 4)
-            candidate.score = kNeeded * 4;
-    } else if (gain < 0) {
-        candidate.score = candidate.score > cost ? candidate.score - cost : 0;
-    }
-
-    if (g_playerGearbox == gearbox && candidate.score < kNeeded / 2)
-        g_playerGearbox = nullptr;
-
-    if (g_playerGearbox == nullptr && candidate.score >= kNeeded) {
-        uint32_t best = 0;
-        for (int i = 0; i < g_candidateCount; ++i) {
-            if (g_candidates[i].score > best)
-                best = g_candidates[i].score;
-        }
-        if (candidate.score >= best)
-            g_playerGearbox = gearbox;
-    }
-
-    return g_playerGearbox == gearbox;
-}
-
-bool validPointer(const void* pointer) {
-    const uintptr_t value = reinterpret_cast<uintptr_t>(pointer);
-    return value >= 0x10000 && (value >> 47) == 0;
-}
-
-bool readRatio(void* gearbox, int index, float& ratio) {
-    const void* table = loadValue<const void*>(gearbox, kRatiosOffset);
-    if (!validPointer(table) || index < 0)
-        return false;
-
-    const float* values = static_cast<const float*>(table);
-    std::memcpy(&ratio, values + index, sizeof(ratio));
-    return std::isfinite(ratio) && ratio > 0.0f;
-}
-
-bool safeDownshift(void* gearbox, int engaged, int target,
-                   float engineSpeed, float redline) {
-    float currentRatio = 0.0f;
-    float targetRatio = 0.0f;
-    if (!readRatio(gearbox, engaged, currentRatio) ||
-        !readRatio(gearbox, target, targetRatio))
-        return true;  // Unknown ratios: let the game's rev limiter decide.
-
-    if (redline <= 0.0f || currentRatio <= 0.0f)
-        return true;
-
-    const float after = engineSpeed * targetRatio / currentRatio;
-    return after <= 1.15f * redline;
-}
-
-void hookGearbox(void* gearbox, float throttle, float idle,
-                 float redline, float engineSpeed,
-                 uint64_t arg6, uint64_t arg7, uint64_t arg8,
-                 uint64_t arg9, uint64_t arg10, uint64_t arg11,
-                 uint64_t arg12, uint64_t arg13, uint64_t arg14) {
-    int savedHighest = 0;
-    int savedLowest = 0;
-    bool patchedHighest = false;
-    bool patchedLimits = false;
-
-    if (gearbox != nullptr) {
-        const int engaged = loadValue<int>(gearbox, kEngagedOffset);
-        const int wanted = loadValue<int>(gearbox, kWantedOffset);
-        const int highest = loadValue<int>(gearbox, kHighestOffset);
-        const int lowest = loadValue<int>(gearbox, kLowestOffset);
-        const int first = loadValue<int>(gearbox, kFirstOffset);
-
-        const bool cut = engaged != wanted ||
-                         (redline > 0.0f && engineSpeed >= 0.95f * redline);
-
-        const bool player = seeGearbox(
-            gearbox, throttle, g_rightTrigger.load(std::memory_order_relaxed), cut);
-
-        if (player && g_inVehicle.load(std::memory_order_relaxed)) {
-            const int mode = g_mode.load(std::memory_order_relaxed);
-            const float rpmShare = redline > 0.0f ? engineSpeed / redline : NAN;
-
-            g_telemetryGear.store(engaged, std::memory_order_relaxed);
-            g_telemetryFirst.store(first, std::memory_order_relaxed);
-            g_telemetryRpm.store(rpmShare, std::memory_order_relaxed);
-            g_telemetryThrottle.store(throttle, std::memory_order_relaxed);
-
-            if (mode == kModeManual) {
-                const int gears = loadValue<int>(gearbox, kGearsOffset);
-                const int reverse = loadValue<int>(gearbox, kReverseOffset);
-                int top = gears > 0 ? gears - 1 : first;
-                if (top > highest)
-                    top = highest;
-                if (top < first)
-                    top = first;
-
-                int manual = g_manualGear.load(std::memory_order_relaxed);
-                if (g_manualGearbox != gearbox) {
-                    g_manualGearbox = gearbox;
-                    manual = engaged >= first ? engaged : first;
-                }
-                if (manual < first)
-                    manual = engaged >= first ? engaged : first;
-                if (manual > top)
-                    manual = top;
-                if (manual < first)
-                    manual = first;
-
-                if (manual < engaged && !cut &&
-                    !safeDownshift(gearbox, engaged, manual, engineSpeed, redline)) {
-                    manual = engaged;
-                    g_manualRefused.store(true, std::memory_order_relaxed);
-                }
-
-                g_manualGear.store(manual, std::memory_order_relaxed);
-
-                savedHighest = highest;
-                savedLowest = lowest;
-
-                int newLowest = manual;
-                if (manual == first && reverse >= 0 && reverse < first)
-                    newLowest = lowest < reverse ? lowest : reverse;
-
-                storeValue<int>(gearbox, kHighestOffset, manual);
-                storeValue<int>(gearbox, kLowestOffset, newLowest);
-                patchedLimits = true;
-            } else if (mode == kModeSport) {
-                drivingoverhaul::ShiftInput in;
-                in.engagedGear = engaged;
-                in.firstGear = first;
-                in.rpmShare = rpmShare;
-                in.throttle = throttle;
-                in.shiftUnderway = cut;
-
-                drivingoverhaul::ShiftConfig config;
-                config.minRpm = g_minRpm.load(std::memory_order_relaxed);
-                config.maxRpm = g_maxRpm.load(std::memory_order_relaxed);
-                config.throttleFloor = g_throttleFloor.load(std::memory_order_relaxed);
-                config.holdFirstGear = g_holdFirstGear.load(std::memory_order_relaxed);
-
-                // A car that is still at idle is engaging its clutch from a
-                // standstill; leave that alone regardless of the gear setting.
-                const bool movingForward = engineSpeed > idle * 1.2f;
-                if (movingForward &&
-                    drivingoverhaul::shouldHoldGear(in, config) &&
-                    highest >= engaged) {
-                    savedHighest = highest;
-                    storeValue<int>(gearbox, kHighestOffset, engaged);
-                    patchedHighest = true;
-
-                    const uint64_t now = GetTickCount64();
-                    if (now - g_lastHoldLog >= 1000) {
-                        g_lastHoldLog = now;
-                        char message[160];
-                        std::snprintf(message, sizeof(message),
-                                      "Driving Overhaul: hold gear=%d rpm=%.2f throttle=%.2f",
-                                      engaged, rpmShare, throttle);
-                        logLine(message);
-                    }
-                }
-            }
-        }
-    }
-
-    if (g_original != nullptr) {
-        g_original(gearbox, throttle, idle, redline, engineSpeed,
-                   arg6, arg7, arg8, arg9, arg10, arg11, arg12, arg13, arg14);
-    }
-
-    // Put the game's own limits back before the drivetrain update reads them.
-    if (patchedLimits) {
-        storeValue<int>(gearbox, kHighestOffset, savedHighest);
-        storeValue<int>(gearbox, kLowestOffset, savedLowest);
-    } else if (patchedHighest) {
-        storeValue<int>(gearbox, kHighestOffset, savedHighest);
-    }
-}
-
-bool installHook() {
-    if (getGameVersion() != kGameTimestamp) {
-        logLine("Driving Overhaul: unsupported game build; hook not installed");
-        return false;
-    }
-
-    void* base = getGameBase();
-    if (base == nullptr)
-        return false;
-
-    auto* target = static_cast<unsigned char*>(base) + kGearboxUpdateRva;
-    static const unsigned char prologue[8] = {
-        0x41, 0x57, 0x41, 0x56, 0x41, 0x55, 0x41, 0x54
-    };
-
-    if (std::memcmp(target, prologue, sizeof(prologue)) != 0) {
-        logLine("Driving Overhaul: gearbox prologue mismatch; hook not installed");
-        return false;
-    }
-
-    if (MH_Initialize() != MH_OK) {
-        logLine("Driving Overhaul: MH_Initialize failed");
-        return false;
-    }
-
-    if (MH_CreateHook(target,
-                      reinterpret_cast<LPVOID>(&hookGearbox),
-                      reinterpret_cast<LPVOID*>(&g_original)) != MH_OK) {
-        MH_Uninitialize();
-        logLine("Driving Overhaul: MH_CreateHook failed");
-        return false;
-    }
-
-    if (g_original == nullptr) {
-        MH_RemoveHook(target);
-        MH_Uninitialize();
-        logLine("Driving Overhaul: MH_CreateHook gave no trampoline");
-        return false;
-    }
-
-    if (MH_EnableHook(target) != MH_OK) {
-        MH_RemoveHook(target);
-        MH_Uninitialize();
-        logLine("Driving Overhaul: MH_EnableHook failed");
-        return false;
-    }
-
-    char message[160];
-    std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: gearbox hook installed (original %p)", g_original);
-    logLine(message);
-
-    g_target = target;
-    g_hookEnabled = true;
-    return true;
-}
-
-void removeHook() {
-    if (!g_hookEnabled)
-        return;
-
-    g_hookEnabled = false;
-    MH_DisableHook(g_target);
-    MH_RemoveHook(g_target);
-    MH_Uninitialize();
-    logLine("Driving Overhaul: gearbox hook removed");
 }
 
 void stopHoodCam() {
@@ -1449,113 +1007,6 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) 
 // ViceHook 0.28.1 exports gameFieldGet: engine speed and the gearbox numbers
 // by name, found in the running build. Resolved dynamically so the plugin still
 // loads on older loaders, where the gearbox hook stays the only source.
-typedef BOOL (*GameFieldGetFn)(Entity, const char*, double*);
-
-GameFieldGetFn gameFieldGetProc() {
-    static GameFieldGetFn proc = []() -> GameFieldGetFn {
-        HMODULE module = GetModuleHandleW(L"ViceHook.dll");
-        if (module == nullptr)
-            return nullptr;
-        return reinterpret_cast<GameFieldGetFn>(
-            GetProcAddress(module, "gameFieldGet"));
-    }();
-    return proc;
-}
-
-bool readVehicleField(Entity vehicle, const char* name, float& out) {
-    const GameFieldGetFn proc = gameFieldGetProc();
-    if (proc == nullptr)
-        return false;
-    double value = 0.0;
-    if (!proc(vehicle, name, &value))
-        return false;
-    out = static_cast<float>(value);
-    return true;
-}
-
-// VISE 1.0.2.1 research (docs/re-deep/vehicles-driving-traffic-1.0.2.1.md):
-// setting a driver's control input directly. Held every frame, the written
-// value replaces the pad's, so the limiter can dip the throttle while the
-// driver still has RT down. The keys are the same ones vehicleControl() reads:
-// brake 0x0E83633C, throttle 0xEA0151DC.
-bool setVehicleControlInput(Entity vehicle, std::uint32_t key, float value) {
-    static const bool available = nativeExists(0x67ECBD982B3D09A5ull) != 0;
-    if (!available)
-        return false;
-    vh::invoke<void>(0x67ECBD982B3D09A5ull, vehicle, key, value, 0);
-    return true;
-}
-
-bool setVehicleControlOverride(Entity vehicle, bool on) {
-    static const bool available = nativeExists(0x25E1A7CCE49C0CF5ull) != 0;
-    if (!available)
-        return false;
-    vh::invoke<void>(0x25E1A7CCE49C0CF5ull, vehicle, on ? TRUE : FALSE);
-    return true;
-}
-
-// VISE 1.0.2.1 research: VEHICLE::_GET_VEHICLE_WHEEL_TRACTION. The SDK does
-// not name it; it takes an entity and returns a float. Its exact range is
-// calibrated in-game before the value is trusted (see assists.h).
-float wheelTraction(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x44D7211106D733B8ull) != 0;
-    if (!available)
-        return NAN;
-    return vh::invoke<float>(0x44D7211106D733B8ull, vehicle);
-}
-
-// GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
-// a Vector3 by mistake; call the native by id with the entity instead.
-Vector3 speedVector(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x95BE623A0D24F67Eull) != 0;
-    if (!available)
-        return Vector3{};
-    return vh::invoke<Vector3>(0x95BE623A0D24F67Eull, vehicle, FALSE);
-}
-
-// VISE 1.0.2.1 research: VEHICLE::_TRY_GET_VEHICLE_CONTROL_INPUT_VALUE.
-// The throttle key is 0xEA0151DC; the brake trigger reads as negative.
-// This works for keyboard and pad drivers and does not depend on ViceHook's
-// getPadState bridge, which some VISE builds do not populate.
-float vehicleControl(Entity vehicle, std::uint32_t key) {
-    static const bool available =
-        nativeExists(0x2FB102F52A8CC950ull) != 0;
-    if (!available)
-        return NAN;
-    float value = 0.0f;
-    const BOOL ok = vh::invoke<BOOL>(
-        0x2FB102F52A8CC950ull, vehicle, key,
-        reinterpret_cast<std::uint64_t>(&value));
-    if (!ok || !std::isfinite(value))
-        return NAN;
-    return value;
-}
-
-float vehicleThrottle(Entity vehicle) {
-    const float value = vehicleControl(vehicle, 0xEA0151DCu);
-    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
-}
-
-float vehicleBrake(Entity vehicle) {
-    const float value = vehicleControl(vehicle, 0x0E83633Cu);
-    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
-}
-
-float vehicleHandbrake(Entity vehicle) {
-    const float value = vehicleControl(vehicle, 0x281E61A5u);
-    return std::isfinite(value) ? std::fmax(value, 0.0f) : NAN;
-}
-
-float vehicleSteering(Entity vehicle) {
-    static const bool available =
-        nativeExists(0x44C7D18B3358FD04ull) != 0;
-    if (!available || !VEHICLE::GET_PED_IN_VEHICLE_SEAT(vehicle, -1).valid())
-        return NAN;
-    return vh::invoke<float>(0x44C7D18B3358FD04ull, vehicle);
-}
-
 void scriptMain() {
     uint64_t noGameBaseSince = 0;
     bool loggedBridge = false;
@@ -2303,8 +1754,9 @@ BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
         const std::string iniPath(g_iniPath);
         const std::size_t separator = iniPath.find_last_of("\\/");
         if (separator != std::string::npos)
-            g_telemetryPath = iniPath.substr(0, separator + 1) +
-                              "DrivingOverhaul-telemetry.csv";
+            setTelemetryPath((iniPath.substr(0, separator + 1) +
+                              "DrivingOverhaul-telemetry.csv")
+                                 .c_str());
         scriptRegister(module, scriptMain);
         keyboardHandlerRegister(onKey);
         // Added in a later ViceHook than some players run; without it the
