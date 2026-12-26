@@ -1627,31 +1627,64 @@ void stopHoodCam() {
     CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
 }
 
+void logHoodPlacement(const char* detail) {
+    static char logged[96] = {};
+    if (std::strcmp(logged, detail) == 0)
+        return;
+    std::snprintf(logged, sizeof(logged), "%s", detail);
+
+    char message[160];
+    std::snprintf(message, sizeof(message),
+                  "Driving Overhaul: hood camera %s", detail);
+    logLine(message);
+}
+
 Vector3 hoodCamPosition(Entity vehicle) {
     const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
     const float forwardOffset = g_hoodOffsetForward.load();
     const float sideOffset = g_hoodOffsetSide.load();
     const float upOffset = g_hoodOffsetUp.load();
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
 
-    const char* boneNames[] = {"bonnet", "hood", "windscreen"};
-    for (const char* name : boneNames) {
+    drivingoverhaul::HoodBoneSample samples[drivingoverhaul::kHoodBoneCount];
+    int sampleCount = 0;
+    for (int i = 0; i < drivingoverhaul::kHoodBoneCount; ++i) {
+        const auto& candidate = drivingoverhaul::kHoodBones[i];
         const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
-            vehicle, static_cast<int>(drivingoverhaul::joaat(name)));
-        if (bone >= 0) {
-            Vector3 position =
-                ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone);
-            position.x += forward.x * forwardOffset + right.x * sideOffset;
-            position.y += forward.y * forwardOffset + right.y * sideOffset;
-            position.z += upOffset;
-            return position;
-        }
+            vehicle, static_cast<int>(drivingoverhaul::joaat(candidate.name)));
+        if (bone < 0)
+            continue;
+        samples[sampleCount] = drivingoverhaul::HoodBoneSample{
+            candidate.name, candidate.mustBeForward,
+            ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone)};
+        ++sampleCount;
     }
 
-    // Fallback for models without a hood bone. The configured offsets are
+    const int chosen = drivingoverhaul::chooseHoodBone(samples, sampleCount,
+                                                       centre, forward);
+    if (chosen >= 0) {
+        // A rear-engined car resolves to boot/trunk here: its luggage lid is the
+        // front lid, which is why a bonnet bone alone left the camera at the back
+        // of those models. Logged once per bone so a drive names the mount.
+        char detail[96];
+        std::snprintf(detail, sizeof(detail), "bone %s (%+.2f m ahead of centre)",
+                      samples[chosen].name,
+                      drivingoverhaul::longitudinalOffset(samples[chosen].position,
+                                                          centre, forward));
+        logHoodPlacement(detail);
+
+        Vector3 position = samples[chosen].position;
+        position.x += forward.x * forwardOffset + right.x * sideOffset;
+        position.y += forward.y * forwardOffset + right.y * sideOffset;
+        position.z += upOffset;
+        return position;
+    }
+
+    // Fallback for models without a front lid bone. The configured offsets are
     // applied to this fixed base too, so dev mode still has an effect.
+    logHoodPlacement("no front lid bone; using the fixed offset");
     const auto setup = drivingoverhaul::hoodCamSetup();
-    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
     return Vector3{centre.x + forward.x * (setup.offset.y + forwardOffset) +
                        right.x * sideOffset,
                    centre.y + forward.y * (setup.offset.y + forwardOffset) +

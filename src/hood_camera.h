@@ -16,6 +16,61 @@ inline HoodCamSetup hoodCamSetup() {
     return HoodCamSetup{Vector3{0.0f, 1.05f, 0.82f}, 60.0f};
 }
 
+// One bone the hood camera may mount on, in priority order.
+struct HoodBoneCandidate {
+    const char* name;
+    // True for names that also exist at the back of a car: "boot" and "trunk"
+    // are the front lid on a rear-engined model (the engine is where the
+    // bonnet used to be) but the rear lid on every front-engined one, so the
+    // bone is only usable when it sits in front of the car's centre.
+    bool mustBeForward;
+};
+
+// A rear-engined car carries its luggage lid at the front, and some of those
+// models expose no bonnet bone at all, so the boot/trunk names are the hood on
+// those cars. windscreen is the unconditional last resort (it is inside the
+// greenhouse, which is in front of the centre on every model).
+inline constexpr HoodBoneCandidate kHoodBones[] = {
+    {"bonnet", true}, {"hood", true},   {"front_lid", true},
+    {"boot", true},   {"trunk", true},  {"trunklid", true},
+    {"bootlid", true}, {"engine_lid", true}, {"windscreen", false},
+};
+
+inline constexpr int kHoodBoneCount =
+    static_cast<int>(sizeof(kHoodBones) / sizeof(kHoodBones[0]));
+
+struct HoodBoneSample {
+    const char* name;
+    bool mustBeForward;
+    Vector3 position;
+};
+
+// Metres the point lies ahead of the car's centre along its forward axis.
+inline float longitudinalOffset(const Vector3& point, const Vector3& centre,
+                                const Vector3& forward) {
+    return (point.x - centre.x) * forward.x + (point.y - centre.y) * forward.y;
+}
+
+// A hood camera belongs in front of the car's own centre: a "boot" bone behind
+// the centre is a front-engined car's rear lid, and mounting there points the
+// view over the roof.
+inline bool boneIsFrontLid(bool mustBeForward, float ahead) {
+    return !mustBeForward || ahead > 0.0f;
+}
+
+// Index of the bone the camera mounts on, or -1 when no sample qualifies.
+// Samples are passed in priority order.
+inline int chooseHoodBone(const HoodBoneSample* samples, int count,
+                          const Vector3& centre, const Vector3& forward) {
+    for (int i = 0; i < count; ++i) {
+        if (boneIsFrontLid(samples[i].mustBeForward,
+                           longitudinalOffset(samples[i].position, centre,
+                                              forward)))
+            return i;
+    }
+    return -1;
+}
+
 // GTA's JOAAT32. Kept pure so the camera hash is testable.
 inline std::uint32_t joaat(const char* text) {
     std::uint32_t hash = 0;
