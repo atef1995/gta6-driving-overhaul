@@ -2330,6 +2330,37 @@ HudAnchor hudAnchor(int corner, float boxW, float boxH) {
     return anchor;
 }
 
+// Orange needle with a soft glow and a short tail, the way the reference dial
+// draws it: a rod of near-constant width that tapers only at the tip, over a
+// dim wider pass that reads as glow. Keeping one implementation means the three
+// picture styles cannot drift into three different needles.
+void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
+                    float angle, float halfWidth) {
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+
+    auto shape = [&](float widen, uint32_t colour) {
+        const float ox = -sa * halfWidth * widen;
+        const float oy = ca * halfWidth * widen * kAspect;
+        auto at = [&](float along, float side, float& px, float& py) {
+            px = hubX + ca * radius * along + ox * side;
+            py = hubY + sa * radius * along * kAspect + oy * side;
+        };
+        float points[12] = {};
+        at(-0.16f, -0.35f, points[0], points[1]);
+        at(0.55f, -1.00f, points[2], points[3]);
+        at(0.99f, -0.30f, points[4], points[5]);
+        at(0.99f, 0.30f, points[6], points[7]);
+        at(0.55f, 1.00f, points[8], points[9]);
+        at(-0.16f, 0.35f, points[10], points[11]);
+        poly(points, 6, colour);
+    };
+
+    shape(2.35f, 0x8C24007A);  // glow
+    shape(1.00f, 0xFF3D0CFF);  // needle
+}
+
 void drawImageGauge() {
     const DrawLineFn line = drawLineProc();
     const DrawPolyFn poly = drawPolyProc();
@@ -2374,25 +2405,7 @@ void drawImageGauge() {
     const float ca = std::cos(angle);
     const float sa = std::sin(angle);
 
-    auto nxAt = [&](float s) { return hubX + ca * radius * s; };
-    auto nyAt = [&](float s) { return hubY + sa * radius * kAspect * s; };
-    // Perpendicular in screen space, so the taper stays even at any angle.
-    const float ox = -sa * 0.0024f;
-    const float oy = ca * 0.0024f * kAspect;
-
-    const float tailX = nxAt(-0.14f);
-    const float tailY = nyAt(-0.14f);
-    const float hubBaseX = nxAt(0.0f);
-    const float hubBaseY = nyAt(0.0f);
-    const float tipX = nxAt(0.96f);
-    const float tipY = nyAt(0.96f);
-    const float needle[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
-                              hubBaseX + ox, hubBaseY + oy,
-                              tipX + ox * 0.16f, tipY + oy * 0.16f,
-                              tipX - ox * 0.16f, tipY - oy * 0.16f,
-                              hubBaseX - ox, hubBaseY - oy,
-                              tailX - ox * 0.25f, tailY - oy * 0.25f};
-    poly(needle, 6, 0xFFF1E2FF);
+    drawNeedlePoly(poly, hubX, hubY, radius, angle, 0.0026f);
 
     float hub[40] = {};
     for (int i = 0; i < 20; ++i) {
@@ -2499,28 +2512,12 @@ void drawClusterHud() {
     const float y = anchor.y;
     drawImage(texture, x, y, w, hImg, 1.0f);
 
-    // Needle: widest at the hub, tapering to both ends, placed by fractions of
-    // the artwork so recalibrating a dial only moves numbers.
+    // Needle, placed by fractions of the artwork so a recalibrated dial only
+    // moves numbers. Shape and colour come from the shared helper.
     auto needle = [&](float hubFx, float hubFy, float lengthFrac, float angle,
-                      float halfWidth, uint32_t colour) {
-        const float hubX = x + w * hubFx;
-        const float hubY = y + hImg * hubFy;
-        const float radius = w * lengthFrac;
-        const float ca = std::cos(angle);
-        const float sa = std::sin(angle);
-        const float ox = -sa * halfWidth;
-        const float oy = ca * halfWidth * kAspect;
-        const float tipX = hubX + ca * radius * 0.96f;
-        const float tipY = hubY + sa * radius * 0.96f * kAspect;
-        const float tailX = hubX - ca * radius * 0.12f;
-        const float tailY = hubY - sa * radius * 0.12f * kAspect;
-        const float points[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
-                                  hubX + ox,          hubY + oy,
-                                  tipX + ox * 0.18f,  tipY + oy * 0.18f,
-                                  tipX - ox * 0.18f,  tipY - oy * 0.18f,
-                                  hubX - ox,          hubY - oy,
-                                  tailX - ox * 0.25f, tailY - oy * 0.25f};
-        poly(points, 6, colour);
+                      float halfWidth, uint32_t /*colour*/) {
+        drawNeedlePoly(poly, x + w * hubFx, y + hImg * hubFy, w * lengthFrac,
+                       angle, halfWidth);
     };
 
     const unsigned long long nowMs = GetTickCount64();
@@ -2640,24 +2637,8 @@ void drawTwinHud() {
 
     auto needle = [&](float originX, float hubFx, float hubFy, float lengthFrac,
                       float angle, float halfWidth) {
-        const float hubX = originX + dialW * hubFx;
-        const float hubY = y + dialH * hubFy;
-        const float radius = dialW * lengthFrac;
-        const float ca = std::cos(angle);
-        const float sa = std::sin(angle);
-        const float ox = -sa * halfWidth;
-        const float oy = ca * halfWidth * kAspect;
-        const float tipX = hubX + ca * radius * 0.96f;
-        const float tipY = hubY + sa * radius * 0.96f * kAspect;
-        const float tailX = hubX - ca * radius * 0.14f;
-        const float tailY = hubY - sa * radius * 0.14f * kAspect;
-        const float points[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
-                                  hubX + ox,          hubY + oy,
-                                  tipX + ox * 0.16f,  tipY + oy * 0.16f,
-                                  tipX - ox * 0.16f,  tipY - oy * 0.16f,
-                                  hubX - ox,          hubY - oy,
-                                  tailX - ox * 0.25f, tailY - oy * 0.25f};
-        poly(points, 6, 0xFFF1E2FF);
+        drawNeedlePoly(poly, originX + dialW * hubFx, y + dialH * hubFy,
+                       dialW * lengthFrac, angle, halfWidth);
     };
 
     const float kmh =
