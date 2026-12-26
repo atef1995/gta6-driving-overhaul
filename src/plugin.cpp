@@ -10,6 +10,7 @@
 #include "pad_buttons.h"
 #include "slip_ratio.h"
 #include "menu_help.h"
+#include "hud_dial.h"
 
 #include <atomic>
 #include <cmath>
@@ -119,7 +120,9 @@ std::atomic<float> g_tcCutNormal{0.25f};
 std::atomic<float> g_tcCutSport{0.60f};
 std::atomic<float> g_scSlipNormal{5.0f};
 std::atomic<float> g_scSlipSport{9.0f};
-std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular
+std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
+// Relative to ViceHook's folder, which is where createTexture resolves paths.
+char g_dialImagePath[260] = "dial_m5.png";
 std::atomic<int> g_speedUnit{0}; // 0 auto, 1 km/h, 2 mph
 std::atomic<bool> g_launchEnabled{false};
 std::atomic<float> g_launchRpm{0.60f};
@@ -279,6 +282,7 @@ void resetConfig() {
     g_scSlipNormal.store(5.0f);
     g_scSlipSport.store(9.0f);
     g_hudStyle.store(0);
+    std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "dial_m5.png");
     g_speedUnit.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
@@ -358,6 +362,7 @@ void loadConfig() {
     float scSlipSport = 9.0f;
     int hudStyle = 0;
     int speedUnit = 0;
+    std::string dialImage(g_dialImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -414,7 +419,10 @@ void loadConfig() {
             scSlipSport = readFloat(value, scSlipSport);
         else if (key == "hud_style")
             hudStyle = readInt(value, hudStyle);
-        else if (key == "speed_unit")
+        else if (key == "dial_image") {
+            if (!value.empty())
+                dialImage = value;
+        } else if (key == "speed_unit")
             speedUnit = readInt(value, speedUnit);
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
@@ -483,7 +491,7 @@ void loadConfig() {
         downshiftPad = padBindings[4];
         g_configDirty.store(true);
     }
-    hudStyle = hudStyle < 0 || hudStyle > 2 ? 0 : hudStyle;
+    hudStyle = hudStyle < 0 || hudStyle > 3 ? 0 : hudStyle;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
@@ -513,6 +521,8 @@ void loadConfig() {
     g_scSlipNormal.store(scSlipNormal);
     g_scSlipSport.store(scSlipSport);
     g_hudStyle.store(hudStyle);
+    std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "%s",
+                  dialImage.c_str());
     g_speedUnit.store(speedUnit);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
@@ -559,6 +569,7 @@ void saveConfig() {
     file << "sc_slip_normal=" << g_scSlipNormal.load() << "\n";
     file << "sc_slip_sport=" << g_scSlipSport.load() << "\n";
     file << "hud_style=" << g_hudStyle.load() << "\n";
+    file << "dial_image=" << g_dialImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
@@ -784,7 +795,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store((g_hudStyle.load() + 1) % 3);
+        g_hudStyle.store((g_hudStyle.load() + 1) % 4);
         g_configDirty.store(true);
         break;
     case 19:
@@ -1633,7 +1644,9 @@ void drawMenu() {
             const int style = g_hudStyle.load(std::memory_order_relaxed);
             std::snprintf(value, sizeof(value), "%s",
                           style == 1 ? "Circular"
-                                     : (style == 2 ? "Gauge" : "Bar"));
+                                     : (style == 2 ? "Gauge"
+                                                   : (style == 3 ? "Image"
+                                                                 : "Bar")));
             break;
         }
         case 19:
@@ -2144,12 +2157,150 @@ void drawGaugeHud() {
     }
 }
 
+// The picture dial: artwork supplies the scale, ticks and numbers, so the plugin
+// only blits it once a frame and draws the needle over the printed 0-300 km/h
+// sweep, with the digits in the artwork's own LCD window. A missing file falls
+// back to the drawn gauge instead of an empty panel.
+int dialTexture() {
+    static int cached = -2;
+    static char cachedPath[260] = {};
+
+    if (cached != -2 && std::strcmp(cachedPath, g_dialImagePath) == 0)
+        return cached;
+
+    std::snprintf(cachedPath, sizeof(cachedPath), "%s", g_dialImagePath);
+    cached = createTexture(g_dialImagePath);
+    if (cached < 0) {
+        char message[320] = {};
+        std::snprintf(message, sizeof(message),
+                      "Driving Overhaul: dial image %s not found next to "
+                      "ViceHook.dll, using the drawn gauge",
+                      g_dialImagePath);
+        logLine(message);
+    }
+    return cached;
+}
+
+void drawImageGauge() {
+    const DrawLineFn line = drawLineProc();
+    const DrawPolyFn poly = drawPolyProc();
+    const int texture = dialTexture();
+    if (texture < 1 || line == nullptr || poly == nullptr) {
+        drawGaugeHud();
+        return;
+    }
+
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    if (engaged < 0 || first < 0)
+        return;
+
+    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
+    const bool metric = useMetricSpeed();
+    const float kmh = speedMs * 3.6f;
+    const float shown = metric ? kmh : speedMs * 2.23694f;
+
+    const uint32_t accent = mode == kModeManual
+                                ? 0x00B4FFFF
+                                : (mode == kModeSport ? 0xFF8A00FF : 0xAFC0D6FF);
+    const char* modeName = mode == kModeManual
+                               ? "MANUAL"
+                               : (mode == kModeSport ? "SPORT" : "NORMAL");
+
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float w = 0.150f;          // x extent of the artwork
+    const float hImg = w * kAspect;  // same width in pixels once y is corrected
+    const float x = 0.818f - w * 0.5f;
+    const float y = 0.668f;
+    const float chipY = y + hImg + 0.004f;
+
+    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, hImg + 0.028f, 0x00000090);
+    drawImage(texture, x, y, w, hImg, 1.0f);
+
+    // Needle, in the artwork's own coordinates: hub at 0.500/0.484 of the image,
+    // reaching just past the printed inner labels.
+    const float hubX = x + w * 0.500f;
+    const float hubY = y + hImg * 0.484f;
+    const float radius = w * 0.360f;
+    const float angle = drivingoverhaul::dialNeedleAngle(kmh);
+    const float ca = std::cos(angle);
+    const float sa = std::sin(angle);
+
+    auto nxAt = [&](float s) { return hubX + ca * radius * s; };
+    auto nyAt = [&](float s) { return hubY + sa * radius * kAspect * s; };
+    // Perpendicular in screen space, so the taper stays even at any angle.
+    const float ox = -sa * 0.0024f;
+    const float oy = ca * 0.0024f * kAspect;
+
+    const float tailX = nxAt(-0.14f);
+    const float tailY = nyAt(-0.14f);
+    const float hubBaseX = nxAt(0.0f);
+    const float hubBaseY = nyAt(0.0f);
+    const float tipX = nxAt(0.96f);
+    const float tipY = nyAt(0.96f);
+    const float needle[12] = {tailX + ox * 0.25f, tailY + oy * 0.25f,
+                              hubBaseX + ox, hubBaseY + oy,
+                              tipX + ox * 0.16f, tipY + oy * 0.16f,
+                              tipX - ox * 0.16f, tipY - oy * 0.16f,
+                              hubBaseX - ox, hubBaseY - oy,
+                              tailX - ox * 0.25f, tailY - oy * 0.25f};
+    poly(needle, 6, 0xFFF1E2FF);
+
+    float hub[40] = {};
+    for (int i = 0; i < 20; ++i) {
+        const float a = 2.0f * 3.1415926535f * static_cast<float>(i) / 20.0f;
+        hub[i * 2] = hubX + std::cos(a) * 0.0095f;
+        hub[i * 2 + 1] = hubY + std::sin(a) * 0.0095f * kAspect;
+    }
+    poly(hub, 20, 0x14181EFF);
+    line(hubX, hubY, hubX + ca * 0.0075f, hubY + sa * 0.0075f * kAspect, 0.0030f,
+         accent);
+
+    char gearText[8] = {};
+    if (engaged < first)
+        std::snprintf(gearText, sizeof(gearText), "R");
+    else
+        std::snprintf(gearText, sizeof(gearText), "%d",
+                      engaged - first + 1);
+    char speedText[16] = {};
+    std::snprintf(speedText, sizeof(speedText), "%.0f", shown);
+
+    const float lcdY = y + hImg * 0.760f;
+    drawStyledText(gearText, x + w * 0.400f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
+    drawStyledText(speedText, x + w * 0.590f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
+
+    drawStyledText(modeName, x + 0.002f, chipY + 0.001f, 0.008f, accent, 0, 2);
+    drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + w - 0.076f,
+                 chipY, 0.034f,
+                 g_tcCutting.load(std::memory_order_relaxed));
+    drawTinyChip("SC", g_scMode.load(std::memory_order_relaxed), x + w - 0.038f,
+                 chipY, 0.034f,
+                 g_scCutting.load(std::memory_order_relaxed));
+
+    const int launchState = g_launchState.load(std::memory_order_relaxed);
+    if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
+        launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
+        drawStyledText("LC", x + 0.002f, chipY - 0.011f, 0.0062f,
+                       launchState == static_cast<int>(
+                                            drivingoverhaul::LaunchState::Launched)
+                           ? 0x32D74BFF
+                           : 0xFF8C00FF,
+                       0, 3);
+    }
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
         return;
 
     const int hudStyle = g_hudStyle.load(std::memory_order_relaxed);
+    if (hudStyle == 3) {
+        drawImageGauge();
+        return;
+    }
     if (hudStyle == 2) {
         drawGaugeHud();
         return;
