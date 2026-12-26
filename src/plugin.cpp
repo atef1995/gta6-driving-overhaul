@@ -2213,9 +2213,8 @@ void drawImageGauge() {
     const float hImg = w * kAspect;  // same width in pixels once y is corrected
     const float x = 0.818f - w * 0.5f;
     const float y = 0.668f;
-    const float chipY = y + hImg + 0.004f;
-
-    drawRect(x - 0.004f, y - 0.004f, w + 0.008f, hImg + 0.028f, 0x00000090);
+    // No backing panel: the artwork has its own face and bezel, and a dark
+    // rectangle behind a round dial reads as a box glued to the screen.
     drawImage(texture, x, y, w, hImg, 1.0f);
 
     // Needle, in the artwork's own coordinates: hub at 0.500/0.484 of the image,
@@ -2270,24 +2269,41 @@ void drawImageGauge() {
     drawStyledText(gearText, x + w * 0.400f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
     drawStyledText(speedText, x + w * 0.590f, lcdY, 0.0135f, 0xFFC078FF, 1, 3);
 
-    drawStyledText(modeName, x + 0.002f, chipY + 0.001f, 0.008f, accent, 0, 2);
-    drawTinyChip("TC", g_tcMode.load(std::memory_order_relaxed), x + w - 0.076f,
-                 chipY, 0.034f,
-                 g_tcCutting.load(std::memory_order_relaxed));
-    drawTinyChip("SC", g_scMode.load(std::memory_order_relaxed), x + w - 0.038f,
-                 chipY, 0.034f,
-                 g_scCutting.load(std::memory_order_relaxed));
+    // Status row inside the dial, in the empty wedge between the ends of the
+    // scale and the LCD: drive mode, then the two assists with their strength
+    // and the same amber flash the chips use while they are cutting.
+    const unsigned long long nowMs = GetTickCount64();
+    drawText(modeName, x + w * 0.335f, y + hImg * 0.706f, 0.0056f, accent, 1);
+
+    auto assistState = [&](const char* name, int assistMode, bool cutting,
+                           float atX) {
+        char label[20] = {};
+        std::snprintf(label, sizeof(label), "%s %s", name,
+                      assistShortName(assistMode));
+        const bool lit = drivingoverhaul::assistLamp(
+                             drivingoverhaul::assistModeFromInt(assistMode),
+                             cutting) == drivingoverhaul::AssistLamp::Active;
+        uint32_t colour = 0x5D6673FF;
+        if (lit)
+            colour =
+                drivingoverhaul::lampFlashOn(nowMs) ? 0xFFC24BFF : 0x8A6A2EFF;
+        drawText(label, x + w * atX, y + hImg * 0.706f, 0.0056f, colour, 1);
+    };
+    assistState("TC", g_tcMode.load(std::memory_order_relaxed),
+                g_tcCutting.load(std::memory_order_relaxed), 0.500f);
+    assistState("SC", g_scMode.load(std::memory_order_relaxed),
+                g_scCutting.load(std::memory_order_relaxed), 0.665f);
 
     const int launchState = g_launchState.load(std::memory_order_relaxed);
     if (launchState == static_cast<int>(drivingoverhaul::LaunchState::Armed) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Holding) ||
         launchState == static_cast<int>(drivingoverhaul::LaunchState::Launched)) {
-        drawStyledText("LC", x + 0.002f, chipY - 0.011f, 0.0062f,
-                       launchState == static_cast<int>(
-                                            drivingoverhaul::LaunchState::Launched)
-                           ? 0x32D74BFF
-                           : 0xFF8C00FF,
-                       0, 3);
+        drawText("LC", x + w * 0.500f, y + hImg * 0.716f, 0.0056f,
+                 launchState == static_cast<int>(
+                                      drivingoverhaul::LaunchState::Launched)
+                     ? 0x32D74BFF
+                     : 0xFF8C00FF,
+                 1);
     }
 }
 
