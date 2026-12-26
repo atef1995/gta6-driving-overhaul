@@ -18,6 +18,7 @@ target_compile_definitions(minhook PRIVATE _CRT_SECURE_NO_WARNINGS)
 
 add_library(DrivingOverhaul SHARED
     src/plugin.cpp
+    src/settings.cpp
     src/update.cpp
     src/update_check.cpp)
 set_target_properties(DrivingOverhaul PROPERTIES
@@ -83,3 +84,9 @@ add_test(NAME menu_help_tests COMMAND menu_help_tests)
 add_executable(hud_text_tests tests/hud_text_test.cpp)
 target_include_directories(hud_text_tests PRIVATE src)
 add_test(NAME hud_text_tests COMMAND hud_text_tests)
+
+add_executable(settings_tests tests/settings_test.cpp src/settings.cpp)
+target_include_directories(settings_tests PRIVATE src)
+target_compile_options(settings_tests PRIVATE /W4 /WX /utf-8)
+target_compile_definitions(settings_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
+add_test(NAME settings_tests COMMAND settings_tests)

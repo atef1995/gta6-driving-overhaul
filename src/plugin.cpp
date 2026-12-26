@@ -12,6 +12,7 @@
 #include "menu_help.h"
 #include "hud_dial.h"
 #include "hud_text.h"
+#include "settings.h"
 
 #include <atomic>
 #include <cmath>
@@ -467,22 +468,6 @@ float readFloat(const std::string& text, float fallback) {
     return end != text.c_str() ? value : fallback;
 }
 
-bool readBool(const std::string& text, bool fallback) {
-    return text == "1" || text == "true" || text == "yes" || text == "on"
-               ? true
-               : (text == "0" || text == "false" || text == "no" || text == "off"
-                      ? false
-                      : fallback);
-}
-
-int readInt(const std::string& text, int fallback) {
-    char* end = nullptr;
-    const long value = std::strtol(text.c_str(), &end, 10);
-    return end != text.c_str() && value > 0 && value < 256
-               ? static_cast<int>(value)
-               : fallback;
-}
-
 bool reservedActionKey(int key) {
     switch (key) {
     case VK_F11:
@@ -545,51 +530,104 @@ const char* keyLabel(int key, char* buffer, std::size_t size) {
     return buffer;
 }
 
+// The INI schema: one row per persisted value. Load, save, reset and the clamp
+// all walk this table, so a new setting is one row instead of four edits across
+// three functions - the drift that once rewrote hud_style on every restart.
+const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
+    drivingoverhaul::numberSetting("min_rpm", &g_minRpm,
+                                   drivingoverhaul::kDefaultConfig.minRpm, 0.10f,
+                                   0.90f),
+    drivingoverhaul::numberSetting("max_rpm", &g_maxRpm,
+                                   drivingoverhaul::kDefaultConfig.maxRpm, 0.20f,
+                                   0.95f),
+    drivingoverhaul::integerSetting("drive_mode", &g_mode, kModeNormal, 0, 2),
+    drivingoverhaul::numberSetting("throttle_floor", &g_throttleFloor,
+                                   drivingoverhaul::kDefaultConfig.throttleFloor,
+                                   0.0f, 0.50f),
+    drivingoverhaul::boolSetting("hold_first_gear", &g_holdFirstGear,
+                                 drivingoverhaul::kDefaultConfig.holdFirstGear),
+    drivingoverhaul::integerSetting("upshift_key", &g_upshiftKey, VK_PRIOR, 0,
+                                    0xFF),
+    drivingoverhaul::integerSetting("downshift_key", &g_downshiftKey, VK_NEXT, 0,
+                                    0xFF),
+    drivingoverhaul::boolSetting("show_hud", &g_showHud, true),
+    drivingoverhaul::integerSetting(
+        "tc_mode", &g_tcMode,
+        static_cast<int>(drivingoverhaul::AssistMode::Normal), 0,
+        static_cast<int>(drivingoverhaul::AssistMode::Off)),
+    drivingoverhaul::integerSetting(
+        "sc_mode", &g_scMode,
+        static_cast<int>(drivingoverhaul::AssistMode::Normal), 0,
+        static_cast<int>(drivingoverhaul::AssistMode::Off)),
+    drivingoverhaul::numberSetting("tc_cut_normal", &g_tcCutNormal, 0.25f, 0.05f,
+                                   0.90f),
+    drivingoverhaul::numberSetting("tc_cut_sport", &g_tcCutSport, 0.60f, 0.05f,
+                                   0.90f),
+    drivingoverhaul::numberSetting("sc_slip_normal", &g_scSlipNormal, 5.0f, 2.0f,
+                                   20.0f),
+    drivingoverhaul::numberSetting("sc_slip_sport", &g_scSlipSport, 9.0f, 2.0f,
+                                   20.0f),
+    drivingoverhaul::integerSetting("hud_style", &g_hudStyle, kStyleTwin, 0,
+                                    kHudStyleCount - 1),
+    drivingoverhaul::textSetting("dial_image", g_dialImagePath,
+                                 sizeof(g_dialImagePath), "dial_m5.png"),
+    drivingoverhaul::textSetting("cluster_image", g_clusterImagePath,
+                                 sizeof(g_clusterImagePath), "dial_cluster.png"),
+    drivingoverhaul::textSetting("tacho_image", g_tachoImagePath,
+                                 sizeof(g_tachoImagePath), "dial_tacho.png"),
+    drivingoverhaul::textSetting("amg_image", g_amgImagePath,
+                                 sizeof(g_amgImagePath), "dial_amg.png"),
+    drivingoverhaul::textSetting("amg2_image", g_amg2ImagePath,
+                                 sizeof(g_amg2ImagePath), "dial_amg2.png"),
+    drivingoverhaul::integerSetting("speed_unit", &g_speedUnit, 0, 0, 2),
+    drivingoverhaul::numberSetting("twin_scale", &g_twinScale, 0.75f, 0.50f,
+                                   1.50f),
+    drivingoverhaul::integerSetting("twin_corner", &g_twinCorner, 0, 0, 3),
+    drivingoverhaul::integerSetting("hood_cam_key", &g_hoodCamKey, VK_F10, 0,
+                                    0xFF),
+    drivingoverhaul::integerSetting("hud_key", &g_hudKey, VK_F9, 0, 0xFF),
+    drivingoverhaul::boolSetting("dev_mode", &g_devMode, false),
+    drivingoverhaul::boolSetting("cluster_probe", &g_clusterProbe, false),
+    drivingoverhaul::numberSetting("hood_offset_forward", &g_hoodOffsetForward,
+                                   0.05f, -1.0f, 3.0f),
+    drivingoverhaul::numberSetting("hood_offset_side", &g_hoodOffsetSide, 0.0f,
+                                   -1.0f, 1.0f),
+    drivingoverhaul::numberSetting("hood_offset_up", &g_hoodOffsetUp, 0.15f,
+                                   -0.5f, 1.5f),
+    drivingoverhaul::boolSetting("telemetry_log", &g_telemetryEnabled, false),
+    drivingoverhaul::boolSetting("launch_control", &g_launchEnabled, false),
+    drivingoverhaul::numberSetting("launch_rpm", &g_launchRpm, 0.60f, 0.40f,
+                                   0.90f),
+    drivingoverhaul::numberSetting("brake_strength", &g_brakeStrength, 1.0f,
+                                   0.50f, 3.00f),
+    drivingoverhaul::numberSetting("brake_bias", &g_brakeBias, 0.0f, -1.00f,
+                                   1.00f),
+    drivingoverhaul::integerSetting("mode_button", &g_modeButton,
+                                    drivingoverhaul::kPadButtonDefaultMode, 0,
+                                    drivingoverhaul::kPadButtonCount - 1),
+    drivingoverhaul::boolSetting("lock_assist_buttons", &g_lockAssistButtons,
+                                 false),
+    drivingoverhaul::integerSetting("tc_button", &g_tcButton,
+                                    drivingoverhaul::kPadButtonDefaultTc, 0,
+                                    drivingoverhaul::kPadButtonCount - 1),
+    drivingoverhaul::integerSetting("sc_button", &g_scButton,
+                                    drivingoverhaul::kPadButtonDefaultSc, 0,
+                                    drivingoverhaul::kPadButtonCount - 1),
+    drivingoverhaul::integerSetting("upshift_pad", &g_upshiftPad,
+                                    drivingoverhaul::kPadButtonDefaultShiftUp, 0,
+                                    drivingoverhaul::kPadButtonCount - 1),
+    drivingoverhaul::integerSetting("downshift_pad", &g_downshiftPad,
+                                    drivingoverhaul::kPadButtonDefaultShiftDown,
+                                    0, drivingoverhaul::kPadButtonCount - 1),
+};
+constexpr int kSettingsCount =
+    static_cast<int>(sizeof(kSettingsTable) / sizeof(kSettingsTable[0]));
+const drivingoverhaul::SettingTable kSettings{kSettingsTable, kSettingsCount};
+
 void resetConfig() {
-    g_mode.store(kModeNormal);
-    g_minRpm.store(drivingoverhaul::kDefaultConfig.minRpm);
-    g_maxRpm.store(drivingoverhaul::kDefaultConfig.maxRpm);
-    g_throttleFloor.store(drivingoverhaul::kDefaultConfig.throttleFloor);
-    g_holdFirstGear.store(drivingoverhaul::kDefaultConfig.holdFirstGear);
-    g_upshiftKey.store(VK_PRIOR);
-    g_downshiftKey.store(VK_NEXT);
-    g_showHud.store(true);
-    g_tcMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
-    g_scMode.store(static_cast<int>(drivingoverhaul::AssistMode::Normal));
-    g_tcCutNormal.store(0.25f);
-    g_tcCutSport.store(0.60f);
-    g_scSlipNormal.store(5.0f);
-    g_scSlipSport.store(9.0f);
-    g_hudStyle.store(kStyleTwin);
-    std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "dial_m5.png");
-    std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath),
-                  "dial_cluster.png");
-    std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "dial_tacho.png");
-    std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "dial_amg.png");
-    std::snprintf(g_amg2ImagePath, sizeof(g_amg2ImagePath), "dial_amg2.png");
-    g_speedUnit.store(0);
-    g_twinScale.store(0.75f);
-    g_twinCorner.store(0);
-    g_hoodCamKey.store(VK_F10);
-    g_hudKey.store(VK_F9);
-    g_devMode.store(false);
-    g_clusterProbe.store(false);
-    g_hoodOffsetForward.store(0.05f);
-    g_hoodOffsetSide.store(0.0f);
-    g_hoodOffsetUp.store(0.15f);
-    g_lampEditTarget.store(0);
+    drivingoverhaul::resetSettings(kSettings);
     applyDevPlacementDefaults();
-    g_telemetryEnabled.store(false);
-    g_launchEnabled.store(false);
-    g_launchRpm.store(0.60f);
-    g_brakeStrength.store(1.0f);
-    g_brakeBias.store(0.0f);
-    g_modeButton.store(drivingoverhaul::kPadButtonDefaultMode);
-    g_lockAssistButtons.store(false);
-    g_tcButton.store(drivingoverhaul::kPadButtonDefaultTc);
-    g_scButton.store(drivingoverhaul::kPadButtonDefaultSc);
-    g_upshiftPad.store(drivingoverhaul::kPadButtonDefaultShiftUp);
-    g_downshiftPad.store(drivingoverhaul::kPadButtonDefaultShiftDown);
+    g_lampEditTarget.store(kEditTc);
     g_configDirty.store(true);
 }
 
@@ -628,357 +666,52 @@ void resolvePadBindingAtomics() {
     g_configDirty.store(true, std::memory_order_relaxed);
 }
 
-void loadConfig() {
-    applyDevPlacementDefaults();
-    if (g_iniPath[0] == '\0')
+// Keys the table does not own: the dev-mode placement overrides, one per
+// readout per axis per style (dev_<slot>_<x|y|s|r>_<style>). They describe a
+// per-slot array rather than a single value, so they stay outside the schema.
+void onUnknownSettingKey(const char* key, const char* value) {
+    const std::string name(key);
+    if (name.compare(0, 4, "dev_") != 0)
         return;
 
-    std::ifstream file(g_iniPath);
-    if (!file)
+    const std::string::size_type first = name.find('_', 4);
+    const std::string::size_type second =
+        first == std::string::npos ? std::string::npos : name.find('_', first + 1);
+    if (second == std::string::npos)
         return;
 
-    float minRpm = drivingoverhaul::kDefaultConfig.minRpm;
-    float maxRpm = drivingoverhaul::kDefaultConfig.maxRpm;
-    float throttleFloor = drivingoverhaul::kDefaultConfig.throttleFloor;
-    bool holdFirst = drivingoverhaul::kDefaultConfig.holdFirstGear;
-    int driveMode = kModeNormal;
-    int upshiftKey = VK_PRIOR;
-    int downshiftKey = VK_NEXT;
-    bool showHud = true;
-    int tcMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
-    int scMode = static_cast<int>(drivingoverhaul::AssistMode::Normal);
-    float tcCutNormal = 0.25f;
-    float tcCutSport = 0.60f;
-    float scSlipNormal = 5.0f;
-    float scSlipSport = 9.0f;
-    int hudStyle = kStyleTwin;
-    int speedUnit = 0;
-    float twinScale = 0.75f;
-    int twinCorner = 0;
-    bool lockAssistButtons = false;
-    std::string dialImage(g_dialImagePath);
-    std::string clusterImage(g_clusterImagePath);
-    std::string tachoImage(g_tachoImagePath);
-    std::string amgImage(g_amgImagePath);
-    std::string amg2Image(g_amg2ImagePath);
-    int hoodCamKey = VK_F10;
-    int hudKey = VK_F9;
-    bool devMode = false;
-    bool clusterProbe = false;
-    float hoodOffsetForward = 0.05f;
-    float hoodOffsetSide = 0.0f;
-    float hoodOffsetUp = 0.15f;
-    bool telemetryLog = false;
-    bool launchControl = false;
-    float launchRpm = 0.60f;
-    float brakeStrength = 1.0f;
-    float brakeBias = 0.0f;
-    int modeButton = drivingoverhaul::kPadButtonDefaultMode;
-    int tcButton = drivingoverhaul::kPadButtonDefaultTc;
-    int scButton = drivingoverhaul::kPadButtonDefaultSc;
-    int upshiftPad = drivingoverhaul::kPadButtonDefaultShiftUp;
-    int downshiftPad = drivingoverhaul::kPadButtonDefaultShiftDown;
+    const int slot = devSlotFromName(name.substr(4, first - 4));
+    const char axis = name[first + 1];
+    const int style = std::atoi(name.c_str() + second + 1);
+    if (slot < 0 || style < 0 || style >= kHudStyleCount ||
+        (axis != 'x' && axis != 'y' && axis != 's' && axis != 'r'))
+        return;
 
-    std::string line;
-    while (std::getline(file, line)) {
-        const std::string::size_type equals = line.find('=');
-        if (equals == std::string::npos)
-            continue;
+    Placement& place = g_devOffset[slot][style];
+    float current = place.x;
+    if (axis == 'y')
+        current = place.y;
+    else if (axis == 's')
+        current = place.size;
+    else if (axis == 'r')
+        current = place.rot;
 
-        const std::string key = line.substr(0, equals);
-        const std::string value = line.substr(equals + 1);
-
-        if (key == "min_rpm")
-            minRpm = readFloat(value, minRpm);
-        else if (key == "max_rpm")
-            maxRpm = readFloat(value, maxRpm);
-        else if (key == "throttle_floor")
-            throttleFloor = readFloat(value, throttleFloor);
-        else if (key == "hold_first_gear")
-            holdFirst = readBool(value, holdFirst);
-        else if (key == "drive_mode")
-            driveMode = readInt(value, driveMode);
-        else if (key == "upshift_key")
-            upshiftKey = readInt(value, upshiftKey);
-        else if (key == "downshift_key")
-            downshiftKey = readInt(value, downshiftKey);
-        else if (key == "show_hud")
-            showHud = readBool(value, showHud);
-        else if (key == "tc_mode")
-            tcMode = readInt(value, tcMode);
-        else if (key == "sc_mode")
-            scMode = readInt(value, scMode);
-        else if (key == "tc_cut_normal")
-            tcCutNormal = readFloat(value, tcCutNormal);
-        else if (key == "tc_cut_sport")
-            tcCutSport = readFloat(value, tcCutSport);
-        else if (key == "sc_slip_normal")
-            scSlipNormal = readFloat(value, scSlipNormal);
-        else if (key == "sc_slip_sport")
-            scSlipSport = readFloat(value, scSlipSport);
-        else if (key == "hud_style")
-            hudStyle = readInt(value, hudStyle);
-        else if (key == "dial_image") {
-            if (!value.empty())
-                dialImage = value;
-        }
-        else if (key == "speed_unit")
-            speedUnit = readInt(value, speedUnit);
-        else if (key == "twin_scale")
-            twinScale = readFloat(value, twinScale);
-        else if (key == "twin_corner")
-            twinCorner = readInt(value, twinCorner);
-        else if (key == "lock_assist_buttons")
-            lockAssistButtons = readBool(value, lockAssistButtons);
-        else if (key == "cluster_image") {
-            if (!value.empty())
-                clusterImage = value;
-        }
-        else if (key == "tacho_image") {
-            if (!value.empty())
-                tachoImage = value;
-        }
-        else if (key == "amg_image") {
-            if (!value.empty())
-                amgImage = value;
-        }
-        else if (key == "amg2_image") {
-            if (!value.empty())
-                amg2Image = value;
-        }
-        else if (key == "hood_cam_key")
-            hoodCamKey = readInt(value, hoodCamKey);
-        else if (key == "hud_key")
-            hudKey = readInt(value, hudKey);
-        else if (key == "dev_mode")
-            devMode = readBool(value, devMode);
-        else if (key == "cluster_probe")
-            clusterProbe = readBool(value, clusterProbe);
-        else if (key == "hood_offset_forward")
-            hoodOffsetForward = readFloat(value, hoodOffsetForward);
-        else if (key == "hood_offset_side")
-            hoodOffsetSide = readFloat(value, hoodOffsetSide);
-        else if (key == "hood_offset_up")
-            hoodOffsetUp = readFloat(value, hoodOffsetUp);
-        else if (key == "telemetry_log")
-            telemetryLog = readBool(value, telemetryLog);
-        else if (key == "launch_control")
-            launchControl = readBool(value, launchControl);
-        else if (key == "launch_rpm")
-            launchRpm = readFloat(value, launchRpm);
-        else if (key == "brake_strength")
-            brakeStrength = readFloat(value, brakeStrength);
-        else if (key == "brake_bias")
-            brakeBias = readFloat(value, brakeBias);
-        else if (key == "mode_button")
-            modeButton = readInt(value, modeButton);
-        else if (key == "tc_button")
-            tcButton = readInt(value, tcButton);
-        else if (key == "sc_button")
-            scButton = readInt(value, scButton);
-        else if (key == "upshift_pad")
-            upshiftPad = readInt(value, upshiftPad);
-        else if (key == "downshift_pad")
-            downshiftPad = readInt(value, downshiftPad);
-        else if (key.compare(0, 4, "dev_") == 0) {
-            // dev_<slot>_<x|y|s>_<style>
-            const std::string::size_type first = key.find('_', 4);
-            const std::string::size_type second =
-                first == std::string::npos ? std::string::npos
-                                           : key.find('_', first + 1);
-            if (second != std::string::npos) {
-                const int slot = devSlotFromName(key.substr(4, first - 4));
-                const char axis = key[first + 1];
-                const int style = std::atoi(key.c_str() + second + 1);
-                if (slot >= 0 && style >= 0 && style < kHudStyleCount &&
-                    (axis == 'x' || axis == 'y' || axis == 's' ||
-                     axis == 'r')) {
-                    Placement& place = g_devOffset[slot][style];
-                    float current = place.x;
-                    if (axis == 'y')
-                        current = place.y;
-                    else if (axis == 's')
-                        current = place.size;
-                    else if (axis == 'r')
-                        current = place.rot;
-                    const float parsed =
-                        axis == 's'
-                            ? clampValue(readFloat(value, current), 0.40f, 3.00f)
-                            : (axis == 'r'
-                                   ? clampValue(readFloat(value, current),
-                                                -180.0f, 180.0f)
-                                   : clampValue(readFloat(value, current),
-                                                -0.25f, 0.25f));
-                    if (axis == 'x')
-                        place.x = parsed;
-                    else if (axis == 'y')
-                        place.y = parsed;
-                    else if (axis == 's')
-                        place.size = parsed;
-                    else
-                        place.rot = parsed;
-                }
-            }
-        }
-    }
-
-    minRpm = clampValue(minRpm, 0.10f, 0.90f);
-    maxRpm = clampValue(maxRpm, 0.20f, 0.95f);
-    if (maxRpm < minRpm + 0.05f)
-        maxRpm = minRpm + 0.05f;
-    if (maxRpm > 0.95f) {
-        maxRpm = 0.95f;
-        minRpm = maxRpm - 0.05f;
-    }
-    throttleFloor = clampValue(throttleFloor, 0.0f, 0.50f);
-    driveMode = driveMode < 0 || driveMode > 2 ? kModeNormal : driveMode;
-    tcMode = tcMode < 0 || tcMode > 3 ? 1 : tcMode;
-    scMode = scMode < 0 || scMode > 3 ? 1 : scMode;
-    tcCutNormal = clampValue(tcCutNormal, 0.05f, 0.90f);
-    tcCutSport = clampValue(tcCutSport, 0.05f, 0.90f);
-    scSlipNormal = clampValue(scSlipNormal, 2.0f, 20.0f);
-    scSlipSport = clampValue(scSlipSport, 2.0f, 20.0f);
-    launchRpm = clampValue(launchRpm, 0.40f, 0.90f);
-    brakeStrength = clampValue(brakeStrength, 0.50f, 3.00f);
-    brakeBias = clampValue(brakeBias, -1.00f, 1.00f);
-    modeButton = drivingoverhaul::padButtonIndexFromInt(modeButton);
-    tcButton = drivingoverhaul::padButtonIndexFromInt(tcButton);
-    scButton = drivingoverhaul::padButtonIndexFromInt(scButton);
-    upshiftPad = drivingoverhaul::padButtonIndexFromInt(upshiftPad);
-    downshiftPad = drivingoverhaul::padButtonIndexFromInt(downshiftPad);
-    int padBindings[5] = {modeButton, tcButton, scButton, upshiftPad, downshiftPad};
-    if (resolvePadBindings(padBindings)) {
-        modeButton = padBindings[0];
-        tcButton = padBindings[1];
-        scButton = padBindings[2];
-        upshiftPad = padBindings[3];
-        downshiftPad = padBindings[4];
-        g_configDirty.store(true);
-    }
-    hudStyle = hudStyle < 0 || hudStyle >= kHudStyleCount ? 0 : hudStyle;
-    if (!hudStyleExists(hudStyle))
-        hudStyle = 0;
-    speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
-    twinScale = clampValue(twinScale, 0.50f, 1.50f);
-    twinCorner = twinCorner < 0 || twinCorner > 3 ? 0 : twinCorner;
-    if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
-        hoodCamKey = VK_F10;
-    if (hudKey <= 0 || hudKey > 0xFF)
-        hudKey = VK_F9;
-    if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey)
-        hoodCamKey = VK_F10;
-    if (reservedActionKey(hudKey) || hoodCamKey == hudKey)
-        hudKey = VK_F9;
-    hoodOffsetForward = clampValue(hoodOffsetForward, -1.0f, 3.0f);
-    hoodOffsetSide = clampValue(hoodOffsetSide, -1.0f, 1.0f);
-    hoodOffsetUp = clampValue(hoodOffsetUp, -0.5f, 1.5f);
-
-    g_minRpm.store(minRpm);
-    g_maxRpm.store(maxRpm);
-    g_mode.store(driveMode);
-    g_manualGear.store(-1);
-    g_throttleFloor.store(throttleFloor);
-    g_holdFirstGear.store(holdFirst);
-    g_upshiftKey.store(upshiftKey);
-    g_downshiftKey.store(downshiftKey);
-    g_showHud.store(showHud);
-    g_tcMode.store(tcMode);
-    g_scMode.store(scMode);
-    g_tcCutNormal.store(tcCutNormal);
-    g_tcCutSport.store(tcCutSport);
-    g_scSlipNormal.store(scSlipNormal);
-    g_scSlipSport.store(scSlipSport);
-    g_hudStyle.store(hudStyle < 0 ? 0
-                                 : (hudStyle >= kHudStyleCount ? kHudStyleCount - 1
-                                                               : hudStyle));
-    g_lockAssistButtons.store(lockAssistButtons);
-    std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "%s",
-                  dialImage.c_str());
-    std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath), "%s",
-                  clusterImage.c_str());
-    std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "%s",
-                  tachoImage.c_str());
-    std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "%s",
-                  amgImage.c_str());
-    std::snprintf(g_amg2ImagePath, sizeof(g_amg2ImagePath), "%s",
-                  amg2Image.c_str());
-    g_speedUnit.store(speedUnit);
-    g_twinScale.store(twinScale);
-    g_twinCorner.store(twinCorner);
-    g_hoodCamKey.store(hoodCamKey);
-    g_hudKey.store(hudKey);
-    g_devMode.store(devMode);
-    g_clusterProbe.store(clusterProbe);
-    g_hoodOffsetForward.store(hoodOffsetForward);
-    g_hoodOffsetSide.store(hoodOffsetSide);
-    g_hoodOffsetUp.store(hoodOffsetUp);
-    g_telemetryEnabled.store(telemetryLog);
-    g_launchEnabled.store(launchControl);
-    g_launchRpm.store(launchRpm);
-    g_brakeStrength.store(brakeStrength);
-    g_brakeBias.store(brakeBias);
-    g_modeButton.store(modeButton);
-    g_tcButton.store(tcButton);
-    g_scButton.store(scButton);
-    g_upshiftPad.store(upshiftPad);
-    g_downshiftPad.store(downshiftPad);
+    const float parsed = readFloat(value, current);
+    if (axis == 'x')
+        place.x = clampValue(parsed, -0.25f, 0.25f);
+    else if (axis == 'y')
+        place.y = clampValue(parsed, -0.25f, 0.25f);
+    else if (axis == 's')
+        place.size = clampValue(parsed, 0.40f, 3.00f);
+    else
+        place.rot = clampValue(parsed, -180.0f, 180.0f);
 }
 
-void saveConfig() {
-    if (g_iniPath[0] == '\0' ||
-        !g_configLoaded.load(std::memory_order_relaxed))
-        return;
-
-    // Write beside the live file, then replace it, so a crash or a runner
-    // closing mid-write cannot leave a truncated settings file.
-    const std::string temporary = std::string(g_iniPath) + ".tmp";
-    std::ofstream file(temporary, std::ios::trunc);
-    if (!file)
-        return;
-
-    file << "min_rpm=" << g_minRpm.load() << "\n";
-    file << "max_rpm=" << g_maxRpm.load() << "\n";
-    file << "drive_mode=" << g_mode.load() << "\n";
-    file << "throttle_floor=" << g_throttleFloor.load() << "\n";
-    file << "hold_first_gear=" << (g_holdFirstGear.load() ? 1 : 0) << "\n";
-    file << "upshift_key=" << g_upshiftKey.load() << "\n";
-    file << "downshift_key=" << g_downshiftKey.load() << "\n";
-    file << "show_hud=" << (g_showHud.load() ? 1 : 0) << "\n";
-    file << "tc_mode=" << g_tcMode.load() << "\n";
-    file << "sc_mode=" << g_scMode.load() << "\n";
-    file << "tc_cut_normal=" << g_tcCutNormal.load() << "\n";
-    file << "tc_cut_sport=" << g_tcCutSport.load() << "\n";
-    file << "sc_slip_normal=" << g_scSlipNormal.load() << "\n";
-    file << "sc_slip_sport=" << g_scSlipSport.load() << "\n";
-    file << "hud_style=" << g_hudStyle.load() << "\n";
-    file << "dial_image=" << g_dialImagePath << "\n";
-    file << "cluster_image=" << g_clusterImagePath << "\n";
-    file << "tacho_image=" << g_tachoImagePath << "\n";
-    file << "amg_image=" << g_amgImagePath << "\n";
-    file << "amg2_image=" << g_amg2ImagePath << "\n";
-    file << "speed_unit=" << g_speedUnit.load() << "\n";
-    file << "twin_scale=" << g_twinScale.load() << "\n";
-    file << "twin_corner=" << g_twinCorner.load() << "\n";
-    file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
-    file << "hud_key=" << g_hudKey.load() << "\n";
-    file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
-    file << "cluster_probe=" << (g_clusterProbe.load() ? 1 : 0) << "\n";
-    file << "hood_offset_forward=" << g_hoodOffsetForward.load() << "\n";
-    file << "hood_offset_side=" << g_hoodOffsetSide.load() << "\n";
-    file << "hood_offset_up=" << g_hoodOffsetUp.load() << "\n";
-    file << "telemetry_log=" << (g_telemetryEnabled.load() ? 1 : 0) << "\n";
-    file << "launch_control=" << (g_launchEnabled.load() ? 1 : 0) << "\n";
-    file << "launch_rpm=" << g_launchRpm.load() << "\n";
-    file << "brake_strength=" << g_brakeStrength.load() << "\n";
-    file << "brake_bias=" << g_brakeBias.load() << "\n";
-    file << "mode_button=" << g_modeButton.load() << "\n";
-    file << "lock_assist_buttons=" << (g_lockAssistButtons.load() ? 1 : 0)
-         << "\n";
-    file << "tc_button=" << g_tcButton.load() << "\n";
-    file << "sc_button=" << g_scButton.load() << "\n";
-    file << "upshift_pad=" << g_upshiftPad.load() << "\n";
-    file << "downshift_pad=" << g_downshiftPad.load() << "\n";
-    // Only placements that were actually tuned: a fresh install writes none.
+// The tuned placements, appended after the schema's own keys. Only slots that
+// were actually moved are written, so a fresh install writes none.
+std::string devPlacementLines() {
+    std::string lines;
+    char line[96] = {};
     for (int slot = 0; slot < kSlotCount; ++slot) {
         for (int style = 0; style < kHudStyleCount; ++style) {
             const Placement& place = g_devOffset[slot][style];
@@ -988,24 +721,93 @@ void saveConfig() {
                 std::fabs(place.size - base.size) < 0.005f &&
                 std::fabs(place.rot - base.rot) < 0.25f)
                 continue;
-            file << "dev_" << devSlotName(slot) << "_x_" << style << "="
-                 << place.x << "\n";
-            file << "dev_" << devSlotName(slot) << "_y_" << style << "="
-                 << place.y << "\n";
-            file << "dev_" << devSlotName(slot) << "_s_" << style << "="
-                 << place.size << "\n";
-            file << "dev_" << devSlotName(slot) << "_r_" << style << "="
-                 << place.rot << "\n";
+            std::snprintf(line, sizeof(line), "dev_%s_x_%d=%.6g\n",
+                          devSlotName(slot), style, place.x);
+            lines += line;
+            std::snprintf(line, sizeof(line), "dev_%s_y_%d=%.6g\n",
+                          devSlotName(slot), style, place.y);
+            lines += line;
+            std::snprintf(line, sizeof(line), "dev_%s_s_%d=%.6g\n",
+                          devSlotName(slot), style, place.size);
+            lines += line;
+            std::snprintf(line, sizeof(line), "dev_%s_r_%d=%.6g\n",
+                          devSlotName(slot), style, place.rot);
+            lines += line;
         }
     }
-    file.flush();
-    const bool written = file.good();
-    file.close();
-    if (!written ||
-        !MoveFileExA(temporary.c_str(), g_iniPath,
-                     MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) {
-        DeleteFileA(temporary.c_str());
+    return lines;
+}
+
+// Rules that are not a per-value clamp: the shift window needs width, the two
+// hotkeys must stay distinct and clear of the menu's own keys, the pad buttons
+// must not collide, and hud_style has to name a style that still exists.
+void validateLoadedSettings() {
+    float minRpm = g_minRpm.load();
+    float maxRpm = g_maxRpm.load();
+    if (maxRpm < minRpm + 0.05f)
+        maxRpm = minRpm + 0.05f;
+    if (maxRpm > 0.95f) {
+        maxRpm = 0.95f;
+        minRpm = maxRpm - 0.05f;
     }
+    g_minRpm.store(minRpm);
+    g_maxRpm.store(maxRpm);
+
+    int hoodCamKey = g_hoodCamKey.load();
+    int hudKey = g_hudKey.load();
+    if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey)
+        hoodCamKey = VK_F10;
+    if (reservedActionKey(hudKey) || hoodCamKey == hudKey)
+        hudKey = VK_F9;
+    g_hoodCamKey.store(hoodCamKey);
+    g_hudKey.store(hudKey);
+
+    if (!hudStyleExists(g_hudStyle.load()))
+        g_hudStyle.store(0);
+
+    int bindings[5] = {g_modeButton.load(), g_tcButton.load(),
+                       g_scButton.load(), g_upshiftPad.load(),
+                       g_downshiftPad.load()};
+    if (resolvePadBindings(bindings)) {
+        g_modeButton.store(bindings[0]);
+        g_tcButton.store(bindings[1]);
+        g_scButton.store(bindings[2]);
+        g_upshiftPad.store(bindings[3]);
+        g_downshiftPad.store(bindings[4]);
+        g_configDirty.store(true);
+    }
+}
+
+void loadConfig() {
+    // A mis-built schema is a programming error, so it is reported once instead
+    // of showing up later as a setting that never loads.
+    static bool loggedSchema = false;
+    if (!loggedSchema) {
+        loggedSchema = true;
+        std::string why;
+        if (!drivingoverhaul::settingsTableValid(kSettings, &why)) {
+            const std::string message =
+                "Driving Overhaul: settings table invalid: " + why;
+            logLine(message.c_str());
+        }
+    }
+
+    applyDevPlacementDefaults();
+    if (g_iniPath[0] == '\0')
+        return;
+    if (!drivingoverhaul::loadSettings(kSettings, g_iniPath,
+                                       onUnknownSettingKey))
+        return;
+
+    validateLoadedSettings();
+    g_manualGear.store(-1);
+}
+
+void saveConfig() {
+    if (g_iniPath[0] == '\0' ||
+        !g_configLoaded.load(std::memory_order_relaxed))
+        return;
+    drivingoverhaul::saveSettings(kSettings, g_iniPath, devPlacementLines);
 }
 
 float vehicleBrake(Entity vehicle);
