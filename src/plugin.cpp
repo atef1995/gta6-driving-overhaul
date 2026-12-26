@@ -124,6 +124,10 @@ std::atomic<float> g_tcCutSport{0.60f};
 std::atomic<float> g_scSlipNormal{5.0f};
 std::atomic<float> g_scSlipSport{9.0f};
 std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
+// Size and corner of the picture-dial pairs (Twin). The artwork is a bitmap, so
+// both have to be settings rather than constants for this screen.
+std::atomic<float> g_twinScale{0.75f};
+std::atomic<int> g_twinCorner{0};  // 0 bottom right, 1 bottom left, 2 top right, 3 top left
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
 char g_clusterImagePath[260] = "dial_cluster.png";
@@ -303,6 +307,8 @@ void resetConfig() {
                   "dial_cluster.png");
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "dial_tacho.png");
     g_speedUnit.store(0);
+    g_twinScale.store(0.75f);
+    g_twinCorner.store(0);
     g_hoodCamKey.store(VK_F10);
     g_hudKey.store(VK_F9);
     g_devMode.store(false);
@@ -383,6 +389,8 @@ void loadConfig() {
     float scSlipSport = 9.0f;
     int hudStyle = 0;
     int speedUnit = 0;
+    float twinScale = 0.75f;
+    int twinCorner = 0;
     bool lockAssistButtons = false;
     std::string dialImage(g_dialImagePath);
     std::string clusterImage(g_clusterImagePath);
@@ -450,6 +458,10 @@ void loadConfig() {
         }
         else if (key == "speed_unit")
             speedUnit = readInt(value, speedUnit);
+        else if (key == "twin_scale")
+            twinScale = readFloat(value, twinScale);
+        else if (key == "twin_corner")
+            twinCorner = readInt(value, twinCorner);
         else if (key == "lock_assist_buttons")
             lockAssistButtons = readBool(value, lockAssistButtons);
         else if (key == "cluster_image") {
@@ -531,6 +543,8 @@ void loadConfig() {
     }
     hudStyle = hudStyle < 0 || hudStyle > 5 ? 0 : hudStyle;
     speedUnit = speedUnit < 0 || speedUnit > 2 ? 0 : speedUnit;
+    twinScale = clampValue(twinScale, 0.50f, 1.50f);
+    twinCorner = twinCorner < 0 || twinCorner > 3 ? 0 : twinCorner;
     if (hoodCamKey <= 0 || hoodCamKey > 0xFF)
         hoodCamKey = VK_F10;
     if (hudKey <= 0 || hudKey > 0xFF)
@@ -567,6 +581,8 @@ void loadConfig() {
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "%s",
                   tachoImage.c_str());
     g_speedUnit.store(speedUnit);
+    g_twinScale.store(twinScale);
+    g_twinCorner.store(twinCorner);
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
     g_devMode.store(devMode);
@@ -617,6 +633,8 @@ void saveConfig() {
     file << "cluster_image=" << g_clusterImagePath << "\n";
     file << "tacho_image=" << g_tachoImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
+    file << "twin_scale=" << g_twinScale.load() << "\n";
+    file << "twin_corner=" << g_twinCorner.load() << "\n";
     file << "hood_cam_key=" << g_hoodCamKey.load() << "\n";
     file << "hud_key=" << g_hudKey.load() << "\n";
     file << "dev_mode=" << (g_devMode.load() ? 1 : 0) << "\n";
@@ -876,6 +894,15 @@ void adjustMenuItem(int item, int direction) {
         break;
     case 25:
         g_lockAssistButtons.store(!g_lockAssistButtons.load());
+        g_configDirty.store(true);
+        break;
+    case 31:
+        g_twinScale.store(clampValue(g_twinScale.load() + direction * 0.05f,
+                                     0.50f, 1.50f));
+        g_configDirty.store(true);
+        break;
+    case 32:
+        g_twinCorner.store((g_twinCorner.load() + (direction >= 0 ? 1 : 3)) % 4);
         g_configDirty.store(true);
         break;
     case 26:
@@ -1372,7 +1399,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {7, 10, 11, 18, 22, 12, 13, -1, -1, -1, -1, -1,
+    {7, 10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -1754,6 +1781,21 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
             break;
+        case 31:
+            label = "Dial size";
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_twinScale.load(std::memory_order_relaxed));
+            break;
+        case 32: {
+            label = "Dial corner";
+            const int corner = g_twinCorner.load(std::memory_order_relaxed);
+            std::snprintf(value, sizeof(value), "%s",
+                          corner == 1 ? "Bottom left"
+                                      : (corner == 2 ? "Top right"
+                                                     : (corner == 3 ? "Top left"
+                                                                    : "Bottom right")));
+            break;
+        }
         case 25:
             label = "Lock TC/SC pad";
             std::snprintf(value, sizeof(value), "%s",
@@ -2552,11 +2594,20 @@ void drawTwinHud() {
         return;
 
     constexpr float kAspect = drivingoverhaul::kDialAspect;
-    const float dialW = 0.16f;
+    const float scale = clampValue(g_twinScale.load(std::memory_order_relaxed),
+                                  0.50f, 1.50f);
+    const float dialW = 0.16f * scale;
     const float dialH = dialW * kAspect;
-    const float y = 0.965f - dialH;
-    const float leftX = 0.5f - dialW - 0.004f;
-    const float rightX = 0.5f + 0.004f;
+    const float gapX = 0.004f * scale;
+    const float pairW = dialW * 2.0f + gapX;
+    const int corner = g_twinCorner.load(std::memory_order_relaxed);
+    const bool rightSide = corner == 0 || corner == 2;
+    const bool bottomSide = corner == 0 || corner == 1;
+    const float marginX = 0.014f;
+    const float marginY = 0.022f;
+    const float leftX = rightSide ? (0.995f - marginX - pairW) : marginX;
+    const float y = bottomSide ? (0.995f - marginY - dialH) : marginY;
+    const float rightX = leftX + dialW + gapX;
 
     drawImage(speedTexture, leftX, y, dialW, dialH, 1.0f);
     drawImage(tachoTextureId, rightX, y, dialW, dialH, 1.0f);
@@ -2603,8 +2654,53 @@ void drawTwinHud() {
         std::snprintf(fuelText, sizeof(fuelText), "FUEL %.0f%%", fuel * 100.0f);
     else
         std::snprintf(fuelText, sizeof(fuelText), "FUEL --");
-    drawStyledText(fuelText, rightX + dialW * 0.500f, y + dialH * 0.762f, 0.012f,
-                   fuel >= 0.0f ? 0xFFC078FF : 0x8A6A2EFF, 1, 3);
+    drawStyledText(fuelText, rightX + dialW * 0.500f, y + dialH * 0.760f,
+                   0.0135f * scale, fuel >= 0.0f ? 0xFFC078FF : 0x8A6A2EFF, 1,
+                   3);
+
+    // The speedometer's LCD carries what the single Image style carries: the
+    // drive mode and gear, then TC and SC, lit only while they are cutting and
+    // reading "TC OFF" / "SC OFF" when switched off.
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    char gearText[8] = {};
+    if (mode == kModeManual) {
+        if (engaged < first)
+            std::snprintf(gearText, sizeof(gearText), "MR");
+        else
+            std::snprintf(gearText, sizeof(gearText), "M%d", engaged - first + 1);
+    } else if (mode == kModeSport) {
+        std::snprintf(gearText, sizeof(gearText), "S");
+    } else {
+        std::snprintf(gearText, sizeof(gearText), "D");
+    }
+    const float lcdY = y + dialH * 0.760f;
+    drawStyledText(gearText, leftX + dialW * 0.375f, lcdY, 0.0155f * scale,
+                   0xFFC078FF, 1, 3);
+
+    const unsigned long long nowMs = GetTickCount64();
+    auto lcdLamp = [&](const char* name, int assistMode, bool cutting,
+                       float atX) {
+        const drivingoverhaul::AssistMode value =
+            drivingoverhaul::assistModeFromInt(assistMode);
+        char label[12] = {};
+        uint32_t colour = 0;
+        if (value == drivingoverhaul::AssistMode::Off) {
+            std::snprintf(label, sizeof(label), "%s OFF", name);
+            colour = 0x9A4A4AFF;
+        } else if (drivingoverhaul::assistLamp(value, cutting) ==
+                   drivingoverhaul::AssistLamp::Active) {
+            std::snprintf(label, sizeof(label), "%s", name);
+            colour = ((nowMs / 90ull) % 2ull) == 0ull ? 0xFFC24BFF : 0x7A5620FF;
+        } else {
+            return;
+        }
+        drawStyledText(label, leftX + dialW * atX, lcdY + 0.0015f,
+                       0.0072f * scale, colour, 1, 3);
+    };
+    lcdLamp("TC", g_tcMode.load(std::memory_order_relaxed),
+            g_tcCutting.load(std::memory_order_relaxed), 0.545f);
+    lcdLamp("SC", g_scMode.load(std::memory_order_relaxed),
+            g_scCutting.load(std::memory_order_relaxed), 0.655f);
 }
 
 void drawHud() {

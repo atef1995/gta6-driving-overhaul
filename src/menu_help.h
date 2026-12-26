@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 31;
+inline constexpr int kMenuHelpCount = 33;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -88,6 +88,11 @@ inline const char* menuItemHelp(int item) {
     case 25:
         return "Locks the TC and SC pad shortcuts so they cannot be changed by "
                "accident while driving. The menu rows keep working.";
+    case 31:
+        return "Size of the picture dials, 0.50 to 1.50. Only the image styles "
+               "use it; the drawn gauges have their own footprint.";
+    case 32:
+        return "Which corner the picture dials sit in. Applies to the Twin pair.";
     case 26:
         return "Pad button that cycles the drive mode while driving.";
     case 27:
