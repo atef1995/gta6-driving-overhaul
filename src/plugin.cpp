@@ -17,7 +17,9 @@
 #include "hud_layout.h"
 #include "plugin_state.h"
 #include "hud_styles.h"
+#include "dev_hud.h"
 #include "engine_hook.h"
+#include "hood_cam.h"
 #include "menu.h"
 #include "telemetry_log.h"
 #include "vehicle_probe.h"
@@ -58,6 +60,17 @@ using drivingoverhaul::logStyleState;
 using drivingoverhaul::drawHud;
 using drivingoverhaul::installHook;
 using drivingoverhaul::removeHook;
+using drivingoverhaul::adjustDevOffset;
+using drivingoverhaul::adjustDevRotation;
+using drivingoverhaul::adjustDevSize;
+using drivingoverhaul::adjustHoodOffset;
+using drivingoverhaul::adjustManualGear;
+using drivingoverhaul::cycleDevEditTarget;
+using drivingoverhaul::drawDevHud;
+using drivingoverhaul::startHoodCam;
+using drivingoverhaul::stopHoodCam;
+using drivingoverhaul::keepHoodCam;
+using drivingoverhaul::updateHoodCam;
 using drivingoverhaul::readVehicleField;
 using drivingoverhaul::setVehicleControlInput;
 using drivingoverhaul::setVehicleControlOverride;
@@ -86,9 +99,6 @@ using drivingoverhaul::viceHookExport;
 drivingoverhaul::SlipRatioState g_slipState{};
 
 
-std::atomic<bool> g_hoodCamRequest{false};
-int g_hoodCam = -1;
-Entity g_hoodCamVehicle{};
 
 // Logs every candidate fuel/coolant/indicator field name once a second, so one
 // drive shows which of them this build actually answers.
@@ -158,91 +168,11 @@ int devSlotFromName(const std::string& name) {
     return -1;
 }
 
-const char* devEditName(int target) {
-    switch (target) {
-    case kEditSc:
-        return "SC";
-    case kEditGear:
-        return "gear";
-    case kEditClock:
-        return "clock";
-    case kEditSpeed:
-        return "speed";
-    case kEditBrake:
-        return "P";
-    case kEditNeedle1:
-        return "needle 1";
-    case kEditNeedle2:
-        return "needle 2";
-    case kEditNeedle3:
-        return "needle 3";
-    case kEditFuel:
-        return "fuel bar";
-    default:
-        return "TC";
-    }
-}
-
 // How many needles the style actually draws; the editor only offers those.
-int needleCountForStyle(int style) {
-    switch (style) {
-    case kStyleImage:
-        return 1;
-    case kStyleCluster:
-        return 3;
-    case kStyleTwin:
-    case kStyleAmg:
-    case kStyleAmg2:
-        return 2;
-    default:
-        return 0;
-    }
-}
-
 // Only the picture styles draw these lamps; Bar and Gauge lay their
 // chips out against their own panel.
-bool styleDrawsAssistLamps(int style) {
-    return style == kStyleImage || style == kStyleCluster ||
-           style == kStyleTwin || style == kStyleAmg2;
-}
-
 // The slot the editor would move, or nullptr when this style has no such
 // readout, which is also how the editor decides what T can select.
-Placement* devEditSlot(int style, int target) {
-    switch (target) {
-    case kEditGear:
-        if (style == kStyleAmg || style == kStyleAmg2)
-            return &g_devOffset[kSlotGear][style];
-        return nullptr;
-    case kEditClock:
-        if (style == kStyleAmg2 || style == kStyleCluster ||
-            style == kStyleTwin)
-            return &g_devOffset[kSlotClock][style];
-        return nullptr;
-    case kEditSpeed:
-        return style == kStyleAmg2 ? &g_devOffset[kSlotSpeed][style] : nullptr;
-    case kEditBrake:
-        return style == kStyleAmg2 ? &g_devOffset[kSlotBrake][style] : nullptr;
-    case kEditFuel:
-        if (style == kStyleAmg || style == kStyleAmg2)
-            return &g_devOffset[kSlotFuel][style];
-        return nullptr;
-    case kEditNeedle1:
-    case kEditNeedle2:
-    case kEditNeedle3: {
-        const int index = target - kEditNeedle1;
-        if (index >= needleCountForStyle(style))
-            return nullptr;
-        return &g_devOffset[kSlotNeedle1 + index][style];
-    }
-    default:
-        break;
-    }
-    if (!styleDrawsAssistLamps(style))
-        return nullptr;
-    return &g_devOffset[target == kEditSc ? kSlotSc : kSlotTc][style];
-}
-
 // One name per style index; the draw dispatch and this list are the only two
 // places a style has to be added.
 // The game's own clock, formatted the way the HUD's locale asks for. Shared by
@@ -554,136 +484,8 @@ void saveConfig() {
     drivingoverhaul::saveSettings(kSettings, g_iniPath, devPlacementLines);
 }
 
-void stopHoodCam() {
-    if (g_hoodCam >= 0) {
-        CAM::SET_CAM_ACTIVE(g_hoodCam, FALSE);
-        CAM::DESTROY_CAM(g_hoodCam, FALSE);
-        g_hoodCam = -1;
-    }
-    g_hoodCamActive = false;
-    g_hoodCamVehicle = Entity{};
-    CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
-}
-
 // key is what decides "already logged": the logged detail carries a live
 // distance, so comparing the detail itself logs every frame the car moves.
-void logHoodPlacement(const char* key, const char* detail) {
-    static char logged[96] = {};
-    if (std::strcmp(logged, key) == 0)
-        return;
-    std::snprintf(logged, sizeof(logged), "%s", key);
-
-    char message[160];
-    std::snprintf(message, sizeof(message),
-                  "Driving Overhaul: hood camera %s", detail);
-    logLine(message);
-}
-
-Vector3 hoodCamPosition(Entity vehicle) {
-    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
-    const Vector3 right{forward.y, -forward.x, 0.0f};
-    const float forwardOffset = g_hoodOffsetForward.load();
-    const float sideOffset = g_hoodOffsetSide.load();
-    const float upOffset = g_hoodOffsetUp.load();
-    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
-
-    drivingoverhaul::HoodBoneSample samples[drivingoverhaul::kHoodBoneCount];
-    int sampleCount = 0;
-    for (int i = 0; i < drivingoverhaul::kHoodBoneCount; ++i) {
-        const auto& candidate = drivingoverhaul::kHoodBones[i];
-        const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
-            vehicle, static_cast<int>(drivingoverhaul::joaat(candidate.name)));
-        if (bone < 0)
-            continue;
-        samples[sampleCount] = drivingoverhaul::HoodBoneSample{
-            candidate.name, candidate.mustBeForward,
-            ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone)};
-        ++sampleCount;
-    }
-
-    const int chosen = drivingoverhaul::chooseHoodBone(samples, sampleCount,
-                                                       centre, forward);
-    if (chosen >= 0) {
-        // A rear-engined car resolves to boot/trunk here: its luggage lid is the
-        // front lid, which is why a bonnet bone alone left the camera at the back
-        // of those models. Logged once per bone so a drive names the mount.
-        char detail[96];
-        std::snprintf(detail, sizeof(detail), "bone %s (%+.2f m ahead of centre)",
-                      samples[chosen].name,
-                      drivingoverhaul::longitudinalOffset(samples[chosen].position,
-                                                          centre, forward));
-        logHoodPlacement(samples[chosen].name, detail);
-
-        Vector3 position = samples[chosen].position;
-        position.x += forward.x * forwardOffset + right.x * sideOffset;
-        position.y += forward.y * forwardOffset + right.y * sideOffset;
-        position.z += upOffset;
-        return position;
-    }
-
-    // Fallback for models without a front lid bone. The configured offsets are
-    // applied to this fixed base too, so dev mode still has an effect.
-    logHoodPlacement("none", "no front lid bone; using the fixed offset");
-    const auto setup = drivingoverhaul::hoodCamSetup();
-    return Vector3{centre.x + forward.x * (setup.offset.y + forwardOffset) +
-                       right.x * sideOffset,
-                   centre.y + forward.y * (setup.offset.y + forwardOffset) +
-                       right.y * sideOffset,
-                   centre.z + setup.offset.z + upOffset};
-}
-
-bool cameraNativesAvailable() {
-    static const bool available =
-        nativeExists(0x15B993B9A8320786ull) != 0 &&
-        nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
-        nativeExists(0x611B6219061182BEull) != 0 &&
-        nativeExists(0xF52878E69C20597Eull) != 0 &&
-        nativeExists(0x1B6BD1B0CCD7EE98ull) != 0 &&
-        nativeExists(0x2802AEBAB1981F49ull) != 0;
-    return available;
-}
-
-bool startHoodCam(Entity vehicle) {
-    if (!cameraNativesAvailable()) {
-        logLine("Driving Overhaul: camera natives unavailable; hood camera disabled");
-        return false;
-    }
-    if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
-        return false;
-
-    const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
-                                "DEFAULT_SCRIPTED_FLY_CAMERA"};
-    const auto setup = drivingoverhaul::hoodCamSetup();
-
-    for (const char* name : candidates) {
-        const int cam = CAM::CREATE_CAMERA(drivingoverhaul::joaat(name), FALSE);
-        if (cam < 0)
-            continue;
-
-        CAM::SET_CAM_COORD(cam, hoodCamPosition(vehicle), FALSE);
-        CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
-        CAM::SET_CAM_FOV(cam, setup.fov);
-        CAM::SET_CAM_ACTIVE(cam, TRUE);
-        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
-
-        // A bad camera hash returns a handle that never renders. Wait for a
-        // frame window, then reject it rather than leaving a black screen.
-        WAIT(400);
-        if (CAM::IS_CAM_RENDERING(cam)) {
-            g_hoodCam = cam;
-            g_hoodCamActive = true;
-            g_hoodCamVehicle = vehicle;
-            return true;
-        }
-
-        CAM::SET_CAM_ACTIVE(cam, FALSE);
-        CAM::DESTROY_CAM(cam, FALSE);
-        CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
-    }
-
-    return false;
-}
-
 void onUnload() {
     stopHoodCam();
     saveConfig();
@@ -713,140 +515,13 @@ void onUnload() {
 // Needle gauge drawn with ViceHook's line and polygon calls (0.16+): a real
 // annulus for the ring, real ticks, a real needle. On an older loader the calls
 // are missing and the circular style stands in.
-void drawDevHud() {
-    if (!g_devMode.load(std::memory_order_relaxed) ||
-        !g_inVehicle.load(std::memory_order_relaxed) ||
-        g_menuOpen.load(std::memory_order_relaxed))
-        return;
-
-    drawRect(0.02f, 0.02f, 0.56f, 0.150f, 0x07080AFF);
-    drawRect(0.02f, 0.02f, 0.56f, 0.003f, 0xE8C56AFF);
-    drawText("DEV CAM + LAMPS", 0.032f, 0.030f, 0.014f, 0xE8C56AFF, 0);
-
-    char line[160];
-    std::snprintf(line, sizeof(line),
-                  "model %08X   fwd %.2f   side %.2f   up %.2f",
-                  g_telemetryModel.load(std::memory_order_relaxed),
-                  g_hoodOffsetForward.load(std::memory_order_relaxed),
-                  g_hoodOffsetSide.load(std::memory_order_relaxed),
-                  g_hoodOffsetUp.load(std::memory_order_relaxed));
-    drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
-    drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f, 0.011f,
-             0x93A1B2FF, 0);
-
-    const int style = g_hudStyle.load(std::memory_order_relaxed);
-    int target = g_lampEditTarget.load(std::memory_order_relaxed);
-    if (devEditSlot(style, target) == nullptr) {
-        for (int candidate = 0; candidate < kEditCount; ++candidate) {
-            if (devEditSlot(style, candidate) != nullptr) {
-                target = candidate;
-                break;
-            }
-        }
-    }
-    const Placement* slot = devEditSlot(style, target);
-    if (slot != nullptr) {
-        std::snprintf(line, sizeof(line),
-                      "%s %s  x %+.3f  y %+.3f  size %.2f  rot %+.1f",
-                      hudStyleName(style) != nullptr ? hudStyleName(style) : "-",
-                      devEditName(target), slot->x, slot->y, slot->size,
-                      slot->rot);
-        drawText(line, 0.032f, 0.092f, 0.012f, 0xFFFFFFFF, 0);
-        drawText("T next  Arrows move  -/+ size  ,/. rotate", 0.032f, 0.112f,
-                 0.011f, 0x93A1B2FF, 0);
-    } else {
-        drawText("this style has no movable readout", 0.032f, 0.092f, 0.011f,
-                 0x93A1B2FF, 0);
-        drawText("T next item  Arrows move  -/+ size", 0.032f, 0.112f, 0.011f,
-                 0x93A1B2FF, 0);
-    }
-}
-
-void adjustManualGear(int direction) {
-    if (g_mode.load(std::memory_order_relaxed) != kModeManual ||
-        !g_inVehicle.load(std::memory_order_relaxed))
-        return;
-
-    int gear = g_manualGear.load(std::memory_order_relaxed);
-    if (gear < 0)
-        return;
-
-    gear += direction;
-    if (gear < 0)
-        gear = 0;
-    if (gear > 15)
-        gear = 15;
-    g_manualGear.store(gear, std::memory_order_relaxed);
-    g_manualRefused.store(false, std::memory_order_relaxed);
-}
-
-void adjustHoodOffset(int axis, float delta) {
-    if (axis == 0) {
-        const float value = clampValue(g_hoodOffsetForward.load() + delta, -1.0f, 3.0f);
-        g_hoodOffsetForward.store(value);
-    } else if (axis == 1) {
-        const float value = clampValue(g_hoodOffsetSide.load() + delta, -1.0f, 1.0f);
-        g_hoodOffsetSide.store(value);
-    } else {
-        const float value = clampValue(g_hoodOffsetUp.load() + delta, -0.5f, 1.5f);
-        g_hoodOffsetUp.store(value);
-    }
-    g_configDirty.store(true);
-}
-
 // Dev mode: nudge the selected readout on the active picture style. The offsets
 // are window fractions and belong to that style alone, so tuning the cluster
 // cannot move the Twin's lamps or the AMG gear field.
-void adjustDevOffset(float dx, float dy) {
-    const int style = g_hudStyle.load(std::memory_order_relaxed);
-    Placement* slot =
-        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
-    if (slot == nullptr)
-        return;
-
-    slot->x = clampValue(slot->x + dx, -0.25f, 0.25f);
-    slot->y = clampValue(slot->y + dy, -0.25f, 0.25f);
-    g_configDirty.store(true);
-}
-
 // ,/. rotates the selected arc (the fuel bar) in degrees.
-void adjustDevRotation(float delta) {
-    const int style = g_hudStyle.load(std::memory_order_relaxed);
-    Placement* slot =
-        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
-    if (slot == nullptr)
-        return;
-
-    slot->rot = clampValue(slot->rot + delta, -180.0f, 180.0f);
-    g_configDirty.store(true);
-}
-
 // -/+ steps the selected readout's text size (a multiplier, not pixels).
-void adjustDevSize(float delta) {
-    const int style = g_hudStyle.load(std::memory_order_relaxed);
-    Placement* slot =
-        devEditSlot(style, g_lampEditTarget.load(std::memory_order_relaxed));
-    if (slot == nullptr)
-        return;
-
-    slot->size = clampValue(slot->size + delta, 0.40f, 3.00f);
-    g_configDirty.store(true);
-}
-
 // T steps through the readouts the active style actually has; a style with a
 // single editable item simply stays on it.
-void cycleDevEditTarget() {
-    const int style = g_hudStyle.load(std::memory_order_relaxed);
-    const int target = g_lampEditTarget.load(std::memory_order_relaxed);
-    for (int step = 1; step <= kEditCount; ++step) {
-        const int candidate = (target + step) % kEditCount;
-        if (devEditSlot(style, candidate) != nullptr) {
-            g_lampEditTarget.store(candidate, std::memory_order_relaxed);
-            return;
-        }
-    }
-}
-
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore, BOOL isUpNow) {
     if (isUpNow || wasDownBefore)
         return;
@@ -1133,12 +808,7 @@ void scriptMain() {
         const bool hoodRequested =
             g_hoodCamRequest.exchange(false, std::memory_order_relaxed);
 
-        if (g_hoodCamActive &&
-            (!seated || !vehicle.valid() ||
-             !(g_hoodCamVehicle == vehicle) ||
-             !ENTITY::DOES_ENTITY_EXIST(vehicle))) {
-            stopHoodCam();
-        }
+        keepHoodCam(vehicle, seated);
 
         if (hoodRequested) {
             if (!seated || !vehicle.valid()) {
@@ -1153,12 +823,7 @@ void scriptMain() {
             }
         }
 
-        if (g_hoodCamActive && seated && g_hoodCamVehicle == vehicle &&
-            ENTITY::DOES_ENTITY_EXIST(vehicle)) {
-            CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle), FALSE);
-            const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
-            CAM::SET_CAM_ROT(g_hoodCam, rotation, 2, FALSE);
-        }
+        updateHoodCam(vehicle);
 
         const drivingoverhaul::AssistMode tcMode =
             drivingoverhaul::assistModeFromInt(g_tcMode.load(std::memory_order_relaxed));

@@ -1,0 +1,27 @@
+#pragma once
+
+#include <atomic>
+
+#include "types.h"
+
+namespace drivingoverhaul {
+
+// The scripted hood camera: a real camera object placed from a vehicle bone, so
+// it follows the car's heading and roll. The plugin shell owns the toggle and the
+// lifecycle calls.
+bool startHoodCam(Entity vehicle);
+void stopHoodCam();
+
+// Stops the camera when the player got out, changed car or the vehicle is gone.
+void keepHoodCam(Entity vehicle, bool seated);
+
+// Update position and rotation while the camera is live. Must run on the script
+// fiber, like every other native.
+void updateHoodCam(Entity vehicle);
+
+}  // namespace drivingoverhaul
+
+// Set by the key handler, consumed by the fiber.
+extern std::atomic<bool> g_hoodCamRequest;
+// Set while the script camera is rendering; the log records it per row.
+extern int g_hoodCam;

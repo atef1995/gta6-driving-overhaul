@@ -21,7 +21,9 @@ add_library(DrivingOverhaul SHARED
     src/settings.cpp
     src/telemetry_log.cpp
     src/vehicle_probe.cpp
+    src/dev_hud.cpp
     src/engine_hook.cpp
+    src/hood_cam.cpp
     src/hud_draw.cpp
     src/plugin_state.cpp
     src/hud_styles.cpp

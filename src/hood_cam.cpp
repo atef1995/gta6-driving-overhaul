@@ -1,0 +1,172 @@
+#include "hood_cam.h"
+
+#include "hood_camera.h"
+#include "natives.h"  // CAM::/ENTITY:: and logLine
+#include "plugin_state.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+
+// A hood camera is a script camera, not a game camera mode: the native table
+// exposes camera creation but the camera-type hash is not published, so the
+// lifecycle treats creation as a capability check and destroys anything that
+// does not render.
+// Camera state, at global scope to match hood_cam.h; the shell only polls it.
+std::atomic<bool> g_hoodCamRequest{false};
+int g_hoodCam = -1;
+Entity g_hoodCamVehicle{};
+
+namespace drivingoverhaul {
+
+void stopHoodCam() {
+    if (g_hoodCam >= 0) {
+        CAM::SET_CAM_ACTIVE(g_hoodCam, FALSE);
+        CAM::DESTROY_CAM(g_hoodCam, FALSE);
+        g_hoodCam = -1;
+    }
+    g_hoodCamActive = false;
+    g_hoodCamVehicle = Entity{};
+    CAM::RENDER_SCRIPT_CAMS(FALSE, TRUE, 250, TRUE, FALSE, 0);
+}
+
+void logHoodPlacement(const char* key, const char* detail) {
+    static char logged[96] = {};
+    if (std::strcmp(logged, key) == 0)
+        return;
+    std::snprintf(logged, sizeof(logged), "%s", key);
+
+    char message[160];
+    std::snprintf(message, sizeof(message),
+                  "Driving Overhaul: hood camera %s", detail);
+    logLine(message);
+}
+
+Vector3 hoodCamPosition(Entity vehicle) {
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+    const Vector3 right{forward.y, -forward.x, 0.0f};
+    const float forwardOffset = g_hoodOffsetForward.load();
+    const float sideOffset = g_hoodOffsetSide.load();
+    const float upOffset = g_hoodOffsetUp.load();
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+
+    drivingoverhaul::HoodBoneSample samples[drivingoverhaul::kHoodBoneCount];
+    int sampleCount = 0;
+    for (int i = 0; i < drivingoverhaul::kHoodBoneCount; ++i) {
+        const auto& candidate = drivingoverhaul::kHoodBones[i];
+        const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
+            vehicle, static_cast<int>(drivingoverhaul::joaat(candidate.name)));
+        if (bone < 0)
+            continue;
+        samples[sampleCount] = drivingoverhaul::HoodBoneSample{
+            candidate.name, candidate.mustBeForward,
+            ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone)};
+        ++sampleCount;
+    }
+
+    const int chosen = drivingoverhaul::chooseHoodBone(samples, sampleCount,
+                                                       centre, forward);
+    if (chosen >= 0) {
+        // A rear-engined car resolves to boot/trunk here: its luggage lid is the
+        // front lid, which is why a bonnet bone alone left the camera at the back
+        // of those models. Logged once per bone so a drive names the mount.
+        char detail[96];
+        std::snprintf(detail, sizeof(detail), "bone %s (%+.2f m ahead of centre)",
+                      samples[chosen].name,
+                      drivingoverhaul::longitudinalOffset(samples[chosen].position,
+                                                          centre, forward));
+        logHoodPlacement(samples[chosen].name, detail);
+
+        Vector3 position = samples[chosen].position;
+        position.x += forward.x * forwardOffset + right.x * sideOffset;
+        position.y += forward.y * forwardOffset + right.y * sideOffset;
+        position.z += upOffset;
+        return position;
+    }
+
+    // Fallback for models without a front lid bone. The configured offsets are
+    // applied to this fixed base too, so dev mode still has an effect.
+    logHoodPlacement("none", "no front lid bone; using the fixed offset");
+    const auto setup = drivingoverhaul::hoodCamSetup();
+    return Vector3{centre.x + forward.x * (setup.offset.y + forwardOffset) +
+                       right.x * sideOffset,
+                   centre.y + forward.y * (setup.offset.y + forwardOffset) +
+                       right.y * sideOffset,
+                   centre.z + setup.offset.z + upOffset};
+}
+
+bool cameraNativesAvailable() {
+    static const bool available =
+        nativeExists(0x15B993B9A8320786ull) != 0 &&
+        nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
+        nativeExists(0x611B6219061182BEull) != 0 &&
+        nativeExists(0xF52878E69C20597Eull) != 0 &&
+        nativeExists(0x1B6BD1B0CCD7EE98ull) != 0 &&
+        nativeExists(0x2802AEBAB1981F49ull) != 0;
+    return available;
+}
+
+bool startHoodCam(Entity vehicle) {
+    if (!cameraNativesAvailable()) {
+        logLine("Driving Overhaul: camera natives unavailable; hood camera disabled");
+        return false;
+    }
+    if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
+        return false;
+
+    const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
+                                "DEFAULT_SCRIPTED_FLY_CAMERA"};
+    const auto setup = drivingoverhaul::hoodCamSetup();
+
+    for (const char* name : candidates) {
+        const int cam = CAM::CREATE_CAMERA(drivingoverhaul::joaat(name), FALSE);
+        if (cam < 0)
+            continue;
+
+        CAM::SET_CAM_COORD(cam, hoodCamPosition(vehicle), FALSE);
+        CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
+        CAM::SET_CAM_FOV(cam, setup.fov);
+        CAM::SET_CAM_ACTIVE(cam, TRUE);
+        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+
+        // A bad camera hash returns a handle that never renders. Wait for a
+        // frame window, then reject it rather than leaving a black screen.
+        WAIT(400);
+        if (CAM::IS_CAM_RENDERING(cam)) {
+            g_hoodCam = cam;
+            g_hoodCamActive = true;
+            g_hoodCamVehicle = vehicle;
+            return true;
+        }
+
+        CAM::SET_CAM_ACTIVE(cam, FALSE);
+        CAM::DESTROY_CAM(cam, FALSE);
+        CAM::RENDER_SCRIPT_CAMS(FALSE, FALSE, 0, TRUE, FALSE, 0);
+    }
+
+    return false;
+}
+
+// The camera dies with the car it belongs to: leaving it active on a vehicle that
+// no longer exists leaves the player without a gameplay camera.
+void keepHoodCam(Entity vehicle, bool seated) {
+    if (g_hoodCam < 0 && !g_hoodCamActive)
+        return;
+    if (seated && vehicle.valid() && g_hoodCamVehicle == vehicle &&
+        ENTITY::DOES_ENTITY_EXIST(vehicle))
+        return;
+    stopHoodCam();
+}
+
+// Per-frame follow. A bone's world position does not follow the car's rotation,
+// so both position and rotation are written every tick while the camera is live.
+void updateHoodCam(Entity vehicle) {
+    if (g_hoodCam < 0 || !g_hoodCamActive)
+        return;
+    if (!(g_hoodCamVehicle == vehicle) || !ENTITY::DOES_ENTITY_EXIST(vehicle))
+        return;
+    CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle), FALSE);
+    CAM::SET_CAM_ROT(g_hoodCam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
+}
+
+}  // namespace drivingoverhaul
