@@ -99,4 +99,18 @@ inline constexpr DialScale kClusterRpm{kClusterRpmPoints, 3};
 inline constexpr DialScale kClusterFuel{kClusterFuelPoints, 3};
 inline constexpr DialScale kClusterTemp{kClusterTempPoints, 3};
 
+// --- AMG pair (dial_amg.png) ---------------------------------------------
+// One picture carrying a 330 km/h speedometer and a 0-8 tacho. Ray overlays on
+// the artwork put both zeroes at 228 degrees and both ends at 488, so the two
+// scales share one shape and only the top value differs.
+inline constexpr float kAmgSpeedMaxKmh = 330.0f;
+inline constexpr ScalePoint kAmgSpeedPoints[] = {
+    {0.0f, 228.0f}, {165.0f, 358.0f}, {330.0f, 488.0f}};
+inline constexpr float kAmgRpmMax = 8.0f;
+inline constexpr ScalePoint kAmgRpmPoints[] = {
+    {0.0f, 228.0f}, {4.0f, 358.0f}, {8.0f, 488.0f}};
+
+inline constexpr DialScale kAmgSpeed{kAmgSpeedPoints, 3};
+inline constexpr DialScale kAmgRpm{kAmgRpmPoints, 3};
+
 }  // namespace drivingoverhaul

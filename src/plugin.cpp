@@ -128,11 +128,15 @@ std::atomic<int> g_hudStyle{0};  // 0 bar, 1 circular, 2 gauge, 3 image dial
 // both have to be settings rather than constants for this screen.
 std::atomic<float> g_twinScale{0.75f};
 std::atomic<int> g_twinCorner{0};  // 0 bottom right, 1 bottom left, 2 top right, 3 top left
+// Bar, Circular, Gauge, Image, Cluster, Twin, AMG.
+constexpr int kHudStyleCount = 7;
 // Relative to ViceHook's folder, which is where createTexture resolves paths.
 char g_dialImagePath[260] = "dial_m5.png";
 char g_clusterImagePath[260] = "dial_cluster.png";
 // Single tacho, paired with dial_m5.png as the Twin style.
 char g_tachoImagePath[260] = "dial_tacho.png";
+// The AMG pair: a 330 km/h speedometer and a 0-8 tacho on one picture.
+char g_amgImagePath[260] = "dial_amg.png";
 // Fuel and coolant: negative means the game did not give us a reading, in which
 // case the needle is left off rather than parked at a made-up value.
 std::atomic<float> g_fuelLevel{-1.0f};    // 0..1
@@ -306,6 +310,7 @@ void resetConfig() {
     std::snprintf(g_clusterImagePath, sizeof(g_clusterImagePath),
                   "dial_cluster.png");
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "dial_tacho.png");
+    std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "dial_amg.png");
     g_speedUnit.store(0);
     g_twinScale.store(0.75f);
     g_twinCorner.store(0);
@@ -395,6 +400,7 @@ void loadConfig() {
     std::string dialImage(g_dialImagePath);
     std::string clusterImage(g_clusterImagePath);
     std::string tachoImage(g_tachoImagePath);
+    std::string amgImage(g_amgImagePath);
     int hoodCamKey = VK_F10;
     int hudKey = VK_F9;
     bool devMode = false;
@@ -471,6 +477,10 @@ void loadConfig() {
         else if (key == "tacho_image") {
             if (!value.empty())
                 tachoImage = value;
+        }
+        else if (key == "amg_image") {
+            if (!value.empty())
+                amgImage = value;
         }
         else if (key == "hood_cam_key")
             hoodCamKey = readInt(value, hoodCamKey);
@@ -572,7 +582,9 @@ void loadConfig() {
     g_tcCutSport.store(tcCutSport);
     g_scSlipNormal.store(scSlipNormal);
     g_scSlipSport.store(scSlipSport);
-    g_hudStyle.store(hudStyle);
+    g_hudStyle.store(hudStyle < 0 ? 0
+                                 : (hudStyle >= kHudStyleCount ? kHudStyleCount - 1
+                                                               : hudStyle));
     g_lockAssistButtons.store(lockAssistButtons);
     std::snprintf(g_dialImagePath, sizeof(g_dialImagePath), "%s",
                   dialImage.c_str());
@@ -580,6 +592,8 @@ void loadConfig() {
                   clusterImage.c_str());
     std::snprintf(g_tachoImagePath, sizeof(g_tachoImagePath), "%s",
                   tachoImage.c_str());
+    std::snprintf(g_amgImagePath, sizeof(g_amgImagePath), "%s",
+                  amgImage.c_str());
     g_speedUnit.store(speedUnit);
     g_twinScale.store(twinScale);
     g_twinCorner.store(twinCorner);
@@ -632,6 +646,7 @@ void saveConfig() {
     file << "dial_image=" << g_dialImagePath << "\n";
     file << "cluster_image=" << g_clusterImagePath << "\n";
     file << "tacho_image=" << g_tachoImagePath << "\n";
+    file << "amg_image=" << g_amgImagePath << "\n";
     file << "speed_unit=" << g_speedUnit.load() << "\n";
     file << "twin_scale=" << g_twinScale.load() << "\n";
     file << "twin_corner=" << g_twinCorner.load() << "\n";
@@ -862,7 +877,7 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 18:
-        g_hudStyle.store((g_hudStyle.load() + 1) % 6);
+        g_hudStyle.store((g_hudStyle.load() + 1) % kHudStyleCount);
         g_configDirty.store(true);
         break;
     case 19:
@@ -1737,16 +1752,20 @@ void drawMenu() {
             break;
         case 18: {
             label = "HUD style";
+            // One name per style index; the list and the draw switch are the
+            // only two places a style has to be added.
+            static const char* const kStyleNames[] = {"Bar",    "Circular",
+                                                      "Gauge",  "Image",
+                                                      "Cluster", "Twin",
+                                                      "AMG"};
             const int style = g_hudStyle.load(std::memory_order_relaxed);
+            constexpr int kNames = static_cast<int>(
+                sizeof(kStyleNames) / sizeof(kStyleNames[0]));
+            static_assert(kNames == kHudStyleCount,
+                          "the style names and kHudStyleCount must agree");
             std::snprintf(value, sizeof(value), "%s",
-                          style == 1 ? "Circular"
-                                     : (style == 2 ? "Gauge"
-                                                   : (style == 3 ? "Image"
-                                                                 : (style == 4
-                                                                        ? "Cluster"
-                                                                        : (style == 5
-                                                                               ? "Twin"
-                                                                               : "Bar")))));
+                          style >= 0 && style < kNames ? kStyleNames[style]
+                                                       : kStyleNames[0]);
             break;
         }
         case 19:
@@ -2292,9 +2311,9 @@ void drawGaugeHud() {
 // sweep, with the digits in the artwork's own LCD window. A missing file falls
 // back to the drawn gauge instead of an empty panel.
 int cachedTexture(int slot, const char* path) {
-    static int cached[3] = {-2, -2, -2};
-    static char cachedPath[3][260] = {};
-    if (slot < 0 || slot > 2)
+    static int cached[6] = {-2, -2, -2, -2, -2, -2};
+    static char cachedPath[6][260] = {};
+    if (slot < 0 || slot > 5)
         return -1;
 
     if (cached[slot] != -2 && std::strcmp(cachedPath[slot], path) == 0)
@@ -2320,6 +2339,8 @@ int dialTexture() { return cachedTexture(0, g_dialImagePath); }
 int clusterTexture() { return cachedTexture(1, g_clusterImagePath); }
 
 int tachoTexture() { return cachedTexture(2, g_tachoImagePath); }
+
+int amgTexture() { return cachedTexture(3, g_amgImagePath); }
 
 struct HudAnchor {
     float x;
@@ -2814,6 +2835,51 @@ void drawTwinHud() {
             g_scCutting.load(std::memory_order_relaxed), 0.655f);
 }
 
+// The AMG pair: one picture with a 330 km/h speedometer on the left and a 0-8
+// tacho on the right, both sweeping 228 to 488 degrees. The artwork carries its
+// own fuel and temperature arcs but no hub, so the needles are the only thing
+// drawn on top.
+void drawAmgHud() {
+    const DrawLineFn line = drawLineProc();
+    const DrawPolyFn poly = drawPolyProc();
+    const int texture = amgTexture();
+    if (texture < 0 || line == nullptr || poly == nullptr) {
+        static bool loggedAmg = false;
+        if (!loggedAmg) {
+            loggedAmg = true;
+            logLine("Driving Overhaul: AMG style has no texture, nothing drawn");
+        }
+        return;
+    }
+
+    constexpr float kImageAspect = 2.0941f;  // 1024 x 489
+    constexpr float kAspect = drivingoverhaul::kDialAspect;
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
+    const float w = 0.40f * scale;
+    const float hImg = w * kAspect / kImageAspect;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
+    drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
+
+    const float kmh =
+        g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
+    const float rpm =
+        clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
+
+    // Both dials share one centre height and one radius in the artwork, so only
+    // the horizontal centre and the scale differ between them.
+    auto needle = [&](float hubFx, float angle) {
+        drawGaugeNeedle(poly, anchor.x + w * hubFx,
+                        anchor.y + hImg * 0.4990f, w * 0.195f, angle,
+                        w * 0.020f);
+    };
+    needle(0.2383f, drivingoverhaul::scaleAngle(drivingoverhaul::kAmgSpeed, kmh));
+    needle(0.7607f,
+           drivingoverhaul::scaleAngle(drivingoverhaul::kAmgRpm,
+                                       rpm * drivingoverhaul::kAmgRpmMax));
+}
+
 void drawHud() {
     if (!g_showHud.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed))
@@ -2823,11 +2889,16 @@ void drawHud() {
     static int loggedStyle = -1;
     if (hudStyle != loggedStyle) {
         loggedStyle = hudStyle;
-        char styleLine[220] = {};
+        char styleLine[720] = {};
         std::snprintf(styleLine, sizeof(styleLine),
-                      "hud style -> %d (files: %s | %s | %s)", hudStyle,
-                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath);
+                      "hud style -> %d (files: %s | %s | %s | %s)", hudStyle,
+                      g_dialImagePath, g_clusterImagePath, g_tachoImagePath,
+                      g_amgImagePath);
         logLine(styleLine);
+    }
+    if (hudStyle == 6) {
+        drawAmgHud();
+        return;
     }
     if (hudStyle == 5) {
         drawTwinHud();
