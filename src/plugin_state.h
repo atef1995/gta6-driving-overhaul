@@ -1,0 +1,131 @@
+#pragma once
+
+// Live plugin state the HUD component reads: telemetry published by the gearbox
+// hook, the assist modes and cut flags set by the script fiber, the vehicle
+// flags, and the style settings. Declared at global scope, matching the plugin's
+// flat-globals convention; the definitions stay in src/plugin.cpp, which owns
+// every write.
+
+#include <atomic>
+#include <cstddef>
+#include <cstdint>
+
+#include "hud_layout.h"
+
+// Vehicle and drive state.
+extern std::atomic<int> g_mode;
+extern std::atomic<bool> g_inVehicle;
+extern std::atomic<bool> g_tcCutting;
+extern std::atomic<bool> g_scCutting;
+extern std::atomic<bool> g_handbrakeOn;
+extern std::atomic<int> g_launchState;
+extern std::atomic<int> g_tcMode;
+extern std::atomic<int> g_scMode;
+
+// Telemetry from the gearbox detour. Negative gear indices mean "not known yet".
+extern std::atomic<int> g_telemetryGear;
+extern std::atomic<int> g_telemetryFirst;
+extern std::atomic<float> g_telemetryRpm;
+extern std::atomic<float> g_telemetryThrottle;
+extern std::atomic<float> g_telemetrySpeed;
+// Negative fuel means the game gave no reading, and the needle is left off.
+extern std::atomic<float> g_fuelLevel;
+extern std::atomic<bool> g_indicatorLeft;
+extern std::atomic<bool> g_indicatorRight;
+
+// Style settings.
+extern std::atomic<bool> g_showHud;
+// Set when the HUD visibility should be announced by the plugin shell.
+extern std::atomic<bool> g_hudNotify;
+extern std::atomic<int> g_hudStyle;
+extern std::atomic<float> g_twinScale;
+// 0 auto, 1 km/h, 2 mph: what the styles print beside the speed.
+extern std::atomic<int> g_speedUnit;
+extern std::atomic<int> g_twinCorner;
+
+// Artwork paths, relative to ViceHook's folder (where createTexture resolves).
+extern char g_dialImagePath[260];
+extern char g_clusterImagePath[260];
+extern char g_tachoImagePath[260];
+extern char g_amgImagePath[260];
+extern char g_amg2ImagePath[260];
+
+// Helpers the styles use, defined by the plugin shell.
+float clampValue(float value, float low, float high);
+bool useMetricSpeed();
+void formatClock(char* out, std::size_t size);
+
+// Texture id per artwork, created once per path; -1 when the file is missing.
+int dialTexture();
+int clusterTexture();
+int tachoTexture();
+int amgTexture();
+int amg2Texture();
+
+// Tunables: written by the settings table (src/settings.h) and edited by the menu.
+extern std::atomic<float> g_minRpm;
+extern std::atomic<float> g_maxRpm;
+extern std::atomic<float> g_throttleFloor;
+extern std::atomic<bool> g_holdFirstGear;
+extern std::atomic<int> g_upshiftKey;
+extern std::atomic<int> g_downshiftKey;
+extern std::atomic<float> g_tcCutNormal;
+extern std::atomic<float> g_tcCutSport;
+extern std::atomic<float> g_scSlipNormal;
+extern std::atomic<float> g_scSlipSport;
+extern std::atomic<int> g_hoodCamKey;
+extern std::atomic<int> g_hudKey;
+extern std::atomic<float> g_hoodOffsetForward;
+extern std::atomic<float> g_hoodOffsetSide;
+extern std::atomic<float> g_hoodOffsetUp;
+extern std::atomic<bool> g_launchEnabled;
+extern std::atomic<float> g_launchRpm;
+extern std::atomic<float> g_brakeStrength;
+extern std::atomic<float> g_brakeBias;
+extern std::atomic<int> g_modeButton;
+extern std::atomic<int> g_tcButton;
+extern std::atomic<int> g_scButton;
+extern std::atomic<int> g_upshiftPad;
+extern std::atomic<int> g_downshiftPad;
+extern std::atomic<bool> g_lockAssistButtons;
+extern std::atomic<bool> g_devMode;
+extern std::atomic<bool> g_clusterProbe;
+extern std::atomic<int> g_lampEditTarget;
+extern std::atomic<bool> g_telemetryEnabled;
+extern std::atomic<unsigned> g_telemetryModel;
+
+// Driving and input state.
+extern std::atomic<float> g_rightTrigger;
+extern std::atomic<int> g_manualGear;
+extern std::atomic<bool> g_manualRefused;
+extern std::atomic<bool> g_notify;
+extern std::atomic<int> g_bindingItem;
+
+// Menu state and the config dirty/loaded flags.
+extern std::atomic<bool> g_menuOpen;
+extern std::atomic<int> g_menuIndex;
+extern std::atomic<int> g_menuPage;
+extern std::atomic<int> g_menuScroll;
+extern std::atomic<bool> g_configDirty;
+extern std::atomic<bool> g_configLoaded;
+
+// Actions the menu rows and the pad hotkeys share, so the two paths cannot
+// disagree about what a press does.
+void cycleMode();
+void cycleTcMode();
+void cycleScMode();
+void toggleHud();
+void toggleTelemetryLog();
+
+// Names for the values the menu prints.
+const char* hudStyleName(int style);
+bool hudStyleExists(int style);
+int nextHudStyle(int current, int direction);
+const char* keyLabel(int key, char* buffer, std::size_t size);
+bool reservedActionKey(int key);
+
+// Owned by the plugin shell, called from the menu.
+void notify(const char* text);
+void resetConfig();
+void resolvePadBindingAtomics();
+void closeTelemetry();

@@ -4,7 +4,7 @@
 #include "hud_dial.h"
 #include "hud_draw.h"
 #include "hud_layout.h"
-#include "hud_state.h"
+#include "plugin_state.h"
 #include "hud_text.h"
 #include "launch_control.h"
 #include "natives.h"  // drawText/drawRect/drawImage/logLine
@@ -15,7 +15,7 @@
 // The eight HUD styles and the dispatcher. Each style is a function so the
 // dispatcher can be a table indexed by the style constant; the artwork, needles,
 // chips and text helpers all come from src/hud_draw.cpp, and the values they show
-// come from src/hud_state.h.
+// come from src/plugin_state.h.
 namespace drivingoverhaul {
 
 void drawGaugeHud() {

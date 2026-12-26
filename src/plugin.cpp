@@ -15,8 +15,9 @@
 #include "settings.h"
 #include "hud_draw.h"
 #include "hud_layout.h"
-#include "hud_state.h"
+#include "plugin_state.h"
 #include "hud_styles.h"
+#include "menu.h"
 #include "vicehook_exports.h"
 
 #include <atomic>
@@ -28,7 +29,6 @@
 #include <fstream>
 #include <string>
 
-namespace {
 
 // Resolved by name later on: a loader without showNotification must not stop
 // the plugin from importing at all (Windows error 127).
@@ -53,6 +53,15 @@ using drivingoverhaul::drawTinyChip;
 using drivingoverhaul::hudAnchor;
 using drivingoverhaul::logStyleState;
 using drivingoverhaul::drawHud;
+using drivingoverhaul::activateMenuItem;
+using drivingoverhaul::adjustMenuItem;
+using drivingoverhaul::changeMenuTab;
+using drivingoverhaul::currentMenuItem;
+using drivingoverhaul::drawMenu;
+using drivingoverhaul::handleMenuPad;
+using drivingoverhaul::handleMenuPadToggle;
+using drivingoverhaul::moveMenuSelection;
+using drivingoverhaul::pageItemAt;
 using drivingoverhaul::HudAnchor;
 using drivingoverhaul::assistColour;
 using drivingoverhaul::assistShortName;
@@ -84,63 +93,26 @@ void* g_target = nullptr;
 bool g_hookEnabled = false;
 bool g_installFailed = false;
 
-std::atomic<float> g_rightTrigger{0.0f};
-std::atomic<bool> g_notify{false};
-
-std::atomic<int> g_manualGear{-1};
-std::atomic<bool> g_manualRefused{false};
-std::atomic<int> g_upshiftKey{VK_PRIOR};
-std::atomic<int> g_downshiftKey{VK_NEXT};
-std::atomic<int> g_bindingItem{-1};
-
-std::atomic<float> g_minRpm{drivingoverhaul::kDefaultConfig.minRpm};
-std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};
-std::atomic<float> g_throttleFloor{drivingoverhaul::kDefaultConfig.throttleFloor};
-std::atomic<bool> g_holdFirstGear{drivingoverhaul::kDefaultConfig.holdFirstGear};
-
 // Set every frame by the assist block, read by the HUD: true while traction
 // control is cutting power / stability control is trimming it.
 // Learned per-gear grip ratios for the rpm/speed wheelspin detector.
 drivingoverhaul::SlipRatioState g_slipState{};
 
-std::atomic<bool> g_menuOpen{false};
-std::atomic<int> g_menuIndex{0};
-std::atomic<int> g_menuPage{0};
-std::atomic<int> g_menuScroll{0};
-std::atomic<bool> g_configDirty{false};
-std::atomic<bool> g_configLoaded{false};
-
-
-std::atomic<bool> g_hudNotify{false};
 
 std::atomic<bool> g_hoodCamRequest{false};
-std::atomic<int> g_hoodCamKey{VK_F10};
-std::atomic<int> g_hudKey{VK_F9};
 bool g_hoodCamActive = false;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
-std::atomic<bool> g_devMode{false};
 // Logs every candidate fuel/coolant/indicator field name once a second, so one
 // drive shows which of them this build actually answers.
-std::atomic<bool> g_clusterProbe{false};
-std::atomic<float> g_hoodOffsetForward{0.05f};
-std::atomic<float> g_hoodOffsetSide{0.0f};
-std::atomic<float> g_hoodOffsetUp{0.15f};
-std::atomic<unsigned> g_telemetryModel{0};
-
 std::atomic<bool> g_updateStarted{false};
 std::atomic<bool> g_updateNotified{false};
 
-std::atomic<bool> g_telemetryEnabled{false};
 std::ofstream g_telemetryFile;
 std::string g_telemetryPath;
 std::uint64_t g_lastTelemetryWrite = 0;
 
-std::atomic<float> g_tcCutNormal{0.25f};
-std::atomic<float> g_tcCutSport{0.60f};
-std::atomic<float> g_scSlipNormal{5.0f};
-std::atomic<float> g_scSlipSport{9.0f};
 // Tuned in game and baked in, so a release ships the layout that was actually
 // dialled in rather than the first guess. `Reset defaults` restores these too.
 struct DevPlacementDefault {
@@ -184,20 +156,7 @@ void applyDevPlacementDefaults() {
             g_devOffset[slot][style] = devPlacementDefault(slot, style);
     }
 }
-// Which readout the dev-mode editor moves.
-constexpr int kEditTc = 0;
-constexpr int kEditSc = 1;
-constexpr int kEditGear = 2;
-constexpr int kEditClock = 3;
-constexpr int kEditSpeed = 4;
-constexpr int kEditBrake = 5;
-constexpr int kEditNeedle1 = 6;
-constexpr int kEditNeedle2 = 7;
-constexpr int kEditNeedle3 = 8;
-constexpr int kEditFuel = 9;
-constexpr int kEditCount = 10;
-std::atomic<int> g_lampEditTarget{kEditTc};
-
+// Which readout the dev-mode editor moves is kEditTc..kEditCount in hud_layout.h.
 const char* devSlotName(int slot) {
     static const char* const kNames[kSlotCount] = {
         "tc",   "sc",      "gear",   "clock",    "speed",
@@ -302,49 +261,17 @@ Placement* devEditSlot(int style, int target) {
 // places a style has to be added.
 // The game's own clock, formatted the way the HUD's locale asks for. Shared by
 // every style that prints a clock so they cannot disagree.
-const char* hudStyleName(int style) {
-    // Index 1 is retired (it was the drawn Circular dial). The slot stays empty
-    // so the indices of the styles after it — and every dev_*_<style> key in an
-    // existing INI — keep their meaning.
-    static const char* const kNames[kHudStyleCount] = {
-        "Bar",   nullptr,       "Gauge",       "M5 dial",
-        "BMW M5 cluster", "M5 twin", "AMG dial", "AMG cluster"};
-    return style >= 0 && style < kHudStyleCount ? kNames[style] : nullptr;
-}
-
-bool hudStyleExists(int style) {
-    return hudStyleName(style) != nullptr;
-}
-
 // Steps to the next (or previous) style that still exists, so a retired index
 // can never be selected from the menu.
-int nextHudStyle(int current, int direction) {
-    int style = current;
-    for (int step = 0; step < kHudStyleCount; ++step) {
-        style = (style + direction + kHudStyleCount) % kHudStyleCount;
-        if (hudStyleExists(style))
-            return style;
-    }
-    return current;
-}
-
 // Fuel and coolant: negative means the game did not give us a reading, in which
 // case the needle is left off rather than parked at a made-up value.
 std::atomic<float> g_coolantC{-1000.0f};  // Celsius
-std::atomic<bool> g_launchEnabled{false};
-std::atomic<float> g_launchRpm{0.60f};
 Entity g_launchOverrideVehicle{};
-std::atomic<int> g_modeButton{drivingoverhaul::kPadButtonDefaultMode};
 // Locks the TC/SC pad shortcuts so a long drive cannot change them by accident.
 // Off by default: the player asked for the shortcuts, so they work until they say
 // otherwise. The menu rows keep working either way.
-std::atomic<bool> g_lockAssistButtons{false};
-std::atomic<int> g_tcButton{drivingoverhaul::kPadButtonDefaultTc};
-std::atomic<int> g_scButton{drivingoverhaul::kPadButtonDefaultSc};
-std::atomic<int> g_upshiftPad{drivingoverhaul::kPadButtonDefaultShiftUp};
-std::atomic<int> g_downshiftPad{drivingoverhaul::kPadButtonDefaultShiftDown};
-std::atomic<float> g_brakeStrength{1.0f};  // 1.0 = stock
-std::atomic<float> g_brakeBias{0.0f};      // 0 = stock, -1 rear, +1 front
+  // 1.0 = stock
+      // 0 = stock, -1 rear, +1 front
 Entity g_brakeVehicle{};
 bool g_brakeApplied = false;
 bool g_brakeHandbrakePulsed = false;
@@ -387,68 +314,6 @@ float readFloat(const std::string& text, float fallback) {
     char* end = nullptr;
     const float value = std::strtof(text.c_str(), &end);
     return end != text.c_str() ? value : fallback;
-}
-
-bool reservedActionKey(int key) {
-    switch (key) {
-    case VK_F11:
-    case VK_F12:
-    case VK_UP:
-    case VK_DOWN:
-    case VK_LEFT:
-    case VK_RIGHT:
-    case VK_RETURN:
-    case VK_TAB:
-    case VK_ESCAPE:
-    case VK_BACK:
-    case VK_INSERT:
-        return true;
-    default:
-        return false;
-    }
-}
-
-const char* keyLabel(int key, char* buffer, std::size_t size) {
-    switch (key) {
-    case VK_PRIOR:
-        return "Page Up";
-    case VK_NEXT:
-        return "Page Down";
-    case VK_GAMEPAD_A:
-        return "Pad A";
-    case VK_GAMEPAD_B:
-        return "Pad B";
-    case VK_GAMEPAD_X:
-        return "Pad X";
-    case VK_GAMEPAD_Y:
-        return "Pad Y";
-    case VK_GAMEPAD_LEFT_SHOULDER:
-        return "Pad LB";
-    case VK_GAMEPAD_RIGHT_SHOULDER:
-        return "Pad RB";
-    case VK_GAMEPAD_DPAD_UP:
-        return "Pad Up";
-    case VK_GAMEPAD_DPAD_DOWN:
-        return "Pad Down";
-    case VK_GAMEPAD_DPAD_LEFT:
-        return "Pad Left";
-    case VK_GAMEPAD_DPAD_RIGHT:
-        return "Pad Right";
-    default:
-        break;
-    }
-
-    const UINT scan = MapVirtualKeyA(static_cast<UINT>(key), MAPVK_VK_TO_VSC);
-    if (scan != 0) {
-        char name[64] = {};
-        if (GetKeyNameTextA(static_cast<LONG>(scan) << 16, name, sizeof(name)) > 0)
-            std::snprintf(buffer, size, "%s", name);
-        else
-            std::snprintf(buffer, size, "Key 0x%02X", key);
-    } else {
-        std::snprintf(buffer, size, "Key 0x%02X", key);
-    }
-    return buffer;
 }
 
 // The INI schema: one row per persisted value. Load, save, reset and the clamp
@@ -822,217 +687,8 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
     g_telemetryFile.flush();
 }
 
-void cycleTcMode() {
-    g_tcMode.store((g_tcMode.load() + 1) % 4);
-    g_configDirty.store(true);
-}
-
-void cycleScMode() {
-    g_scMode.store((g_scMode.load() + 1) % 4);
-    g_configDirty.store(true);
-}
-
-void cycleMode() {
-    const int next = (g_mode.load(std::memory_order_relaxed) + 1) % 3;
-    g_mode.store(next, std::memory_order_relaxed);
-    g_manualGear.store(-1, std::memory_order_relaxed);
-    g_manualRefused.store(false, std::memory_order_relaxed);
-    g_configDirty.store(true, std::memory_order_relaxed);
-    g_notify.store(true, std::memory_order_relaxed);
-}
-
-void toggleHud() {
-    g_showHud.store(!g_showHud.load(std::memory_order_relaxed),
-                    std::memory_order_relaxed);
-    g_hudNotify.store(true, std::memory_order_relaxed);
-    g_configDirty.store(true, std::memory_order_relaxed);
-}
-
-void toggleTelemetryLog() {
-    const bool enabled = !g_telemetryEnabled.load(std::memory_order_relaxed);
-    g_telemetryEnabled.store(enabled, std::memory_order_relaxed);
-    if (!enabled)
-        closeTelemetry();
-    g_configDirty.store(true, std::memory_order_relaxed);
-}
-
-void adjustMenuItem(int item, int direction) {
-    switch (item) {
-    case 0:
-        cycleMode();
-        break;
-    case 1: {
-        const float maxRpm = g_maxRpm.load();
-        g_minRpm.store(clampValue(g_minRpm.load() + direction * 0.01f,
-                                  0.10f, maxRpm - 0.05f));
-        g_configDirty.store(true);
-        break;
-    }
-    case 2: {
-        const float minRpm = g_minRpm.load();
-        g_maxRpm.store(clampValue(g_maxRpm.load() + direction * 0.01f,
-                                  minRpm + 0.05f, 0.95f));
-        g_configDirty.store(true);
-        break;
-    }
-    case 3:
-        g_throttleFloor.store(clampValue(g_throttleFloor.load() + direction * 0.01f,
-                                         0.0f, 0.50f));
-        g_configDirty.store(true);
-        break;
-    case 4:
-        g_holdFirstGear.store(!g_holdFirstGear.load());
-        g_configDirty.store(true);
-        break;
-    case 5:
-    case 6:
-        break;
-    case 7:
-        g_showHud.store(!g_showHud.load());
-        g_configDirty.store(true);
-        break;
-    case 8:
-        cycleTcMode();
-        break;
-    case 9:
-        cycleScMode();
-        break;
-    case 10:
-        break;
-    case 11:
-        break;
-    case 12:
-        toggleTelemetryLog();
-        break;
-    case 13:
-        g_devMode.store(!g_devMode.load());
-        g_configDirty.store(true);
-        break;
-    case 14:
-        g_tcCutNormal.store(clampValue(g_tcCutNormal.load() + direction * 0.01f,
-                                       0.05f, 0.90f));
-        g_configDirty.store(true);
-        break;
-    case 15:
-        g_tcCutSport.store(clampValue(g_tcCutSport.load() + direction * 0.01f,
-                                      0.05f, 0.90f));
-        g_configDirty.store(true);
-        break;
-    case 16:
-        g_scSlipNormal.store(clampValue(g_scSlipNormal.load() + direction * 0.5f,
-                                        2.0f, 20.0f));
-        g_configDirty.store(true);
-        break;
-    case 17:
-        g_scSlipSport.store(clampValue(g_scSlipSport.load() + direction * 0.5f,
-                                       2.0f, 20.0f));
-        g_configDirty.store(true);
-        break;
-    case 18:
-        g_hudStyle.store(nextHudStyle(g_hudStyle.load(), direction < 0 ? -1 : 1));
-        g_configDirty.store(true);
-        break;
-    case 19:
-        if (direction != 0)
-            resetConfig();
-        break;
-    case 20:
-        g_launchEnabled.store(!g_launchEnabled.load());
-        g_configDirty.store(true);
-        break;
-    case 21:
-        g_launchRpm.store(clampValue(g_launchRpm.load() + direction * 0.01f,
-                                     0.40f, 0.90f));
-        g_configDirty.store(true);
-        break;
-    case 22:
-        g_speedUnit.store((g_speedUnit.load() + 1) % 3);
-        g_configDirty.store(true);
-        break;
-    case 23:
-        g_brakeStrength.store(clampValue(g_brakeStrength.load() + direction * 0.05f,
-                                         0.50f, 3.00f));
-        g_configDirty.store(true);
-        break;
-    case 24:
-        g_brakeBias.store(clampValue(g_brakeBias.load() + direction * 0.05f,
-                                     -1.00f, 1.00f));
-        g_configDirty.store(true);
-        break;
-    case 25:
-        g_lockAssistButtons.store(!g_lockAssistButtons.load());
-        g_configDirty.store(true);
-        break;
-    case 31:
-        g_twinScale.store(clampValue(g_twinScale.load() + direction * 0.05f,
-                                     0.50f, 1.50f));
-        g_configDirty.store(true);
-        break;
-    case 32:
-        g_twinCorner.store((g_twinCorner.load() + (direction >= 0 ? 1 : 3)) % 4);
-        g_configDirty.store(true);
-        break;
-    case 26:
-        g_modeButton.store((g_modeButton.load() + 1) %
-                           drivingoverhaul::kPadButtonCount);
-        g_configDirty.store(true);
-        resolvePadBindingAtomics();
-        break;
-    case 27:
-        g_tcButton.store((g_tcButton.load() + 1) %
-                         drivingoverhaul::kPadButtonCount);
-        g_configDirty.store(true);
-        resolvePadBindingAtomics();
-        break;
-    case 28:
-        g_scButton.store((g_scButton.load() + 1) %
-                         drivingoverhaul::kPadButtonCount);
-        g_configDirty.store(true);
-        resolvePadBindingAtomics();
-        break;
-    case 29:
-        g_upshiftPad.store((g_upshiftPad.load() + 1) %
-                           drivingoverhaul::kPadButtonCount);
-        g_configDirty.store(true);
-        resolvePadBindingAtomics();
-        break;
-    case 30:
-        g_downshiftPad.store((g_downshiftPad.load() + 1) %
-                             drivingoverhaul::kPadButtonCount);
-        g_configDirty.store(true);
-        resolvePadBindingAtomics();
-        break;
-    default:
-        break;
-    }
-}
-
 // What Enter does on a row. The keyboard handler and the pad's RB+A both land
 // here, so the two input paths cannot disagree about what a row means.
-void activateMenuItem(int item, bool fromPad) {
-    if (item < 0)
-        return;
-    if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
-        item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-        item == 22 || item == 23 || item == 24 || item == 26 || item == 27 ||
-        item == 28 || item == 29 || item == 30 || (item >= 14 && item <= 18)) {
-        adjustMenuItem(item, 1);
-    } else if (item == 5 || item == 6 || item == 10 || item == 11) {
-        g_bindingItem.store(item, std::memory_order_relaxed);
-        // A pad cannot name a keyboard key, so say so instead of leaving the
-        // row sitting on "Press..." until the player guesses.
-        if (fromPad)
-            notify(
-                "Driving Overhaul: press the key on the keyboard to bind");
-    } else if (item == 7) {
-        toggleHud();
-    } else if (item == 12) {
-        toggleTelemetryLog();
-    } else if (item == 19) {
-        resetConfig();
-    }
-}
-
 // The player's gearbox is the one whose update throttle follows the pad's RT.
 // This is the same signal Manual-6 uses; it is distinctive at part throttle.
 bool seeGearbox(void* gearbox, float throttle, float rt, bool cut) {
@@ -1478,522 +1134,21 @@ void onUnload() {
     removeHook();
 }
 
-enum MenuPage {
-    kPageDrive = 0,
-    kPageAssists = 1,
-    kPageBrakes = 2,
-    kPageDisplay = 3,
-    kPageControls = 4,
-    kPageSystem = 5,
-    kPageCount = 6
-};
-
-// Six tabs, the grouping the player already knows: gearbox, assists, brakes,
-// HUD, bindings and the install itself. Every tab fits the eight-row panel, so
-// none of them scrolls; the window code stays for the tabs that will grow
-// (ABS, presets) rather than being re-invented then.
-constexpr int kMenuCapacity = 24;
-constexpr int kMenuVisibleRows = 8;
-constexpr int kPageItems[kPageCount][kMenuCapacity] = {
-    {0, 1, 2, 3, 4, 5, 6, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {8, 9, 20, 21, 14, 15, 16, 17, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {7, 10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
-constexpr const char* kPageNames[kPageCount] = {
-    "Drive", "Assists", "Brakes", "Display", "Controls", "System"};
-
-int pageItemCount(int page) {
-    if (page < 0 || page >= kPageCount)
-        return 0;
-    int count = 0;
-    while (count < kMenuCapacity && kPageItems[page][count] >= 0)
-        ++count;
-    return count;
-}
-
-int pageItemAt(int page, int index) {
-    if (page < 0 || page >= kPageCount || index < 0)
-        return -1;
-    return index < pageItemCount(page) ? kPageItems[page][index] : -1;
-}
-
 // The selection is an absolute index within the tab; the scroll offset only
 // decides which rows are drawn. Called after every index or tab change, so the
 // window follows the selection in both directions and never runs past the end.
-void scrollToSelection() {
-    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
-    if (count <= 0) {
-        g_menuIndex.store(0, std::memory_order_relaxed);
-        g_menuScroll.store(0, std::memory_order_relaxed);
-        return;
-    }
-
-    int selected = g_menuIndex.load(std::memory_order_relaxed);
-    if (selected < 0)
-        selected = 0;
-    if (selected > count - 1)
-        selected = count - 1;
-
-    int offset = g_menuScroll.load(std::memory_order_relaxed);
-    if (selected < offset)
-        offset = selected;
-    if (selected >= offset + kMenuVisibleRows)
-        offset = selected - kMenuVisibleRows + 1;
-
-    const int maxOffset =
-        count > kMenuVisibleRows ? count - kMenuVisibleRows : 0;
-    if (offset < 0)
-        offset = 0;
-    if (offset > maxOffset)
-        offset = maxOffset;
-
-    g_menuIndex.store(selected, std::memory_order_relaxed);
-    g_menuScroll.store(offset, std::memory_order_relaxed);
-}
-
-void moveMenuSelection(int delta) {
-    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
-    if (count <= 0)
-        return;
-    const int selected = g_menuIndex.load(std::memory_order_relaxed);
-    int next = (selected + delta) % count;
-    if (next < 0)
-        next += count;
-    g_menuIndex.store(next, std::memory_order_relaxed);
-    scrollToSelection();
-}
-
-void changeMenuTab(int delta) {
-    const int page = g_menuPage.load(std::memory_order_relaxed);
-    int next = (page + delta) % kPageCount;
-    if (next < 0)
-        next += kPageCount;
-    g_menuPage.store(next, std::memory_order_relaxed);
-    g_menuIndex.store(0, std::memory_order_relaxed);
-    g_menuScroll.store(0, std::memory_order_relaxed);
-}
-
-int currentMenuItem() {
-    return pageItemAt(g_menuPage.load(std::memory_order_relaxed),
-                      g_menuIndex.load(std::memory_order_relaxed));
-}
-
 // B+A opens and closes the menu, so it never needs the keyboard. B and A are the
 // two face buttons ViceHook can keep from the game, so the combo is silent: no
 // jump, no weapon. Fired on the A rising edge with B held.
-void handleMenuPadToggle(const VhPad& pad, bool seated) {
-    static bool aHeld = false;
-    const bool modifier = drivingoverhaul::padButtonDown(
-        pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
-    const bool aDown = drivingoverhaul::padButtonDown(
-        pad.buttons, drivingoverhaul::kPadButtonMenuButton);
-    if (aDown && !aHeld && modifier) {
-        const bool open = !g_menuOpen.load(std::memory_order_relaxed);
-        g_menuOpen.store(open, std::memory_order_relaxed);
-        blockGameInput(VH_BLOCK_PAD_NAV);
-        // Say it out loud. Otherwise the menu opens on foot, ignores the d-pad
-        // and looks broken rather than gated.
-        if (open && !seated)
-            notify(
-                "Driving Overhaul: sit in a car to change settings");
-    }
-    aHeld = aDown;
-}
-
 // Menu control on the pad. While the menu is open the game loses the d-pad and
 // A/B every frame (a blockGameInput call lapses on its own), so those presses
 // steer the menu only: the d-pad selects a row and changes its value, RB+X
 // activates it the way Enter does on the keyboard. Buttons are edge triggered,
 // so holding one does not repeat. RB + d-pad right is ViceMenu's own combo and
 // still opens ViceMenu on the way through; everything else lands here.
-void handleMenuPad(const VhPad& pad, bool seated) {
-    blockGameInput(VH_BLOCK_PAD_NAV);
-
-    // Edits need a car. On foot the presses are still consumed and their edges
-    // tracked, so a button held while walking cannot fire the moment the player
-    // gets in, but nothing changes.
-    const bool editAllowed = drivingoverhaul::padMenuEditAllowed(seated);
-
-    struct MenuPadButton {
-        int index;
-        bool held;
-    };
-    static MenuPadButton buttons[] = {
-        {drivingoverhaul::kPadButtonMenuUp, false},
-        {drivingoverhaul::kPadButtonMenuDown, false},
-        {drivingoverhaul::kPadButtonMenuLeft, false},
-        {drivingoverhaul::kPadButtonMenuRight, false},
-        {drivingoverhaul::kPadButtonMenuButton, false}};
-
-    // Everything here rides on B, one of the pad buttons ViceHook blocks from
-    // the game while the menu is open. RB/LB are not blockable - a bumper tab
-    // means a fired weapon on foot - so the bumpers stay out of the menu.
-    const bool modifier = drivingoverhaul::padButtonDown(
-        pad.buttons, drivingoverhaul::kPadButtonMenuModifier);
-    const bool tabModifier = modifier;
-    for (MenuPadButton& button : buttons) {
-        const bool down =
-            drivingoverhaul::padButtonDown(pad.buttons, button.index);
-        // Attempting a change on foot says why nothing happened, once every few
-        // seconds rather than on every press.
-        if (down && !button.held && !editAllowed) {
-            static uint64_t lastNotice = 0;
-            const uint64_t now = GetTickCount64();
-            if (now - lastNotice > 3000) {
-                lastNotice = now;
-                notify(
-                    "Driving Overhaul: sit in a car to change settings");
-            }
-        }
-        if (down && !button.held && editAllowed) {
-            if (button.index == drivingoverhaul::kPadButtonMenuUp)
-                moveMenuSelection(-1);
-            else if (button.index == drivingoverhaul::kPadButtonMenuDown)
-                moveMenuSelection(1);
-            else if (button.index == drivingoverhaul::kPadButtonMenuLeft) {
-                if (tabModifier)
-                    changeMenuTab(-1);
-                else if (!modifier)
-                    adjustMenuItem(currentMenuItem(), -1);
-            } else if (button.index == drivingoverhaul::kPadButtonMenuRight) {
-                if (tabModifier)
-                    changeMenuTab(1);
-                else if (!modifier)
-                    adjustMenuItem(currentMenuItem(), 1);
-            }
-            else if (!modifier)
-                // RB+A is the open/close toggle and is handled before this, so
-                // A only lands here as Enter.
-                activateMenuItem(currentMenuItem(), true);
-        }
-        button.held = down;
-    }
-}
-
-void drawMenu() {
-    const float x = 0.03f;
-    const float y = 0.13f;
-    const float w = 0.44f;
-    const float h = 0.36f;
-
-    drawRect(x - 0.003f, y - 0.003f, w + 0.006f, h + 0.006f, 0x000000B0);
-    drawRect(x, y, w, h, 0x0B0D10F2);
-    drawRect(x, y, w, 0.003f, 0xE8C56AFF);
-    drawText("Driving Overhaul", x + 0.014f, y + 0.012f, 0.022f, 0xFFFFFFFF, 0);
-    drawText("SETTINGS", x + w - 0.014f, y + 0.014f, 0.008f, 0x7A8494FF, 2);
-
-    const int page = g_menuPage.load(std::memory_order_relaxed);
-    const float tabX = x + 0.012f;
-    const float tabW = (w - 0.024f) / static_cast<float>(kPageCount);
-    for (int p = 0; p < kPageCount; ++p) {
-        const float tx = tabX + static_cast<float>(p) * tabW;
-        const bool active = p == page;
-        drawRect(tx, y + 0.040f, tabW - 0.004f, 0.020f,
-                 active ? 0xE8C56AFF : 0x1A1E24EE);
-        drawText(kPageNames[p], tx + (tabW - 0.004f) * 0.5f, y + 0.044f,
-                 0.012f, active ? 0x101418FF : 0xAFC0D6FF, 1);
-    }
-
-    const int selected = g_menuIndex.load(std::memory_order_relaxed);
-    const int binding = g_bindingItem.load(std::memory_order_relaxed);
-    const int count = pageItemCount(page);
-    const int scroll = g_menuScroll.load(std::memory_order_relaxed);
-    const int lastVisible =
-        scroll + kMenuVisibleRows > count ? count : scroll + kMenuVisibleRows;
-    for (int i = scroll; i < lastVisible; ++i) {
-        const int item = pageItemAt(page, i);
-        const float lineY = y + 0.078f + static_cast<float>(i - scroll) * 0.030f;
-        if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f,
-                     0x1C222BFF);
-        if (i == selected)
-            drawRect(x + 0.008f, lineY - 0.003f, 0.003f, 0.026f,
-                     0xE8C56AFF);
-
-        char value[32] = {};
-        char labelBuffer[32] = {};
-        const char* label = "";
-        switch (item) {
-        case 0:
-            label = "Drive mode";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_mode.load(std::memory_order_relaxed) == kModeManual
-                              ? "Manual"
-                              : (g_mode.load(std::memory_order_relaxed) == kModeSport
-                                     ? "Sport"
-                                     : "Normal"));
-            break;
-        case 1:
-            label = "Min shift RPM";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_minRpm.load(std::memory_order_relaxed));
-            break;
-        case 2:
-            label = "Max shift RPM";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_maxRpm.load(std::memory_order_relaxed));
-            break;
-        case 3:
-            label = "Throttle floor";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_throttleFloor.load(std::memory_order_relaxed));
-            break;
-        case 4:
-            label = "Hold first gear";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_holdFirstGear.load(std::memory_order_relaxed) ? "Yes"
-                                                                        : "No");
-            break;
-        case 5:
-            label = "Upshift key";
-            if (binding == 5)
-                std::snprintf(value, sizeof(value), "Press...");
-            else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_upshiftKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
-            break;
-        case 6:
-            label = "Downshift key";
-            if (binding == 6)
-                std::snprintf(value, sizeof(value), "Press...");
-            else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_downshiftKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
-            break;
-        case 7:
-            label = "Show HUD";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_showHud.load(std::memory_order_relaxed) ? "Yes" : "No");
-            break;
-        case 8:
-            label = "Traction control";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::assistModeName(
-                              drivingoverhaul::assistModeFromInt(g_tcMode.load())));
-            break;
-        case 9:
-            label = "Stability control";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::assistModeName(
-                              drivingoverhaul::assistModeFromInt(g_scMode.load())));
-            break;
-        case 10:
-            label = "Hood camera key";
-            if (binding == 10)
-                std::snprintf(value, sizeof(value), "Press...");
-            else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
-            break;
-        case 11:
-            label = "HUD key";
-            if (binding == 11)
-                std::snprintf(value, sizeof(value), "Press...");
-            else
-                std::snprintf(value, sizeof(value), "%s",
-                              keyLabel(g_hudKey.load(std::memory_order_relaxed),
-                                       labelBuffer, sizeof(labelBuffer)));
-            break;
-        case 12:
-            label = "Telemetry log";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_telemetryEnabled.load(std::memory_order_relaxed)
-                              ? "Yes"
-                              : "No");
-            break;
-        case 13:
-            label = "Dev mode";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_devMode.load(std::memory_order_relaxed) ? "Yes" : "No");
-            break;
-        case 14:
-            label = "TC cut Normal";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_tcCutNormal.load(std::memory_order_relaxed));
-            break;
-        case 15:
-            label = "TC cut Sport";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_tcCutSport.load(std::memory_order_relaxed));
-            break;
-        case 16:
-            label = "SC slip Normal";
-            std::snprintf(value, sizeof(value), "%.1f",
-                          g_scSlipNormal.load(std::memory_order_relaxed));
-            break;
-        case 17:
-            label = "SC slip Sport";
-            std::snprintf(value, sizeof(value), "%.1f",
-                          g_scSlipSport.load(std::memory_order_relaxed));
-            break;
-        case 18: {
-            label = "HUD style";
-            // The name table lives in hudStyleName() beside the count constant.
-            const int style = g_hudStyle.load(std::memory_order_relaxed);
-            const char* styleName = hudStyleName(style);
-            std::snprintf(value, sizeof(value), "%s",
-                          styleName != nullptr ? styleName : "-");
-            break;
-        }
-        case 19:
-            label = "Reset defaults";
-            std::snprintf(value, sizeof(value), "Enter");
-            break;
-        case 20:
-            label = "Launch control";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_launchEnabled.load(std::memory_order_relaxed) ? "On"
-                                                                         : "Off");
-            break;
-        case 21:
-            label = "Launch RPM";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_launchRpm.load(std::memory_order_relaxed));
-            break;
-        case 22: {
-            label = "Speed unit";
-            const int unit = g_speedUnit.load(std::memory_order_relaxed);
-            std::snprintf(value, sizeof(value), "%s",
-                          unit == 1 ? "KM/H" : (unit == 2 ? "MPH" : "Auto"));
-            break;
-        }
-        case 23:
-            label = "Brake strength";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_brakeStrength.load(std::memory_order_relaxed));
-            break;
-        case 24:
-            label = "Brake bias";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_brakeBias.load(std::memory_order_relaxed));
-            break;
-        case 31:
-            label = "Dial size";
-            std::snprintf(value, sizeof(value), "%.2f",
-                          g_twinScale.load(std::memory_order_relaxed));
-            break;
-        case 32: {
-            label = "Dial corner";
-            const int corner = g_twinCorner.load(std::memory_order_relaxed);
-            std::snprintf(value, sizeof(value), "%s",
-                          corner == 1 ? "Bottom left"
-                                      : (corner == 2 ? "Top right"
-                                                     : (corner == 3 ? "Top left"
-                                                                    : "Bottom right")));
-            break;
-        }
-        case 25:
-            label = "Lock TC/SC pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          g_lockAssistButtons.load(std::memory_order_relaxed)
-                              ? "On"
-                              : "Off");
-            break;
-        case 26:
-            label = "Mode pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::padButtonName(
-                              g_modeButton.load(std::memory_order_relaxed)));
-            break;
-        case 27:
-            label = "TC pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::padButtonName(
-                              g_tcButton.load(std::memory_order_relaxed)));
-            break;
-        case 28:
-            label = "SC pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::padButtonName(
-                              g_scButton.load(std::memory_order_relaxed)));
-            break;
-        case 29:
-            label = "Upshift pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::padButtonName(
-                              g_upshiftPad.load(std::memory_order_relaxed)));
-            break;
-        case 30:
-            label = "Downshift pad";
-            std::snprintf(value, sizeof(value), "%s",
-                          drivingoverhaul::padButtonName(
-                              g_downshiftPad.load(std::memory_order_relaxed)));
-            break;
-        default:
-            break;
-        }
-
-        if (item < 0)
-            continue;
-        const uint32_t labelColour =
-            i == selected ? 0xFFFFFFFF : 0xC3CBD6FF;
-        drawText(label, x + 0.020f, lineY, 0.016f, labelColour, 0);
-        drawText(value, x + w - 0.020f, lineY, 0.016f, 0xE8C56AFF, 2);
-    }
-
-    drawRect(x + 0.014f, y + h - 0.034f, w - 0.028f, 0.001f, 0x2B2E33FF);
-    // On foot the pad can close the menu but not edit it, so say that instead of
-    // advertising keys that do nothing.
-    if (g_inVehicle.load(std::memory_order_relaxed))
-        drawText("Up/Dn select  L/R value  A enter  B+L/R tab  B+A close",
-                 x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
-    else
-        drawText("In a car to change settings  keyboard works  B+A close",
-                 x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
-    // Long tabs scroll instead of growing past the panel; the counter is the
-    // only cue that there are more rows in the direction you are not seeing.
-    if (count > kMenuVisibleRows) {
-        char counter[16];
-        std::snprintf(counter, sizeof(counter), "%d/%d", selected + 1, count);
-        drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 2);
-    }
-
-    // Tooltip for the selected row. It sits under the panel instead of inside
-    // it: two lines of explanation never fit between the last row and the key
-    // hint, and growing the panel would push the rows off the same footprint.
-    {
-        char lines[3][drivingoverhaul::kMenuHelpMaxChars];
-        const int lineCount = drivingoverhaul::wrapHelp(
-            drivingoverhaul::menuItemHelp(currentMenuItem()), lines, 3, 58);
-        if (lineCount > 0) {
-            const float tipX = x;
-            const float tipY = y + h + 0.006f;
-            const float tipH = 0.012f + static_cast<float>(lineCount) * 0.017f;
-            drawRect(tipX - 0.003f, tipY - 0.003f, w + 0.006f, tipH + 0.006f,
-                     0x00000090);
-            drawRect(tipX, tipY, w, tipH, 0x14181EEE);
-            drawRect(tipX, tipY, 0.002f, tipH, 0xE8C56AFF);
-            for (int line = 0; line < lineCount; ++line)
-                drawText(lines[line], tipX + 0.010f,
-                         tipY + 0.006f + static_cast<float>(line) * 0.017f,
-                         0.009f, 0xAFC0D6FF, 0);
-        }
-    }
-}
-
 // Toast when the loader has it, log line when it does not, so a message never
 // disappears silently. Statically importing showNotification would abort the
 // load with Windows error 127 on any ViceHook that predates it.
-void notify(const char* text) {
-    using NotifyFn = void (*)(const char*);
-    static NotifyFn fn = viceHookExport<NotifyFn>("showNotification");
-    if (fn != nullptr)
-        fn(text);
-    else
-        logLine(text);
-}
-
 // ViceHook 0.16+ drawing: real lines and polygons, so the gauge does not have
 // to be approximated with axis-aligned rectangles. Resolved dynamically: an
 // older loader simply has none and the gauge falls back to the circular style.
@@ -3136,7 +2291,6 @@ void scriptMain() {
     }
 }
 
-}  // namespace
 
 BOOL APIENTRY DllMain(HMODULE module, DWORD reason, LPVOID) {
     if (reason == DLL_PROCESS_ATTACH) {
