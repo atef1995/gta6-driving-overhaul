@@ -2532,24 +2532,24 @@ void drawClusterHud() {
     const unsigned long long nowMs = GetTickCount64();
     const float mph =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 2.23694f;
-    needle(0.44240f, 0.38870f, 0.105f,
+    needle(0.44390f, 0.41720f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterSpeed, mph),
-           0.0016f, 0.0317f);
+           0.0016f, 0.0410f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(0.82030f, 0.38870f, 0.105f,
+    needle(0.82290f, 0.40970f, 0.105f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
-           0.0016f, 0.0330f);
+           0.0016f, 0.0410f);
 
     // Fuel gauge on the left. Coolant has no source on this build and this
     // artwork prints its temperature scale inside the tacho, so no needle there.
     const float fuel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuel >= 0.0f)
-        needle(0.12210f, 0.47270f, 0.045f,
+        needle(0.12500f, 0.53180f, 0.045f,
                drivingoverhaul::scaleAngle(drivingoverhaul::kClusterFuel, fuel),
-               0.0011f, 0.0244f);
+               0.0011f, 0.0f);
 
     // Indicator arrows, blinking at the usual 1.6 Hz cadence while that signal
     // is on. This artwork has no printed arrows, so they go either side of the
@@ -2654,12 +2654,12 @@ void drawTwinHud() {
 
     const float kmh =
         g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f;
-    needle(leftX, 0.49740f, 0.49089f, 0.360f,
+    needle(leftX, 0.49960f, 0.49520f, 0.360f,
            drivingoverhaul::dialNeedleAngle(kmh), 0.0022f, 0.0430f);
 
     const float rpm =
         clampValue(g_telemetryRpm.load(std::memory_order_relaxed), 0.0f, 1.0f);
-    needle(rightX, 0.49740f, 0.49089f, 0.350f,
+    needle(rightX, 0.49960f, 0.49520f, 0.350f,
            drivingoverhaul::scaleAngle(drivingoverhaul::kClusterRpm,
                                        rpm * drivingoverhaul::kClusterRpmMax),
            0.0022f, 0.0495f);
