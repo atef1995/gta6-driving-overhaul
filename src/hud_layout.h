@@ -19,6 +19,29 @@ struct Placement {
     float rot = 0.0f;
 };
 
+// A placement already multiplied by the render scale. The artwork's own fractions
+// are multiplied by the drawn width, so a tuned offset has to be too: otherwise a
+// cluster that is resized slides every readout off the face it was aligned to.
+// `size` and `rot` are left alone - size is a multiplier on an already scaled
+// length, and rotation is degrees.
+struct ScaledPlacement {
+    float x = 0.0f;
+    float y = 0.0f;
+    float size = 1.0f;
+    float rot = 0.0f;
+};
+
+inline constexpr float kMinPlacementScale = 0.05f;
+
+inline ScaledPlacement scaledPlacement(const Placement& place, float scale) {
+    // A corrupt or zero scale must not collapse every offset onto the anchor or
+    // mirror it: clamp instead of trusting the setting.
+    const float factor =
+        scale < kMinPlacementScale ? kMinPlacementScale : scale;
+    return ScaledPlacement{place.x * factor, place.y * factor, place.size,
+                           place.rot};
+}
+
 // Readout slots, in the order the dev editor cycles them. kSlotBrake is the
 // AMG2 parking-brake lamp (the name is historic).
 constexpr int kSlotTc = 0;
