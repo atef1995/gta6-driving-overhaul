@@ -45,6 +45,14 @@ constexpr DevPlacementDefault kDevPlacementDefaults[] = {
     {kSlotClock, kStyleAmg2, {0.018f, -0.024f, 1.14f}},
     {kSlotSpeed, kStyleAmg2, {0.000f, 0.016f, 1.06f}},
     {kSlotBrake, kStyleAmg2, {0.000f, 0.004f, 1.00f}},
+    // Check-engine light, tuned in game with the dev editor: the base anchors are
+    // the best guess from each layout's lamp row, and these are where the driver
+    // actually wanted the lamp on each style. Styles the driver left alone (Bar,
+    // Gauge, AMG2) keep the anchor itself, i.e. a zero offset.
+    {kSlotEngine, kStyleImage, {-0.020f, -0.036f, 0.96f}},
+    {kSlotEngine, kStyleCluster, {0.064f, -0.084f, 1.28f}},
+    {kSlotEngine, kStyleTwin, {0.100f, -0.030f, 1.36f}},
+    {kSlotEngine, kStyleAmg, {0.038f, -0.016f, 0.74f}},
 };
 
 Placement devPlacementDefault(int slot, int style) {
