@@ -946,17 +946,23 @@ void drawAudiHud() {
     // armed or off, bright amber while it is actually cutting. They live under the
     // TPMS panel with the check-engine light, which is where this cluster keeps
     // its warnings - the printed face has no lamp row of its own.
+    // One column, TC under SC: a warning panel reads top to bottom, and a stack
+    // is what the driver asked for. The step is a chip height in window-height
+    // units, because that is what the chip's own height is measured in - nudging
+    // either one still works through its own slot.
+    const float chipX = anchor.x + w * 0.1400f;
+    const float chipY = anchor.y + hImg * 0.5900f;
+    constexpr float kChipStep = 0.0160f;
     auto assistChip = [&](const char* name, int assistMode, bool cutting,
-                          float atX) {
+                          float baseY) {
         const Placement& lamp = lampOffsetFor(name, kStyleAudi);
-        drawAssistChip(name, assistMode, anchor.x + w * atX + lamp.x,
-                       anchor.y + hImg * 0.590f + lamp.y,
+        drawAssistChip(name, assistMode, chipX + lamp.x, baseY + lamp.y,
                        w * 0.0300f * lamp.size, cutting, kTinyChipMetrics);
     };
-    assistChip("TC", g_tcMode.load(std::memory_order_relaxed),
-               g_tcCutting.load(std::memory_order_relaxed), 0.1400f);
     assistChip("SC", g_scMode.load(std::memory_order_relaxed),
-               g_scCutting.load(std::memory_order_relaxed), 0.1780f);
+               g_scCutting.load(std::memory_order_relaxed), chipY - kChipStep);
+    assistChip("TC", g_tcMode.load(std::memory_order_relaxed),
+               g_tcCutting.load(std::memory_order_relaxed), chipY);
 
     // Check-engine light in the TPMS panel: it is the one empty LCD on the face,
     // and a warning that appears only when the engine is damaged belongs there.
