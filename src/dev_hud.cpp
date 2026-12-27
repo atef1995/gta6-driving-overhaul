@@ -166,6 +166,11 @@ Placement* devEditSlot(int style, int target) {
         if (style == kStyleAmg || style == kStyleAmg2)
             return &g_devOffset[kSlotFuel][style];
         return nullptr;
+    case kEditEngine:
+        // Every style that draws lamps draws this one, and the light is the one
+        // item whose place depends most on the driver's taste, so it is always
+        // selectable rather than gated on a style list.
+        return &g_devOffset[kSlotEngine][style];
     case kEditNeedle1:
     case kEditNeedle2:
     case kEditNeedle3: {
@@ -202,6 +207,8 @@ const char* devEditName(int target) {
         return "needle 3";
     case kEditFuel:
         return "fuel bar";
+    case kEditEngine:
+        return "engine light";
     default:
         return "TC";
     }
