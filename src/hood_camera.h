@@ -71,6 +71,28 @@ inline int chooseHoodBone(const HoodBoneSample* samples, int count,
     return -1;
 }
 
+// Where the script camera points. The look-back never moves the camera: it stays
+// on the car's nose and only turns round.
+struct HoodCamRotation {
+    float pitch;  // GTA rotation x
+    float roll;   // GTA rotation y
+    float yaw;    // GTA rotation z
+};
+
+// Half a turn added to the car's yaw while the look-back is held. The turn is
+// exactly 180 degrees about the world up axis, so the car's pitch and roll carry
+// over unchanged and the horizon stays as level as it is looking forward.
+inline HoodCamRotation hoodCamRotation(const Vector3& vehicleRotation,
+                                       bool lookBack) {
+    HoodCamRotation out{vehicleRotation.x, vehicleRotation.y,
+                        vehicleRotation.z + (lookBack ? 180.0f : 0.0f)};
+    while (out.yaw >= 360.0f)
+        out.yaw -= 360.0f;
+    while (out.yaw < 0.0f)
+        out.yaw += 360.0f;
+    return out;
+}
+
 // GTA's JOAAT32. Kept pure so the camera hash is testable.
 inline std::uint32_t joaat(const char* text) {
     std::uint32_t hash = 0;

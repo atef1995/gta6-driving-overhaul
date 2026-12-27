@@ -101,5 +101,31 @@ int main() {
     CHECK(choose(rearOnly, 2) == -1);
     CHECK(choose(rearEngined, 0) == -1);
 
+    // Holding RS turns the view around: the yaw gains half a turn, pitch and
+    // roll are carried over untouched, and the result is kept inside 0..360 so a
+    // logged or compared angle is the same number twice.
+    {
+        const Vector3 forwardRot{1.0f, 2.0f, 30.0f};
+        const auto ahead = drivingoverhaul::hoodCamRotation(forwardRot, false);
+        CHECK(ahead.pitch == 1.0f);
+        CHECK(ahead.roll == 2.0f);
+        CHECK(ahead.yaw == 30.0f);
+
+        const auto back = drivingoverhaul::hoodCamRotation(forwardRot, true);
+        CHECK(back.pitch == 1.0f);
+        CHECK(back.roll == 2.0f);
+        CHECK(back.yaw == 210.0f);
+
+        // 300 + 180 wraps past 360, and a negative yaw wraps the other way
+        // whether or not the look-back is held.
+        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, 300.0f}, true)
+                  .yaw == 120.0f);
+        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, true)
+                  .yaw == 170.0f);
+        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f},
+                                              false)
+                  .yaw == 350.0f);
+    }
+
     return failures == 0 ? 0 : 1;
 }
