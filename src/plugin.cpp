@@ -473,10 +473,11 @@ void scriptMain() {
             drivingoverhaul::padButtonDown(
                 pad.buttons, drivingoverhaul::kPadButtonHoodLookBack);
 
-        // In the rear view the right stick pans: left leans the view left, right
-        // leans it right, with a deadzone so a resting stick stays centred.
-        const float hoodYaw =
-            hoodLookBack ? drivingoverhaul::hoodCamStickYaw(pad.thumbRX) : 0.0f;
+        // The right stick pans the view in both directions, front and rear: left
+        // leans it left, right leans it right, with a deadzone so a resting stick
+        // stays centred. It is relative to whichever view is mounted, so the rear
+        // view still looks straight back at rest.
+        const float hoodYaw = drivingoverhaul::hoodCamStickYaw(pad.thumbRX);
 
         updateHoodCam(vehicle, hoodLookBack, hoodYaw);
 
