@@ -46,5 +46,18 @@ int main() {
           std::string::npos);
     CHECK(std::string(drivingoverhaul::kTelemetryHeader).find("launch_state") !=
           std::string::npos);
+
+    // The engine-speed field is radians per second. Reading it as RPM made the
+    // TT tacho fill only as far as its 1 mark, because a 6500 rpm engine is 680
+    // rad/s: nine and a half times too small for a scale that prints thousands.
+    CHECK(drivingoverhaul::engineRpm(0.0f) == 0.0f);
+    CHECK(drivingoverhaul::engineRpm(104.72f) > 999.0f &&
+          drivingoverhaul::engineRpm(104.72f) < 1001.0f);  // ~1000 rpm
+    CHECK(drivingoverhaul::engineRpm(680.0f) > 6490.0f &&
+          drivingoverhaul::engineRpm(680.0f) < 6510.0f);  // redline
+    // The TT scale is RPM x 1000, so a redline engine must reach past 6.
+    CHECK(drivingoverhaul::engineRpm(680.0f) / 1000.0f > 6.0f);
+    CHECK(drivingoverhaul::engineRpm(680.0f) / 1000.0f < 10.0f);
+
     return failures == 0 ? 0 : 1;
 }

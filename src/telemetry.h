@@ -6,6 +6,16 @@
 
 namespace drivingoverhaul {
 
+// ViceHook's `vehicle.engine.speed` field is radians per second, not RPM: the
+// redline comes back in the same unit, which is why the share works without a
+// conversion and why anything printing thousands needs one. One turn is 2*pi
+// radians per second and 60 RPM.
+inline constexpr float kRadiansPerSecondToRpm = 60.0f / 6.283185307179586f;
+
+inline float engineRpm(float radiansPerSecond) {
+    return radiansPerSecond * kRadiansPerSecondToRpm;
+}
+
 struct TelemetrySample {
     std::uint64_t timeMs;
     std::uint32_t model;
