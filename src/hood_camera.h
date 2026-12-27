@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 
 #include "types.h"
@@ -111,14 +112,36 @@ struct HoodCamRotation {
 inline constexpr float kHoodFullTurn = 6.283185307179586f;
 inline constexpr float kHoodHalfTurn = 3.141592653589793f;
 
-// Half a turn added to the car's yaw while the look-back is held. The turn is
-// exactly 180 degrees about the world up axis, so the car's pitch and roll carry
-// over unchanged and the horizon stays as level as it is looking forward. The
-// result is wrapped into one turn so a logged or compared angle is one number.
+// Free look: the right stick's X axis pans the rear view either side of straight
+// back. thumbRX arrives as an XInput SHORT, so full deflection is 32767; the
+// deadzone stops a drifting stick steering the view, and the range past it is
+// linear so the pan does not jump the moment the stick leaves centre.
+inline constexpr float kHoodStickDeadzone = 0.15f;
+inline constexpr float kHoodStickYawLimit = 1.0471976f;  // 60 degrees
+
+inline float hoodCamStickYaw(short stickX) {
+    const float raw = static_cast<float>(stickX) / 32767.0f;
+    const float magnitude = std::fabs(raw);
+    if (magnitude <= kHoodStickDeadzone)
+        return 0.0f;
+    const float span =
+        (magnitude - kHoodStickDeadzone) / (1.0f - kHoodStickDeadzone);
+    const float scale = span > 1.0f ? 1.0f : span;
+    // Positive is right: GTA's yaw grows clockwise, which is the way the stick
+    // leans. If the drive shows it mirrored, negate here and nothing else.
+    return (raw < 0.0f ? -1.0f : 1.0f) * scale * kHoodStickYawLimit;
+}
+
+// Half a turn added to the car's yaw while the look-back is held, plus the free
+// look the stick asks for. The turn is exactly 180 degrees about the world up
+// axis, so the car's pitch and roll carry over unchanged and the horizon stays as
+// level as it is looking forward. The result is wrapped into one turn so a logged
+// or compared angle is one number.
 inline HoodCamRotation hoodCamRotation(const Vector3& vehicleRotation,
-                                       bool lookBack) {
+                                       bool lookBack, float yawOffset = 0.0f) {
     HoodCamRotation out{vehicleRotation.x, vehicleRotation.y,
-                        vehicleRotation.z + (lookBack ? kHoodHalfTurn : 0.0f)};
+                        vehicleRotation.z + (lookBack ? kHoodHalfTurn : 0.0f) +
+                            yawOffset};
     while (out.yaw >= kHoodFullTurn)
         out.yaw -= kHoodFullTurn;
     while (out.yaw < 0.0f)

@@ -177,5 +177,32 @@ int main() {
     CHECK(drivingoverhaul::chooseRearBone(windscreenOnlyRear, 1, kCentre,
                                           kForward) == -1);
 
+    // Free look in the rear view: the right stick's X axis pans the camera either
+    // side of straight back. thumbRX is an XInput SHORT, so full deflection is
+    // 32767; a deadzone stops a drifting stick steering the view, and the scale
+    // is linear from the deadzone edge so it does not jump off centre.
+    CHECK(drivingoverhaul::hoodCamStickYaw(0) == 0.0f);
+    CHECK(drivingoverhaul::hoodCamStickYaw(2000) ==
+          0.0f);  // inside the deadzone
+    CHECK(drivingoverhaul::hoodCamStickYaw(-2000) == 0.0f);
+    CHECK(near(drivingoverhaul::hoodCamStickYaw(32767), 1.0471976f, 0.001f));
+    CHECK(near(drivingoverhaul::hoodCamStickYaw(-32768), -1.0471976f, 0.001f));
+    CHECK(drivingoverhaul::hoodCamStickYaw(32767) > 0.0f);
+    CHECK(drivingoverhaul::hoodCamStickYaw(-32768) < 0.0f);
+    // Half deflection sits between nothing and the limit, and never past it.
+    const float halfStick = drivingoverhaul::hoodCamStickYaw(16384);
+    CHECK(halfStick > 0.4f && halfStick < 0.7f);
+    CHECK(drivingoverhaul::hoodCamStickYaw(32000) <= 1.0471976f);
+
+    // The stick offset adds to the rear view's half turn and wraps like it does.
+    {
+        const auto rotated = drivingoverhaul::hoodCamRotation(
+            Vector3{0.0f, 0.0f, 0.2f}, true, 0.5f);
+        CHECK(near(rotated.yaw, 0.2f + 3.1415927f + 0.5f, 0.001f));
+        const auto wrapped = drivingoverhaul::hoodCamRotation(
+            Vector3{0.0f, 0.0f, 6.0f}, false, 0.5f);
+        CHECK(near(wrapped.yaw, 6.0f + 0.5f - 6.2831855f, 0.001f));
+    }
+
     return failures == 0 ? 0 : 1;
 }
