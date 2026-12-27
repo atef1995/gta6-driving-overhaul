@@ -194,13 +194,28 @@ int main() {
     CHECK(halfStick > 0.4f && halfStick < 0.7f);
     CHECK(drivingoverhaul::hoodCamStickYaw(32000) <= 1.0471976f);
 
-    // The stick offset adds to the rear view's half turn and wraps like it does.
+    // The stick offset is relative to the mounted view, and the front view is
+    // mirrored against the rear one: a left flick shows the left of the screen in
+    // both, which means the sign of the offset flips with the view.
     {
+        // Rear: half turn plus the stick as given.
         const auto rotated = drivingoverhaul::hoodCamRotation(
             Vector3{0.0f, 0.0f, 0.2f}, true, 0.5f);
         CHECK(near(rotated.yaw, 0.2f + 3.1415927f + 0.5f, 0.001f));
+        // Front: the same stick value reads the other way round.
+        const auto aheadPan = drivingoverhaul::hoodCamRotation(
+            Vector3{0.0f, 0.0f, 1.0f}, false, 0.5f);
+        CHECK(near(aheadPan.yaw, 0.5f, 0.001f));
+        const auto aheadPanLeft = drivingoverhaul::hoodCamRotation(
+            Vector3{0.0f, 0.0f, 1.0f}, false, -0.5f);
+        CHECK(near(aheadPanLeft.yaw, 1.5f, 0.001f));
+        // Rear left flick goes the other way from the front left flick.
+        const auto backPanLeft = drivingoverhaul::hoodCamRotation(
+            Vector3{0.0f, 0.0f, 1.0f}, true, -0.5f);
+        CHECK(near(backPanLeft.yaw, 1.0f + 3.1415927f - 0.5f, 0.001f));
+        // Wrapping still holds with a pan that pushes past a full turn.
         const auto wrapped = drivingoverhaul::hoodCamRotation(
-            Vector3{0.0f, 0.0f, 6.0f}, false, 0.5f);
+            Vector3{0.0f, 0.0f, 6.0f}, false, -0.5f);
         CHECK(near(wrapped.yaw, 6.0f + 0.5f - 6.2831855f, 0.001f));
     }
 

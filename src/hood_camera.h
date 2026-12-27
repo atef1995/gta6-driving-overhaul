@@ -137,11 +137,17 @@ inline float hoodCamStickYaw(short stickX) {
 // axis, so the car's pitch and roll carry over unchanged and the horizon stays as
 // level as it is looking forward. The result is wrapped into one turn so a logged
 // or compared angle is one number.
+//
+// The stick offset flips between the two views: it is measured from whichever way
+// the camera faces, and a left flick has to show the left of the screen in both.
+// Driving it showed the front view mirrored against the rear one, so the front is
+// negated here - not at the call site - and the sign tests below pin it down.
 inline HoodCamRotation hoodCamRotation(const Vector3& vehicleRotation,
                                        bool lookBack, float yawOffset = 0.0f) {
+    const float pan = lookBack ? yawOffset : -yawOffset;
     HoodCamRotation out{vehicleRotation.x, vehicleRotation.y,
                         vehicleRotation.z + (lookBack ? kHoodHalfTurn : 0.0f) +
-                            yawOffset};
+                            pan};
     while (out.yaw >= kHoodFullTurn)
         out.yaw -= kHoodFullTurn;
     while (out.yaw < 0.0f)
