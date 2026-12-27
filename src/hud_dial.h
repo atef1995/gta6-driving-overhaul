@@ -156,4 +156,32 @@ inline constexpr ScalePoint kAmg2RpmPoints[] = {
 inline constexpr DialScale kAmg2Speed{kAmg2SpeedPoints, 12};
 inline constexpr DialScale kAmg2Rpm{kAmg2RpmPoints, 9};
 
+// --- Audi-style cluster (dial_audi.png) ------------------------------------
+// A curved tacho with no needle: the scale is printed, so the sweep is drawn as a
+// fill along it. The hub is below the visible screen (that is what makes the arc
+// feel wide), which is why every angle below was fitted from the printed numbers'
+// centroids rather than guessed: a circle through the eleven digits puts the hub
+// at (0.4997, 0.9410) of the artwork and the radius at 0.2889 of its width.
+// 9 and 10 are printed red, and the fill turns red at 9 too.
+inline constexpr float kAudiHubX = 0.4997f;
+inline constexpr float kAudiHubY = 0.9410f;
+inline constexpr float kAudiRadius = 0.2889f;
+inline constexpr float kAudiRedline = 9.0f;
+
+inline constexpr ScalePoint kAudiRpmPoints[] = {
+    {0.0f, 302.6f}, {1.0f, 313.8f}, {2.0f, 325.3f}, {3.0f, 336.9f},
+    {4.0f, 347.8f}, {5.0f, 359.4f}, {6.0f, 370.8f}, {7.0f, 382.2f},
+    {8.0f, 393.8f}, {9.0f, 404.9f}, {10.0f, 416.3f}};
+inline constexpr std::size_t kAudiRpmPointCount =
+    sizeof(kAudiRpmPoints) / sizeof(kAudiRpmPoints[0]);
+inline constexpr DialScale kAudiRpm{kAudiRpmPoints, kAudiRpmPointCount};
+
+// The fuel gauge on the right, read off the printed marks: empty is the 00 mark at
+// 180 degrees and full is 100 at 25, sweeping the other way round from every dial
+// in this file. It is deliberately NOT a DialScale - scaleAngle only carries
+// ascending sweeps across twelve o'clock - so the fill angle is one expression in
+// the draw code: 180 - 155 * level.
+inline constexpr float kAudiFuelEmptyDeg = 180.0f;
+inline constexpr float kAudiFuelFullDeg = 25.0f;
+
 }  // namespace drivingoverhaul

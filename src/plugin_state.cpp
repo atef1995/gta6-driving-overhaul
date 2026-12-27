@@ -53,6 +53,7 @@ std::atomic<int> g_launchState{
 std::atomic<int> g_telemetryGear{0};
 std::atomic<int> g_telemetryFirst{1};
 std::atomic<float> g_telemetryRpm{0.0f};
+std::atomic<float> g_telemetryRpmAbs{0.0f};
 std::atomic<float> g_telemetryThrottle{0.0f};
 std::atomic<float> g_telemetrySpeed{0.0f};
 
@@ -137,6 +138,10 @@ int amg2Texture() {
 
 int engineTexture() {
     return drivingoverhaul::cachedTexture(5, "engine_light.png");
+}
+
+int audiTexture() {
+    return drivingoverhaul::cachedTexture(8, "dial_audi.png");
 }
 
 int engineOffTexture() {
@@ -279,8 +284,8 @@ const char* hudStyleName(int style) {
     // so the indices of the styles after it — and every dev_*_<style> key in an
     // existing INI — keep their meaning.
     static const char* const kNames[kHudStyleCount] = {
-        "Bar",     nullptr,    "Gauge",      "M5 dial", "BMW M5 cluster",
-        "M5 twin", "AMG dial", "AMG cluster"};
+        "Bar",     nullptr,    "Gauge",       "M5 dial",   "BMW M5 cluster",
+        "M5 twin", "AMG dial", "AMG cluster", "TT cluster"};
     return style >= 0 && style < kHudStyleCount ? kNames[style] : nullptr;
 }
 

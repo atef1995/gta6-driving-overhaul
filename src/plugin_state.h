@@ -29,6 +29,9 @@ extern std::atomic<int> g_scMode;
 extern std::atomic<int> g_telemetryGear;
 extern std::atomic<int> g_telemetryFirst;
 extern std::atomic<float> g_telemetryRpm;
+// Engine speed in RPM, not the share of redline: the TT-style tacho prints
+// thousands and its arc stops where the redline is.
+extern std::atomic<float> g_telemetryRpmAbs;
 extern std::atomic<float> g_telemetryThrottle;
 extern std::atomic<float> g_telemetrySpeed;
 // Negative fuel means the game gave no reading, and the needle is left off.
@@ -72,6 +75,9 @@ int engineOffTexture();
 
 // The handbrake lamp artwork, handbrake_light.png.
 int handbrakeTexture();
+
+// The TT-style cluster artwork, dial_audi.png.
+int audiTexture();
 
 // Path of the plugin INI, built from the module path at load.
 extern char g_iniPath[260];

@@ -117,5 +117,37 @@ int main() {
         }
     }
 
+    // The Audi-style tacho: eleven printed numbers, no needle. Each one must land
+    // on its own measured angle for the fill to sit under the right digit, and the
+    // sweep must only ever go clockwise as the engine revs.
+    {
+        using drivingoverhaul::kAudiFuelEmptyDeg;
+        using drivingoverhaul::kAudiFuelFullDeg;
+        using drivingoverhaul::kAudiRedline;
+        using drivingoverhaul::kAudiRpm;
+        float previous = degOfScale(kAudiRpm, 0.0f);
+        for (std::size_t i = 0; i < kAudiRpm.count; ++i) {
+            const ScalePoint& point = kAudiRpm.points[i];
+            CHECK(near(degOfScale(kAudiRpm, point.value), point.degFromTwelve,
+                       0.01f));
+        }
+        for (float rpm = 0.0f; rpm <= 10.0f; rpm += 0.25f) {
+            const float angle = degOfScale(kAudiRpm, rpm);
+            CHECK(angle >= previous);
+            previous = angle;
+        }
+        // Past the top of the scale it clamps rather than wrapping.
+        CHECK(near(degOfScale(kAudiRpm, 12.0f), 416.3f, 0.01f));
+        // The red zone starts at 9, where the artwork prints 9 in red.
+        CHECK(near(kAudiRedline, 9.0f));
+        CHECK(degOfScale(kAudiRpm, kAudiRedline) > degOfScale(kAudiRpm, 8.0f));
+
+        // The fuel gauge sweeps the other way round (full at 25, empty at 180), so
+        // it is not a DialScale: the ends are constants the draw code interpolates.
+        CHECK(kAudiFuelEmptyDeg > kAudiFuelFullDeg);
+        CHECK(near(kAudiFuelEmptyDeg, 180.0f));
+        CHECK(near(kAudiFuelFullDeg, 25.0f));
+    }
+
     return failures == 0 ? 0 : 1;
 }

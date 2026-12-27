@@ -45,7 +45,7 @@ constexpr int kModeManual = 2;
 
 // Style indices. Index 1 is retired (it was the drawn Circular dial) and stays
 // empty so every dev_*_<style> key in an existing INI keeps its meaning.
-constexpr int kHudStyleCount = 8;
+constexpr int kHudStyleCount = 9;
 constexpr int kStyleBar = 0;
 constexpr int kStyleRetired = 1;
 constexpr int kStyleGauge = 2;
@@ -54,6 +54,7 @@ constexpr int kStyleCluster = 4;
 constexpr int kStyleTwin = 5;
 constexpr int kStyleAmg = 6;
 constexpr int kStyleAmg2 = 7;
+constexpr int kStyleAudi = 8;
 
 // What the dev-mode placement editor can select.
 constexpr int kEditTc = 0;

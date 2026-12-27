@@ -822,6 +822,124 @@ void drawAmg2Hud() {
                       anchor.y + hImg * 0.146f, hImg * 0.048f, false);
 }
 
+
+// The TT-style cluster: one wide picture whose tacho scale is printed and has no
+// needle, so the revs are drawn as a fill along that printed arc. The hub sits
+// below the visible screen (that is what gives the arc its shallow, wide feel),
+// which is why the fill is clipped to the artwork's own face and why the numbers
+// were measured rather than guessed.
+void drawAudiHud() {
+    const DrawLineFn line = drawLineProc();
+    const DrawPolyFn poly = drawPolyProc();
+    const int texture = audiTexture();
+    if (texture < 0 || line == nullptr || poly == nullptr) {
+        static bool loggedAudi = false;
+        if (!loggedAudi) {
+            loggedAudi = true;
+            logLine("Driving Overhaul: TT style has no texture, nothing drawn");
+        }
+        return;
+    }
+
+    constexpr float kImageAspect = 1200.0f / 544.0f;
+    constexpr float kAspect = kDialAspect;
+    const float scale =
+        clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
+    const float w = 0.34f * scale;
+    const float hImg = w * kAspect / kImageAspect;
+    const HudAnchor anchor =
+        hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
+    drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
+
+    const float hubX = anchor.x + w * drivingoverhaul::kAudiHubX;
+    const float hubY = anchor.y + hImg * drivingoverhaul::kAudiHubY;
+    const float radius = w * drivingoverhaul::kAudiRadius;
+
+    // Revolutions on the printed scale: the artwork reads RPM x 1000, so the arc
+    // wants the absolute engine speed, not the share of redline the other styles
+    // use. Clamped to the scale, and red from 9 where the artwork prints red.
+    const float rpmThousands =
+        clampValue(g_telemetryRpmAbs.load(std::memory_order_relaxed) / 1000.0f,
+                   0.0f, 10.0f);
+    auto degOf = [](float value) {
+        return drivingoverhaul::scaleAngle(drivingoverhaul::kAudiRpm, value) *
+                   57.29578f +
+               90.0f;
+    };
+    const float arcStart = degOf(0.0f);
+    const float arcNow = degOf(rpmThousands);
+    // Sits on the printed arc line, just outside the digits, so the fill sweeps
+    // without masking the numbers it is measured against.
+    const float arcRadius = radius + w * 0.0150f;
+    const float thickness = w * 0.0080f;
+    if (arcNow - arcStart > 0.4f) {
+        drawArcFill(poly, hubX, hubY, arcRadius, thickness, arcStart, arcNow,
+                    rpmThousands > drivingoverhaul::kAudiRedline ? 0xFF3B30FF
+                                                                 : 0xE8ECF1FF);
+        // A marker on the leading edge, so the fill reads as a pointer and not as
+        // a progress bar.
+        drawArcFill(poly, hubX, hubY, arcRadius, thickness * 1.9f,
+                    arcNow - 1.2f, arcNow + 0.2f, 0xFFFFFFFF);
+    }
+
+    // Speed and its unit in the empty centre of the face, where the real cluster
+    // puts them, plus the gear underneath.
+    const bool metric = useMetricSpeed();
+    const float speedMs = g_telemetrySpeed.load(std::memory_order_relaxed);
+    const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
+    char speedText[16] = {};
+    std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
+    const Placement& speedPlace = g_devOffset[kSlotSpeed][kStyleAudi];
+    drawStyledText(speedText, anchor.x + w * 0.470f + speedPlace.x,
+                   anchor.y + hImg * 0.480f + speedPlace.y,
+                   0.050f * scale * speedPlace.size, 0xFFFFFFFF, 1, 3);
+    drawStyledText(metric ? "KM/H" : "MPH",
+                   anchor.x + w * 0.470f + speedPlace.x,
+                   anchor.y + hImg * 0.590f + speedPlace.y,
+                   0.0110f * scale * speedPlace.size, 0x93A1B2FF, 1, 3);
+
+    const int mode = g_mode.load(std::memory_order_relaxed);
+    const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
+    const int first = g_telemetryFirst.load(std::memory_order_relaxed);
+    char gearText[8] = {};
+    gearLabel(mode, engaged, first, engaged >= 0 && first >= 0,
+              GearFormat::DriveMode, gearText, sizeof(gearText));
+    const Placement& gearPlace = g_devOffset[kSlotGear][kStyleAudi];
+    drawStyledText(gearText, anchor.x + w * 0.470f + gearPlace.x,
+                   anchor.y + hImg * 0.630f + gearPlace.y,
+                   0.0150f * scale * gearPlace.size, 0xFFC078FF, 1, 3);
+
+    // Fuel: the right-hand gauge prints 00 at 180 degrees and 100 at 25, so the
+    // fill runs back the way the dial reads as the tank empties.
+    const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
+    if (fuelLevel >= 0.0f) {
+        const float level = clampValue(fuelLevel, 0.0f, 1.0f);
+        const Placement& fuelPlace = g_devOffset[kSlotFuel][kStyleAudi];
+        const float fuelDeg = drivingoverhaul::kAudiFuelEmptyDeg +
+                              (drivingoverhaul::kAudiFuelFullDeg -
+                               drivingoverhaul::kAudiFuelEmptyDeg) *
+                                  level;
+        const float fuelX = anchor.x + w * 0.8550f + fuelPlace.x;
+        const float fuelY = anchor.y + hImg * 0.5300f + fuelPlace.y;
+        drawArcFill(poly, fuelX, fuelY, w * 0.0330f * fuelPlace.size,
+                    w * 0.0040f, drivingoverhaul::kAudiFuelEmptyDeg, fuelDeg,
+                    level < 0.12f ? 0xFF3B30FF : 0xFFC078FF);
+    }
+
+    // Clock in the small LCD at the right, where the artwork prints the trip.
+    char clockText[16] = {};
+    formatClock(clockText, sizeof(clockText));
+    const Placement& clockPlace = g_devOffset[kSlotClock][kStyleAudi];
+    drawStyledText(clockText, anchor.x + w * 0.8720f + clockPlace.x,
+                   anchor.y + hImg * 0.7280f + clockPlace.y,
+                   0.0085f * scale * clockPlace.size, 0xE8ECF1FF, 1, 3);
+
+    // Check-engine light in the TPMS panel: it is the one empty LCD on the face,
+    // and a warning that appears only when the engine is damaged belongs there.
+    drawEngineLampFor(kStyleAudi, anchor.x + w * 0.1450f,
+                      anchor.y + hImg * 0.4300f, w * 0.0180f * scale, false);
+}
+
 // One draw function per style, indexed by the style constant, so the menu's
 // "does this style exist" check and the draw path cannot disagree: a retired
 // style keeps its index as a null hole and the dispatcher skips it.
@@ -960,6 +1078,7 @@ const HudStyleDraw kStyleDraws[] = {
     drawTwinHud,     // 5 Twin
     drawAmgHud,      // 6 AMG
     drawAmg2Hud,     // 7 AMG2
+    drawAudiHud,     // 8 TT cluster
 };
 static_assert(sizeof(kStyleDraws) / sizeof(kStyleDraws[0]) == kHudStyleCount,
               "one draw function per HUD style");

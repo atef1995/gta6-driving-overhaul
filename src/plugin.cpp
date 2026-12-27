@@ -653,6 +653,7 @@ void scriptMain() {
                 std::isfinite(redline) && redline > 1.0f) {
                 g_telemetryRpm.store(fieldValue / redline,
                                      std::memory_order_relaxed);
+                g_telemetryRpmAbs.store(fieldValue, std::memory_order_relaxed);
             }
             if (readVehicleField(vehicle, "vehicle.gearbox.current_gear",
                                  fieldValue))
