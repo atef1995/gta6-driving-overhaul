@@ -53,9 +53,10 @@ HudAnchor hudAnchor(int corner, float boxW, float boxH) {
 // only blits it once a frame and draws the needle over the printed sweep. A
 // missing file logs once and leaves the style with nothing to draw.
 int cachedTexture(int slot, const char* path) {
-    static int cached[6] = {-2, -2, -2, -2, -2, -2};
-    static char cachedPath[6][260] = {};
-    if (slot < 0 || slot > 5)
+    static constexpr int kTextureSlots = 9;
+    static int cached[kTextureSlots] = {-2, -2, -2, -2, -2, -2, -2, -2, -2};
+    static char cachedPath[kTextureSlots][260] = {};
+    if (slot < 0 || slot >= kTextureSlots)
         return -1;
 
     if (cached[slot] != -2 && std::strcmp(cachedPath[slot], path) == 0)
@@ -116,39 +117,46 @@ void logStyleState(const char* style, int texture, int engaged, int first,
 // side and two feet under it. Drawn from five rectangles because the overlay has
 // no sprite path for a glyph this size, and a texture per lamp would mean another
 // file beside the .asi for something a handful of rects can say.
-void drawEngineLampFor(int style, float baseX, float baseY, float height) {
-    if (!g_engineDamaged.load(std::memory_order_relaxed))
+// One artwork lamp. `height` is a window-height fraction and the width follows
+// from the image's own shape and the 16:9 window, the way every picture style
+// sizes its dial. False when the texture is missing, so the caller can fall back
+// to a drawn glyph instead of losing the light entirely.
+bool drawLampImage(int texture, float x, float y, float height, float aspect,
+                   float opacity) {
+    if (texture < 0)
+        return false;
+    drawImage(texture, x, y, height * aspect / kDialAspect, height, opacity);
+    return true;
+}
+
+void drawEngineLampFor(int style, float baseX, float baseY, float height,
+                       bool showWhenHealthy) {
+    const bool damaged = g_engineDamaged.load(std::memory_order_relaxed);
+    // A screen style has nowhere to put an unlit lamp: it appears with the fault
+    // and disappears with it. A printed cluster shows the lamp dark all the time,
+    // the way a real cluster does, so the driver can see the bulb is there.
+    if (!damaged && !showWhenHealthy)
         return;
 
     const Placement& place = g_devOffset[kSlotEngine][style];
     const float h = height * place.size;
     const float x = baseX + place.x;
     const float y = baseY + place.y;
+    constexpr float kIconAspect = 192.0f / 127.0f;  // engine_light*.png
 
-    // Preferred: the artwork beside ViceHook.dll, already yellow, so the light
-    // reads as yellow the moment the engine is damaged. The width is derived from
-    // the window aspect, the way every picture style sizes its dial.
-    const int texture = engineTexture();
-    if (texture >= 0) {
-        constexpr float kIconAspect = 128.0f / 96.0f;  // engine_light.png
-        drawImage(texture, x, y, h * kIconAspect / kDialAspect, h, 1.0f);
+    const int texture = damaged ? engineTexture() : engineOffTexture();
+    if (drawLampImage(texture, x, y, h, kIconAspect, 1.0f))
         return;
-    }
 
-    // Amber, like a real check-engine lamp; it does not blink, because a fault
-    // that blinks reads as a countdown rather than a state.
-    const std::uint32_t amber = 0xFFB020FF;
-
-    // Block, then the details that make it read as an engine rather than a
-    // box: a raised head left of centre with a spark-plug stub above it, the
-    // exhaust out of the left side, a sump flange under the block and the
-    // transmission housing stepping out on the right.
-    drawRect(x + h * 0.10f, y + h * 0.42f, h * 0.78f, h * 0.40f, amber);
-    drawRect(x + h * 0.26f, y + h * 0.20f, h * 0.26f, h * 0.24f, amber);
-    drawRect(x + h * 0.30f, y + h * 0.09f, h * 0.09f, h * 0.12f, amber);
-    drawRect(x - h * 0.04f, y + h * 0.52f, h * 0.15f, h * 0.14f, amber);
-    drawRect(x + h * 0.16f, y + h * 0.80f, h * 0.56f, h * 0.09f, amber);
-    drawRect(x + h * 0.87f, y + h * 0.50f, h * 0.12f, h * 0.16f, amber);
+    // Artwork missing: the same silhouette from rectangles, amber when lit and
+    // grey when not, so the light still says what it means.
+    const std::uint32_t colour = damaged ? 0xFFB020FF : 0x5F646BFF;
+    drawRect(x + h * 0.10f, y + h * 0.42f, h * 0.78f, h * 0.40f, colour);
+    drawRect(x + h * 0.26f, y + h * 0.20f, h * 0.26f, h * 0.24f, colour);
+    drawRect(x + h * 0.30f, y + h * 0.09f, h * 0.09f, h * 0.12f, colour);
+    drawRect(x - h * 0.04f, y + h * 0.52f, h * 0.15f, h * 0.14f, colour);
+    drawRect(x + h * 0.16f, y + h * 0.80f, h * 0.56f, h * 0.09f, colour);
+    drawRect(x + h * 0.87f, y + h * 0.50f, h * 0.12f, h * 0.16f, colour);
 }
 
 void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,

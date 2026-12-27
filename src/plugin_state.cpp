@@ -139,6 +139,14 @@ int engineTexture() {
     return drivingoverhaul::cachedTexture(5, "engine_light.png");
 }
 
+int engineOffTexture() {
+    return drivingoverhaul::cachedTexture(6, "engine_light_off.png");
+}
+
+int handbrakeTexture() {
+    return drivingoverhaul::cachedTexture(7, "handbrake_light.png");
+}
+
 std::atomic<float> g_minRpm{drivingoverhaul::kDefaultConfig.minRpm};
 
 std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};

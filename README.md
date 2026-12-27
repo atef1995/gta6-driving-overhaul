@@ -40,11 +40,12 @@ set).
 The picture styles read their artwork from that same folder. The release archive
 ships it, so copy these beside the `.asi` too: `dial_m5.png` (M5 dial),
 `dial_cluster.png` (BMW M5 cluster), `dial_tacho.png` (M5 twin's tacho),
-`dial_amg.png` (AMG dial), `dial_amg2.png` (AMG cluster) and `engine_light.png`
-(the yellow check-engine icon). A missing dial file logs one line and leaves that
-style blank; a missing `engine_light.png` falls back to a drawn engine silhouette
-rather than losing the warning light. The icon is a plain 128x96 PNG, so it can
-be replaced with any picture of the same shape.
+`dial_amg.png` (AMG dial), `dial_amg2.png` (AMG cluster), `engine_light.png` (the
+lit check-engine icon), `engine_light_off.png` (the same icon unlit, which the
+printed clusters show while the engine is healthy) and `handbrake_light.png` (the
+(P) brake lamp). A missing dial file logs one line and leaves that style blank; a
+missing lamp icon falls back to a drawn silhouette rather than losing the light,
+and either can be replaced with any picture of the same shape.
 
 Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.

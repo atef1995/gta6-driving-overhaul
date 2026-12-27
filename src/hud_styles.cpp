@@ -186,7 +186,7 @@ void drawGaugeHud() {
     }
     // Check-engine lamp between the two chips: it belongs with the warning
     // lights, not floating on its own.
-    drawEngineLampFor(kStyleGauge, x + 0.050f, y + h - 0.023f, 0.013f);
+    drawEngineLampFor(kStyleGauge, x + 0.050f, y + h - 0.023f, 0.013f, false);
 }
 
 // The picture dial: artwork supplies the scale, ticks and numbers, so the plugin
@@ -301,7 +301,8 @@ void drawImageGauge() {
                  1);
     }
     // Check-engine lamp in the LCD, right of the SC tag, on the same baseline.
-    drawEngineLampFor(kStyleImage, x + w * 0.750f, lcdY + 0.0016f, 0.0085f);
+    drawEngineLampFor(kStyleImage, x + w * 0.750f, lcdY + 0.0016f, 0.0085f,
+                      false);
 }
 
 // Wide cluster artwork: two big dials, two small ones, the indicator arrows and
@@ -438,7 +439,7 @@ void drawClusterHud() {
                 g_scCutting.load(std::memory_order_relaxed), 0.520f);
     // Check-engine lamp on the strip, right of the SC tag.
     drawEngineLampFor(kStyleCluster, x + w * 0.620f, y + hImg * 0.872f,
-                      hImg * 0.030f);
+                      hImg * 0.030f, true);
 }
 
 // Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
@@ -559,7 +560,7 @@ void drawTwinHud() {
             g_scCutting.load(std::memory_order_relaxed), 0.655f);
     // Check-engine lamp in the left LCD, right of the SC tag.
     drawEngineLampFor(kStyleTwin, leftX + dialW * 0.750f, lcdY + 0.0016f,
-                      0.0085f * scale);
+                      0.0085f * scale, true);
 }
 
 // The AMG pair: one picture with a 330 km/h speedometer on the left and a 0-8
@@ -634,7 +635,7 @@ void drawAmgHud() {
     // The AMG artwork has no lamp row: the light sits on the speedo face above
     // the printed fuel bar, where nothing else is printed.
     drawEngineLampFor(kStyleAmg, anchor.x + w * 0.120f,
-                      anchor.y + hImg * 0.700f, w * 0.055f);
+                      anchor.y + hImg * 0.700f, w * 0.055f, true);
 }
 
 // The AMG2 cluster: the same two dials as AMG, but this artwork prints a gear
@@ -782,10 +783,18 @@ void drawAmg2Hud() {
     {
         const bool brakeOn = g_handbrakeOn.load(std::memory_order_relaxed);
         const Placement& place = g_devOffset[kSlotBrake][kStyleAmg2];
-        drawStyledText("P", anchor.x + w * 0.610f + place.x,
-                       anchor.y + hImg * 0.355f + place.y,
-                       0.0130f * scale * place.size,
-                       brakeOn ? 0xFF3B30FF : 0x7A3430FF, 2, 3);
+        const float lampX = anchor.x + w * 0.610f + place.x;
+        const float lampY = anchor.y + hImg * 0.340f + place.y;
+        const float lampH = 0.0230f * scale * place.size;
+        // The (P) artwork: full brightness with the handbrake on, dimmed while
+        // it is off rather than vanishing, because the reference screen keeps the
+        // lamp visible in the row.
+        if (!drawLampImage(handbrakeTexture(), lampX, lampY, lampH,
+                           192.0f / 144.0f, brakeOn ? 1.0f : 0.28f)) {
+            drawStyledText("P", lampX, lampY + lampH * 0.25f,
+                           0.0130f * scale * place.size,
+                           brakeOn ? 0xFF3B30FF : 0x7A3430FF, 2, 3);
+        }
     }
 
     const unsigned long long nowMs = GetTickCount64();
@@ -810,7 +819,7 @@ void drawAmg2Hud() {
                g_scCutting.load(std::memory_order_relaxed), 0.468f);
     // Check-engine lamp on the screen, right of the SC tag.
     drawEngineLampFor(kStyleAmg2, anchor.x + w * 0.600f,
-                      anchor.y + hImg * 0.146f, hImg * 0.048f);
+                      anchor.y + hImg * 0.146f, hImg * 0.048f, false);
 }
 
 // One draw function per style, indexed by the style constant, so the menu's
@@ -939,7 +948,7 @@ void drawBarHud() {
              0.006f, 0x35D07FFF);
     // Check-engine lamp in the panel's bottom-right corner, clear of the chips
     // and the gear row.
-    drawEngineLampFor(kStyleBar, x + w - 0.032f, y + h - 0.022f, 0.011f);
+    drawEngineLampFor(kStyleBar, x + w - 0.032f, y + h - 0.022f, 0.011f, false);
 }
 
 const HudStyleDraw kStyleDraws[] = {

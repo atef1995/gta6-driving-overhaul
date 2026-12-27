@@ -65,8 +65,13 @@ int tachoTexture();
 int amgTexture();
 int amg2Texture();
 
-// The check-engine icon, resolved once from engine_light.png beside ViceHook.dll.
+// The check-engine icons: lit (engine_light.png) and unlit (engine_light_off.png),
+// resolved once from beside ViceHook.dll.
 int engineTexture();
+int engineOffTexture();
+
+// The handbrake lamp artwork, handbrake_light.png.
+int handbrakeTexture();
 
 // Path of the plugin INI, built from the module path at load.
 extern char g_iniPath[260];
