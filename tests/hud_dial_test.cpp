@@ -82,18 +82,40 @@ int main() {
     CHECK(sweepIsClockwise(kClusterFuel));
     CHECK(sweepIsClockwise(kClusterTemp));
 
-    // The cluster's mid-scale is straight up: 90 mph and 4k rpm both point at
-    // twelve o'clock, which is where the artwork prints them.
-    CHECK(near(degOfScale(kClusterSpeed, 90.0f), 360.0f, 0.01f));
+    // The cluster's tacho, fuel and temp gauges pass twelve o'clock mid-sweep;
+    // the speedo does not - it starts 11 degrees further round than the tacho
+    // beside it, so 90 mph sits just before the top, not on it.
+    CHECK(near(degOfScale(kClusterSpeed, 90.0f), 348.15f, 0.01f));
     CHECK(near(degOfScale(kClusterRpm, 4.0f), 360.0f, 0.01f));
     CHECK(near(degOfScale(kClusterFuel, 0.5f), 360.0f, 0.01f));
 
     // Full and empty clamp to the printed ends rather than overshooting: the
     // fuel E/F glyphs are at 281 and 439 degrees, so a full tank must not run
     // past F.
-    CHECK(near(degOfScale(kClusterSpeed, 400.0f), 495.0f, 0.01f));
+    CHECK(near(degOfScale(kClusterSpeed, 400.0f), 485.8f, 0.01f));
     CHECK(near(degOfScale(kClusterFuel, -1.0f), 281.0f, 0.01f));
     CHECK(near(degOfScale(kClusterFuel, 2.0f), 439.0f, 0.01f));
+
+    // Every printed number on all three speedometers lands on its own measured
+    // angle. This is the regression that made the needles disagree with the
+    // digital readout: a table whose entries are one label out of step still
+    // sweeps clockwise and still looks plausible.
+    struct NamedScale {
+        const char* name;
+        DialScale scale;
+    };
+    const NamedScale speedScales[] = {
+        {"cluster", kClusterSpeed},
+        {"amg", kAmgSpeed},
+        {"amg2", kAmg2Speed},
+    };
+    for (const NamedScale& named : speedScales) {
+        for (std::size_t i = 0; i < named.scale.count; ++i) {
+            const ScalePoint& point = named.scale.points[i];
+            const float measured = degOfScale(named.scale, point.value);
+            CHECK(near(measured, point.degFromTwelve, 0.01f));
+        }
+    }
 
     return failures == 0 ? 0 : 1;
 }

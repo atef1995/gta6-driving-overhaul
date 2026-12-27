@@ -79,12 +79,19 @@ inline float dialNeedleAngle(float kmh) {
 }
 
 // --- Wide cluster (dial_cluster.png) --------------------------------------
-// Measured off the artwork: 0 at the bottom left, full scale at the bottom
-// right, 270 degrees of sweep through the top. Values above 360 are the sweep
-// crossing twelve o'clock.
+// Measured off the artwork: the printed 20-180 mph numbers sit at 243.7, 273.2,
+// 301.8, 332.1, 364.2, 398.4, 427.9, 457.0 and 485.8 degrees, and the minor
+// ticks either side continue the same 1.5 degrees per mph, so 0 extrapolates to
+// 213.6 and the sweep ends at 485.8 (272 degrees). It is NOT 225..495 like the
+// tacho beside it: the speedo is squeezed to leave room for the fuel gauge, so a
+// copied 225..495 table drew every reading about 11 degrees - 7 mph - too high.
+// Values above 360 are the sweep crossing twelve o'clock.
 inline constexpr float kClusterSpeedMaxMph = 180.0f;
 inline constexpr ScalePoint kClusterSpeedPoints[] = {
-    {0.0f, 225.0f}, {90.0f, 360.0f}, {180.0f, 495.0f}};
+    {0.0f, 213.6f},   {20.0f, 243.7f},  {40.0f, 273.2f},  {60.0f, 301.8f},
+    {80.0f, 332.1f},  {100.0f, 364.2f}, {120.0f, 398.4f}, {140.0f, 427.9f},
+    {160.0f, 457.0f}, {180.0f, 485.8f},
+};
 inline constexpr float kClusterRpmMax = 8.0f;
 inline constexpr ScalePoint kClusterRpmPoints[] = {
     {0.0f, 225.0f}, {4.0f, 360.0f}, {8.0f, 495.0f}};
@@ -97,23 +104,33 @@ inline constexpr ScalePoint kClusterFuelPoints[] = {
 inline constexpr ScalePoint kClusterTempPoints[] = {
     {0.0f, 250.0f}, {0.5f, 360.0f}, {1.0f, 470.0f}};
 
-inline constexpr DialScale kClusterSpeed{kClusterSpeedPoints, 3};
+inline constexpr std::size_t kClusterSpeedPointCount =
+    sizeof(kClusterSpeedPoints) / sizeof(kClusterSpeedPoints[0]);
+
+inline constexpr DialScale kClusterSpeed{kClusterSpeedPoints,
+                                         kClusterSpeedPointCount};
 inline constexpr DialScale kClusterRpm{kClusterRpmPoints, 3};
 inline constexpr DialScale kClusterFuel{kClusterFuelPoints, 3};
 inline constexpr DialScale kClusterTemp{kClusterTempPoints, 3};
 
 // --- AMG pair (dial_amg.png) ---------------------------------------------
-// One picture carrying a 330 km/h speedometer and a 0-8 tacho. Ray overlays on
-// the artwork put both zeroes at 228 degrees and both ends at 488, so the two
-// scales share one shape and only the top value differs.
+// One picture carrying a 330 km/h speedometer and a 0-8 tacho. Measured off the
+// speedo's printed numbers (230.9, 253.7, 278.7, 302.6, 325.7, 348.4, 371.5,
+// 394.3, 416.7, 440.4, 465.7, 489.6 degrees for 0-330); the spacing drifts a few
+// degrees either side of linear, which a three-point table cannot follow.
 inline constexpr float kAmgSpeedMaxKmh = 330.0f;
 inline constexpr ScalePoint kAmgSpeedPoints[] = {
-    {0.0f, 228.0f}, {165.0f, 358.0f}, {330.0f, 488.0f}};
+    {0.0f, 230.9f},   {30.0f, 253.7f},  {60.0f, 278.7f},  {90.0f, 302.6f},
+    {120.0f, 325.7f}, {150.0f, 348.4f}, {180.0f, 371.5f}, {210.0f, 394.3f},
+    {240.0f, 416.7f}, {270.0f, 440.4f}, {300.0f, 465.7f}, {330.0f, 489.6f}};
 inline constexpr float kAmgRpmMax = 8.0f;
 inline constexpr ScalePoint kAmgRpmPoints[] = {
     {0.0f, 228.0f}, {4.0f, 358.0f}, {8.0f, 488.0f}};
 
-inline constexpr DialScale kAmgSpeed{kAmgSpeedPoints, 3};
+inline constexpr std::size_t kAmgSpeedPointCount =
+    sizeof(kAmgSpeedPoints) / sizeof(kAmgSpeedPoints[0]);
+
+inline constexpr DialScale kAmgSpeed{kAmgSpeedPoints, kAmgSpeedPointCount};
 inline constexpr DialScale kAmgRpm{kAmgRpmPoints, 3};
 
 // The AMG2 cluster (1024 x 383 artwork, aspect 2.6736): a 330 km/h speedo on
@@ -121,10 +138,16 @@ inline constexpr DialScale kAmgRpm{kAmgRpmPoints, 3};
 // tables are measured from those labels' pixel centroids, so the spacing is
 // uneven by a few degrees (the artwork's own perspective) and the top of the
 // dial sits past twelve o'clock.
+//
+// The speedo was once transcribed with the upper half a full label out of step
+// (180 at the 180 mark but 210 at the 240 mark and 330 at 522 degrees), which
+// drew every reading from about 180 km/h up a label - 30 km/h - fast while the
+// digital readout on the same artwork showed the truth. Every entry below is the
+// measured centroid of the number it is named after.
 inline constexpr ScalePoint kAmg2SpeedPoints[] = {
-    {0.0f, 226.8f},   {30.0f, 246.2f},  {60.0f, 271.1f},  {90.0f, 295.0f},
-    {120.0f, 318.7f}, {150.0f, 345.8f}, {180.0f, 385.9f}, {210.0f, 422.8f},
-    {240.0f, 448.4f}, {270.0f, 474.5f}, {300.0f, 497.5f}, {330.0f, 522.0f}};
+    {0.0f, 226.8f},   {30.0f, 247.5f},  {60.0f, 271.0f},  {90.0f, 294.7f},
+    {120.0f, 318.8f}, {150.0f, 344.4f}, {180.0f, 371.2f}, {210.0f, 397.4f},
+    {240.0f, 422.6f}, {270.0f, 448.4f}, {300.0f, 473.3f}, {330.0f, 495.9f}};
 inline constexpr ScalePoint kAmg2RpmPoints[] = {
     {0.0f, 234.2f}, {1.0f, 265.9f}, {2.0f, 297.5f},
     {3.0f, 329.0f}, {4.0f, 360.7f}, {5.0f, 392.6f},
