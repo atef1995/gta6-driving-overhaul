@@ -71,8 +71,34 @@ inline int chooseHoodBone(const HoodBoneSample* samples, int count,
     return -1;
 }
 
-// Where the script camera points. The look-back never moves the camera: it stays
-// on the car's nose and only turns round.
+// The rear view mounts where the luggage lid is at the BACK of the car: the
+// mirror of the hood rule over the same skeleton names, because a rear-engined
+// car keeps its engine cover under "bonnet" while its "boot" is the front lid.
+inline constexpr HoodBoneCandidate kRearBones[] = {
+    {"boot", true},    {"trunk", true},      {"trunklid", true},
+    {"bootlid", true}, {"engine_lid", true}, {"bonnet", true},
+    {"hood", true},    {"front_lid", true},
+};
+
+inline constexpr int kRearBoneCount =
+    static_cast<int>(sizeof(kRearBones) / sizeof(kRearBones[0]));
+
+// Index of the bone behind the car's centre, or -1 when nothing qualifies.
+// `mustBeForward == false` marks a name that exists only at the front
+// (windscreen), so it can never be the rear mount.
+inline int chooseRearBone(const HoodBoneSample* samples, int count,
+                          const Vector3& centre, const Vector3& forward) {
+    for (int i = 0; i < count; ++i) {
+        if (!samples[i].mustBeForward)
+            continue;
+        if (longitudinalOffset(samples[i].position, centre, forward) < 0.0f)
+            return i;
+    }
+    return -1;
+}
+
+// Where the script camera points. The rear view moves the camera to the car's
+// rear lid and turns it round; the turn itself is still a rotation.
 struct HoodCamRotation {
     float pitch;  // GTA rotation x
     float roll;   // GTA rotation y

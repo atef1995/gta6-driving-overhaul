@@ -145,5 +145,37 @@ int main() {
             6.1f));
     }
 
+    // The rear view mounts where the luggage lid is at the BACK of the car: the
+    // mirror of the hood rule over the same names, because a rear-engined car
+    // keeps its engine cover under the "bonnet" name.
+    CHECK(drivingoverhaul::kRearBoneCount == 8);
+
+    // Front-engined: the boot is behind the centre, so it is the mount.
+    const HoodBoneSample frontEnginedRear[] = {
+        {"bonnet", true, at(0.0f, 1.2f)},
+        {"boot", true, at(0.0f, -1.3f)},
+    };
+    CHECK(drivingoverhaul::chooseRearBone(frontEnginedRear, 2, kCentre,
+                                          kForward) == 1);
+
+    // Rear-engined: its "boot" is the front lid and is rejected for looking
+    // back; the engine cover at the back is the mount.
+    const HoodBoneSample rearEnginedRear[] = {
+        {"boot", true, at(0.0f, 1.1f)},
+        {"bonnet", true, at(0.0f, -1.5f)},
+    };
+    CHECK(drivingoverhaul::chooseRearBone(rearEnginedRear, 2, kCentre,
+                                          kForward) == 1);
+
+    // Nothing behind the centre, or only the windscreen: no rear mount, so the
+    // caller falls back to a fixed offset behind the car.
+    const HoodBoneSample onlyFront[] = {{"bonnet", true, at(0.0f, 1.2f)}};
+    CHECK(drivingoverhaul::chooseRearBone(onlyFront, 1, kCentre, kForward) ==
+          -1);
+    const HoodBoneSample windscreenOnlyRear[] = {
+        {"windscreen", false, at(0.0f, 0.2f)}};
+    CHECK(drivingoverhaul::chooseRearBone(windscreenOnlyRear, 1, kCentre,
+                                          kForward) == -1);
+
     return failures == 0 ? 0 : 1;
 }

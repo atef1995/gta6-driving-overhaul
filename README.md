@@ -62,7 +62,7 @@ Press **F11** for the settings menu:
 - While binding, press the key or controller button you want; Escape cancels.
 - Backspace or F11 closes.
 
-Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera. While the hood view is on, hold **RS** (right stick click) to look back and release it to look ahead again.
+Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera. While the hood view is on, hold **RS** (right stick click) to switch to a rear view mounted on the car's trunk, and release it to return to the hood.
 
 The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
