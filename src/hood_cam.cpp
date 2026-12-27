@@ -161,13 +161,17 @@ void keepHoodCam(Entity vehicle, bool seated) {
 
 // Per-frame follow. A bone's world position does not follow the car's rotation,
 // so both position and rotation are written every tick while the camera is live.
-void updateHoodCam(Entity vehicle) {
+void updateHoodCam(Entity vehicle, bool lookBack) {
     if (g_hoodCam < 0 || !g_hoodCamActive)
         return;
     if (!(g_hoodCamVehicle == vehicle) || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return;
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle), FALSE);
-    CAM::SET_CAM_ROT(g_hoodCam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2,
+    const drivingoverhaul::HoodCamRotation rotation =
+        drivingoverhaul::hoodCamRotation(
+            ENTITY::GET_ENTITY_ROTATION(vehicle, 2), lookBack);
+    CAM::SET_CAM_ROT(g_hoodCam,
+                     Vector3{rotation.pitch, rotation.roll, rotation.yaw}, 2,
                      FALSE);
 }
 

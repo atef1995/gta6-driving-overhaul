@@ -118,13 +118,15 @@ int main() {
 
         // 300 + 180 wraps past 360, and a negative yaw wraps the other way
         // whether or not the look-back is held.
-        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, 300.0f}, true)
-                  .yaw == 120.0f);
-        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, true)
-                  .yaw == 170.0f);
-        CHECK(drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f},
-                                              false)
-                  .yaw == 350.0f);
+        CHECK(
+            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, 300.0f}, true)
+                .yaw == 120.0f);
+        CHECK(
+            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, true)
+                .yaw == 170.0f);
+        CHECK(
+            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, false)
+                .yaw == 350.0f);
     }
 
     return failures == 0 ? 0 : 1;

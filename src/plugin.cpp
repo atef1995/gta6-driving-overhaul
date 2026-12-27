@@ -464,7 +464,16 @@ void scriptMain() {
             }
         }
 
-        updateHoodCam(vehicle);
+        // RS looks back while the hood camera renders. The guard keeps the button
+        // with the game whenever the camera is not ours or the menu owns the pad.
+        const bool hoodLookBack =
+            drivingoverhaul::padLookBackAllowed(
+                seated, g_menuOpen.load(std::memory_order_relaxed),
+                g_hoodCamActive) &&
+            drivingoverhaul::padButtonDown(
+                pad.buttons, drivingoverhaul::kPadButtonHoodLookBack);
+
+        updateHoodCam(vehicle, hoodLookBack);
 
         const drivingoverhaul::AssistMode tcMode =
             drivingoverhaul::assistModeFromInt(

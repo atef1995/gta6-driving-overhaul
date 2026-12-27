@@ -16,8 +16,9 @@ void stopHoodCam();
 void keepHoodCam(Entity vehicle, bool seated);
 
 // Update position and rotation while the camera is live. Must run on the script
-// fiber, like every other native.
-void updateHoodCam(Entity vehicle);
+// fiber, like every other native. `lookBack` turns the view a half turn about the
+// car's up axis without moving the camera off its mount.
+void updateHoodCam(Entity vehicle, bool lookBack);
 
 }  // namespace drivingoverhaul
 
