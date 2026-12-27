@@ -851,9 +851,13 @@ void drawAudiHud() {
         hudAnchor(g_twinCorner.load(std::memory_order_relaxed), w, hImg);
     drawImage(texture, anchor.x, anchor.y, w, hImg, 1.0f);
 
-    const float hubX = anchor.x + w * drivingoverhaul::kAudiHubX;
-    const float hubY = anchor.y + hImg * drivingoverhaul::kAudiHubY;
-    const float radius = w * drivingoverhaul::kAudiRadius;
+    // The arc has its own placement (needle 1, because a needle slot is a hub plus
+    // a length): x/y move the hub, size scales the radius, rot turns the sweep.
+    const Placement& arcPlace = g_devOffset[kSlotNeedle1][kStyleAudi];
+    const float hubX = anchor.x + w * drivingoverhaul::kAudiHubX + arcPlace.x;
+    const float hubY =
+        anchor.y + hImg * drivingoverhaul::kAudiHubY + arcPlace.y;
+    const float radius = w * drivingoverhaul::kAudiRadius * arcPlace.size;
 
     // Revolutions on the printed scale: the artwork reads RPM x 1000, so the arc
     // wants the absolute engine speed, not the share of redline the other styles
@@ -861,10 +865,10 @@ void drawAudiHud() {
     const float rpmThousands =
         clampValue(g_telemetryRpmAbs.load(std::memory_order_relaxed) / 1000.0f,
                    0.0f, 10.0f);
-    auto degOf = [](float value) {
+    auto degOf = [&](float value) {
         return drivingoverhaul::scaleAngle(drivingoverhaul::kAudiRpm, value) *
                    57.29578f +
-               90.0f;
+               90.0f + arcPlace.rot;
     };
     const float arcStart = degOf(0.0f);
     const float arcNow = degOf(rpmThousands);
@@ -915,14 +919,15 @@ void drawAudiHud() {
     if (fuelLevel >= 0.0f) {
         const float level = clampValue(fuelLevel, 0.0f, 1.0f);
         const Placement& fuelPlace = g_devOffset[kSlotFuel][kStyleAudi];
-        const float fuelDeg = drivingoverhaul::kAudiFuelEmptyDeg +
-                              (drivingoverhaul::kAudiFuelFullDeg -
-                               drivingoverhaul::kAudiFuelEmptyDeg) *
-                                  level;
+        const float fuelStart =
+            drivingoverhaul::kAudiFuelEmptyDeg + fuelPlace.rot;
+        const float fuelDeg = fuelStart + (drivingoverhaul::kAudiFuelFullDeg -
+                                           drivingoverhaul::kAudiFuelEmptyDeg) *
+                                              level;
         const float fuelX = anchor.x + w * 0.8550f + fuelPlace.x;
         const float fuelY = anchor.y + hImg * 0.5300f + fuelPlace.y;
         drawArcFill(poly, fuelX, fuelY, w * 0.0330f * fuelPlace.size,
-                    w * 0.0040f, drivingoverhaul::kAudiFuelEmptyDeg, fuelDeg,
+                    w * 0.0040f, fuelStart, fuelDeg,
                     level < 0.12f ? 0xFF3B30FF : 0xFFC078FF);
     }
 

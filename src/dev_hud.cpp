@@ -14,7 +14,7 @@ namespace drivingoverhaul {
 
 // The editor's own lookups, defined below the overlay that uses them.
 Placement* devEditSlot(int style, int target);
-const char* devEditName(int target);
+const char* devEditName(int style, int target);
 int needleCountForStyle(int style);
 bool styleDrawsAssistLamps(int style);
 
@@ -54,7 +54,8 @@ void drawDevHud() {
         std::snprintf(
             line, sizeof(line), "%s %s  x %+.3f  y %+.3f  size %.2f  rot %+.1f",
             hudStyleName(style) != nullptr ? hudStyleName(style) : "-",
-            devEditName(target), slot->x, slot->y, slot->size, slot->rot);
+            devEditName(style, target), slot->x, slot->y, slot->size,
+            slot->rot);
         drawText(line, 0.032f, 0.092f, 0.012f, 0xFFFFFFFF, 0);
         drawText("T next  Arrows move  -/+ size  ,/. rotate", 0.032f, 0.112f,
                  0.011f, 0x93A1B2FF, 0);
@@ -150,20 +151,22 @@ void cycleDevEditTarget() {
 Placement* devEditSlot(int style, int target) {
     switch (target) {
     case kEditGear:
-        if (style == kStyleAmg || style == kStyleAmg2)
+        if (style == kStyleAmg || style == kStyleAmg2 || style == kStyleAudi)
             return &g_devOffset[kSlotGear][style];
         return nullptr;
     case kEditClock:
         if (style == kStyleAmg2 || style == kStyleCluster ||
-            style == kStyleTwin)
+            style == kStyleTwin || style == kStyleAudi)
             return &g_devOffset[kSlotClock][style];
         return nullptr;
     case kEditSpeed:
-        return style == kStyleAmg2 ? &g_devOffset[kSlotSpeed][style] : nullptr;
+        return style == kStyleAmg2 || style == kStyleAudi
+                   ? &g_devOffset[kSlotSpeed][style]
+                   : nullptr;
     case kEditBrake:
         return style == kStyleAmg2 ? &g_devOffset[kSlotBrake][style] : nullptr;
     case kEditFuel:
-        if (style == kStyleAmg || style == kStyleAmg2)
+        if (style == kStyleAmg || style == kStyleAmg2 || style == kStyleAudi)
             return &g_devOffset[kSlotFuel][style];
         return nullptr;
     case kEditEngine:
@@ -187,7 +190,11 @@ Placement* devEditSlot(int style, int target) {
     return &g_devOffset[target == kEditSc ? kSlotSc : kSlotTc][style];
 }
 
-const char* devEditName(int target) {
+const char* devEditName(int style, int target) {
+    // The TT cluster's moving item is a fill along a printed scale, so calling it
+    // "needle 1" in the overlay would send the driver looking for a needle.
+    if (style == kStyleAudi && target == kEditNeedle1)
+        return "tacho arc";
     switch (target) {
     case kEditSc:
         return "SC";
@@ -224,6 +231,10 @@ int needleCountForStyle(int style) {
     case kStyleAmg:
     case kStyleAmg2:
         return 2;
+    case kStyleAudi:
+        // One arc, no needles: needle 1 is the tacho fill, because hubs and radii
+        // are what a needle slot carries.
+        return 1;
     default:
         return 0;
     }
