@@ -135,6 +135,10 @@ int amg2Texture() {
     return drivingoverhaul::cachedTexture(4, g_amg2ImagePath);
 }
 
+int engineTexture() {
+    return drivingoverhaul::cachedTexture(5, "engine_light.png");
+}
+
 std::atomic<float> g_minRpm{drivingoverhaul::kDefaultConfig.minRpm};
 
 std::atomic<float> g_maxRpm{drivingoverhaul::kDefaultConfig.maxRpm};

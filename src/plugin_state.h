@@ -65,6 +65,9 @@ int tachoTexture();
 int amgTexture();
 int amg2Texture();
 
+// The check-engine icon, resolved once from engine_light.png beside ViceHook.dll.
+int engineTexture();
+
 // Path of the plugin INI, built from the module path at load.
 extern char g_iniPath[260];
 

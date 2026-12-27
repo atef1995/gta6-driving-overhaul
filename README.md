@@ -38,10 +38,13 @@ VODKA that is the `mods` folder beside `vodka.exe` (or `%LARP_MODS_DIR%` when
 set).
 
 The picture styles read their artwork from that same folder. The release archive
-ships it, so copy these five beside the `.asi` too: `dial_m5.png` (M5 dial),
+ships it, so copy these beside the `.asi` too: `dial_m5.png` (M5 dial),
 `dial_cluster.png` (BMW M5 cluster), `dial_tacho.png` (M5 twin's tacho),
-`dial_amg.png` (AMG dial) and `dial_amg2.png` (AMG cluster). A missing file logs
-one line and leaves that style blank.
+`dial_amg.png` (AMG dial), `dial_amg2.png` (AMG cluster) and `engine_light.png`
+(the yellow check-engine icon). A missing dial file logs one line and leaves that
+style blank; a missing `engine_light.png` falls back to a drawn engine silhouette
+rather than losing the warning light. The icon is a plain 128x96 PNG, so it can
+be replaced with any picture of the same shape.
 
 Start the game. Press **F12** to cycle Normal -> Sport -> Manual.
 - **Normal** leaves the gearbox stock.

@@ -124,6 +124,17 @@ void drawEngineLampFor(int style, float baseX, float baseY, float height) {
     const float h = height * place.size;
     const float x = baseX + place.x;
     const float y = baseY + place.y;
+
+    // Preferred: the artwork beside ViceHook.dll, already yellow, so the light
+    // reads as yellow the moment the engine is damaged. The width is derived from
+    // the window aspect, the way every picture style sizes its dial.
+    const int texture = engineTexture();
+    if (texture >= 0) {
+        constexpr float kIconAspect = 128.0f / 96.0f;  // engine_light.png
+        drawImage(texture, x, y, h * kIconAspect / kDialAspect, h, 1.0f);
+        return;
+    }
+
     // Amber, like a real check-engine lamp; it does not blink, because a fault
     // that blinks reads as a countdown rather than a state.
     const std::uint32_t amber = 0xFFB020FF;
