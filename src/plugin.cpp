@@ -321,6 +321,24 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
 // ViceHook 0.28.1 exports gameFieldGet: engine speed and the gearbox numbers
 // by name, found in the running build. Resolved dynamically so the plugin still
 // loads on older loaders, where the gearbox hook stays the only source.
+// One line per verdict change: the raw value, so the log names the scale this
+// build reports (0..1 or 0..1000) and whether the lamp was on for it.
+void logEngineHealth(float health, bool damaged) {
+    static bool logged = false;
+    static bool lastDamaged = false;
+    if (logged && damaged == lastDamaged)
+        return;
+    logged = true;
+    lastDamaged = damaged;
+
+    char message[160] = {};
+    std::snprintf(
+        message, sizeof(message),
+        "Driving Overhaul: engine health %.3f (share %.2f) -> lamp %s", health,
+        drivingoverhaul::engineHealthShare(health), damaged ? "on" : "off");
+    logLine(message);
+}
+
 void scriptMain() {
     uint64_t noGameBaseSince = 0;
     bool loggedBridge = false;
@@ -419,12 +437,15 @@ void scriptMain() {
             speed = ENTITY::GET_ENTITY_SPEED(vehicle);
             g_telemetryModel.store(ENTITY::GET_ENTITY_MODEL(vehicle),
                                    std::memory_order_relaxed);
-            // Check-engine light: the game reports 0..1000, and a failed read
-            // comes back as 0, so a missing vehicle is the only zero we see here.
-            g_engineDamaged.store(
-                drivingoverhaul::engineWarnOn(
-                    VEHICLE::GET_VEHICLE_ENGINE_HEALTH(vehicle)),
-                std::memory_order_relaxed);
+            // Check-engine light. The reading is logged whenever its verdict
+            // changes, so a drive says which scale this build reports instead of
+            // leaving the threshold to guesswork.
+            const float engineHealth =
+                VEHICLE::GET_VEHICLE_ENGINE_HEALTH(vehicle);
+            const bool engineDamaged =
+                drivingoverhaul::engineWarnOn(engineHealth);
+            g_engineDamaged.store(engineDamaged, std::memory_order_relaxed);
+            logEngineHealth(engineHealth, engineDamaged);
 
             const Vector3 velocity = speedVector(vehicle);
             const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);

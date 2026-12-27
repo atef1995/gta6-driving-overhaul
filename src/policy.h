@@ -58,12 +58,22 @@ inline bool shouldHoldGear(const ShiftInput& in,
 inline constexpr float kEngineHealthFull = 1000.0f;
 inline constexpr float kEngineWarnShare = 0.85f;
 
+// Whatever the native hands back, reduced to the share of a full engine. GTA V
+// reports the 0..1000 health scale, but this build's value has not been confirmed
+// and a 0..1 share is just as likely; anything above 1.5 can only be the big
+// scale, so both are accepted rather than lighting the lamp on every car.
+inline float engineHealthShare(float health) {
+    if (!(health == health))
+        return 0.0f;
+    return health > 1.5f ? health / kEngineHealthFull : health;
+}
+
 inline bool engineWarnOn(float health) {
     // A failed read arrives as NaN; a warning light stuck on because a native
     // returned nothing is worse than a warning light that misses a frame.
     if (!(health == health))
         return false;
-    return health < kEngineHealthFull * kEngineWarnShare;
+    return engineHealthShare(health) < kEngineWarnShare;
 }
 
 }  // namespace drivingoverhaul

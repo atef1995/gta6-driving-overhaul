@@ -13,6 +13,10 @@ static int failures = 0;
         }                                                                      \
     } while (0)
 
+static bool near(float a, float b, float tolerance = 0.01f) {
+    return std::fabs(a - b) <= tolerance;
+}
+
 static drivingoverhaul::ShiftInput input(int engaged, int first, float rpm,
                                          float throttle, bool shifting) {
     drivingoverhaul::ShiftInput in;
@@ -61,6 +65,18 @@ int main() {
     // The threshold is a named share, so a tune is one constant.
     CHECK(drivingoverhaul::engineWarnOn(999.0f * 0.84f));
     CHECK(!drivingoverhaul::engineWarnOn(999.0f * 0.87f));
+
+    // The build announces its own scale: a 0..1 share and the GTA V 0..1000
+    // health both mean the same thing. Treating a healthy 1.0 as 1/1000 lit the
+    // lamp on every car in the drive.
+    CHECK(!drivingoverhaul::engineWarnOn(1.0f));
+    CHECK(!drivingoverhaul::engineWarnOn(0.95f));
+    CHECK(drivingoverhaul::engineWarnOn(0.80f));
+    CHECK(drivingoverhaul::engineWarnOn(0.0f));
+    CHECK(near(drivingoverhaul::engineHealthShare(1.0f), 1.0f));
+    CHECK(near(drivingoverhaul::engineHealthShare(1000.0f), 1.0f, 0.01f));
+    CHECK(near(drivingoverhaul::engineHealthShare(500.0f), 0.5f, 0.01f));
+    CHECK(near(drivingoverhaul::engineHealthShare(0.5f), 0.5f));
 
     return failures == 0 ? 0 : 1;
 }
