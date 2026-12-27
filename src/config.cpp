@@ -53,6 +53,14 @@ constexpr DevPlacementDefault kDevPlacementDefaults[] = {
     {kSlotEngine, kStyleCluster, {0.064f, -0.084f, 1.28f}},
     {kSlotEngine, kStyleTwin, {0.100f, -0.030f, 1.36f}},
     {kSlotEngine, kStyleAmg, {0.038f, -0.016f, 0.74f}},
+    // TT cluster: tuned in game against this artwork, so a fresh INI and Reset
+    // defaults land where the driver put each readout instead of on the anchor.
+    {kSlotSpeed, kStyleAudi, {0.046f, 0.030f, 0.54f}},
+    {kSlotGear, kStyleAudi, {0.004f, -0.038f, 2.90f}},
+    {kSlotClock, kStyleAudi, {-0.130f, -0.002f, 1.00f}},
+    {kSlotFuel, kStyleAudi, {-0.006f, 0.004f, 1.40f, -34.5f}},
+    {kSlotNeedle1, kStyleAudi, {0.000f, -0.002f, 1.00f}},
+    {kSlotEngine, kStyleAudi, {0.142f, -0.004f, 2.14f}},
 };
 
 Placement devPlacementDefault(int slot, int style) {

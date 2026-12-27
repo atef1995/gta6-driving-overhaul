@@ -841,7 +841,7 @@ void drawAudiHud() {
         return;
     }
 
-    constexpr float kImageAspect = 1200.0f / 544.0f;
+    constexpr float kImageAspect = 1200.0f / 543.0f;
     constexpr float kAspect = kDialAspect;
     const float scale =
         clampValue(g_twinScale.load(std::memory_order_relaxed), 0.50f, 1.50f);
@@ -897,10 +897,13 @@ void drawAudiHud() {
     drawStyledText(speedText, anchor.x + w * 0.470f + speedPlace.x,
                    anchor.y + hImg * 0.480f + speedPlace.y,
                    0.050f * scale * speedPlace.size, 0xFFFFFFFF, 1, 3);
+    // The unit sits beside the number on the same baseline, not under it: the
+    // digits are centre-aligned, so a fixed gap to the right reads as one block
+    // however many digits the speed has.
     drawStyledText(metric ? "KM/H" : "MPH",
-                   anchor.x + w * 0.470f + speedPlace.x,
-                   anchor.y + hImg * 0.590f + speedPlace.y,
-                   0.0110f * scale * speedPlace.size, 0x93A1B2FF, 1, 3);
+                   anchor.x + w * (0.470f + 0.058f) + speedPlace.x,
+                   anchor.y + hImg * (0.480f + 0.018f) + speedPlace.y,
+                   0.0125f * scale * speedPlace.size, 0x93A1B2FF, 0, 3);
 
     const int mode = g_mode.load(std::memory_order_relaxed);
     const int engaged = g_telemetryGear.load(std::memory_order_relaxed);
