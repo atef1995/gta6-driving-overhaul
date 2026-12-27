@@ -39,12 +39,12 @@ constexpr DevPlacementDefault kDevPlacementDefaults[] = {
     {kSlotSc, kStyleImage, {-0.006f, 0.010f, 1.02f}},
     {kSlotFuel, kStyleAmg, {-0.002f, 0.012f, 1.00f}},
     {kSlotFuel, kStyleAmg2, {-0.002f, 0.014f, 1.00f, 5.5f}},
-    {kSlotNeedle1, kStyleAmg2, {0.000f, 0.004f, 1.00f}},
+    {kSlotNeedle1, kStyleAmg2, {-0.002f, 0.010f, 1.00f}},
     {kSlotTc, kStyleAmg2, {-0.008f, -0.008f, 1.00f}},
     {kSlotSc, kStyleAmg2, {-0.008f, -0.008f, 1.00f}},
     {kSlotClock, kStyleAmg2, {0.018f, -0.024f, 1.14f}},
     {kSlotSpeed, kStyleAmg2, {0.000f, 0.016f, 1.06f}},
-    {kSlotBrake, kStyleAmg2, {0.000f, 0.004f, 1.00f}},
+    {kSlotBrake, kStyleAmg2, {-0.004f, 0.004f, 0.74f}},
     // Check-engine light, tuned in game with the dev editor: the base anchors are
     // the best guess from each layout's lamp row, and these are where the driver
     // actually wanted the lamp on each style. Styles the driver left alone (Bar,
