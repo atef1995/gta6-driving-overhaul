@@ -159,4 +159,15 @@ computeAssists(AssistMode tc, AssistMode sc, const AssistInput& in,
     return out;
 }
 
+// Traction and stability control exist to stop a car's driven wheels breaking
+// traction. In a helicopter or plane the "slip" this code measures is the whole
+// aircraft: the nose pitches down, the flight vector stops matching the body's
+// forward axis, the assist reads that as a slide and cuts power while the player
+// is trying to climb. So the aids only run for a machine that puts power through
+// wheels, which the game reports directly (and is the only vehicle-class signal
+// this build exposes).
+inline bool assistsApplyToVehicle(bool seated, bool wheeled) {
+    return seated && wheeled;
+}
+
 }  // namespace drivingoverhaul

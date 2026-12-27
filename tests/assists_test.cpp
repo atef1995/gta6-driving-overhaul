@@ -149,5 +149,14 @@ int main() {
     CHECK(!drivingoverhaul::lampLit(false, 1250, 1000));
     CHECK(!drivingoverhaul::lampLit(false, 5000, 0));
 
+    // The aids are for machines that put power through wheels. A helicopter is
+    // seated and still gets no traction or stability control: its whole flight
+    // vector reads as slip the moment the nose pitches down, and cutting power
+    // there stops the player climbing.
+    CHECK(drivingoverhaul::assistsApplyToVehicle(true, true));
+    CHECK(!drivingoverhaul::assistsApplyToVehicle(true, false));
+    CHECK(!drivingoverhaul::assistsApplyToVehicle(false, true));
+    CHECK(!drivingoverhaul::assistsApplyToVehicle(false, false));
+
     return failures == 0 ? 0 : 1;
 }

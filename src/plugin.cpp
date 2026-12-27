@@ -432,6 +432,7 @@ void scriptMain() {
         float slip = 0.0f;
         Entity vehicle{};
         bool onGround = false;
+        bool onWheels = false;
         if (seated) {
             vehicle = PED::GET_VEHICLE_PED_IS_USING(player, FALSE);
             speed = ENTITY::GET_ENTITY_SPEED(vehicle);
@@ -462,7 +463,24 @@ void scriptMain() {
 
             onGround = !ENTITY::IS_ENTITY_IN_AIR(vehicle) &&
                        ENTITY::GET_ENTITY_UPRIGHT_VALUE(vehicle) > 0.7f;
+            onWheels = VEHICLE::IS_VEHICLE_ON_ALL_WHEELS(vehicle) != 0;
         }
+
+        // A helicopter or plane answers that with false, and it is the only
+        // vehicle-class signal this build exposes. The verdict is latched for the
+        // vehicle rather than read per frame, because a car in the air also
+        // answers false: an airborne car is still a car, a rotorcraft never
+        // becomes one.
+        static Entity verdictVehicle{};
+        static bool verdictWheeled = false;
+        if (!(verdictVehicle == vehicle)) {
+            verdictVehicle = vehicle;
+            verdictWheeled = false;
+        }
+        if (seated && onWheels)
+            verdictWheeled = true;
+        const bool assistsAllowed =
+            drivingoverhaul::assistsApplyToVehicle(seated, verdictWheeled);
         const float padThrottle = static_cast<float>(pad.rightTrigger) / 255.0f;
         const float controlThrottle = seated ? vehicleThrottle(vehicle) : NAN;
         const float throttleInput =
@@ -622,7 +640,7 @@ void scriptMain() {
         g_scCutting.store(false, std::memory_order_relaxed);
         g_handbrakeOn.store(false, std::memory_order_relaxed);
 
-        if (seated && vehicle.valid()) {
+        if (assistsAllowed && vehicle.valid()) {
             // Engine speed and gear straight from the game's fields: no
             // gearbox-hook identification needed, so the HUD, assists and
             // launch control work from the first frame in any car.
