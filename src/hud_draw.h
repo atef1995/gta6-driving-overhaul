@@ -60,7 +60,7 @@ bool drawLampImage(int texture, float x, float y, float height, float aspect,
 // false and the light only appears with the fault. `style` picks the dev-mode
 // placement.
 void drawEngineLampFor(int style, float baseX, float baseY, float height,
-                       bool showWhenHealthy);
+                       bool showWhenHealthy, float scale = 1.0f);
 
 // Needle instrument drawn with ViceHook's polygon call: a tapered blade with a
 // glow pass, a painted counterweight tail, and the instrument cap over the pivot.

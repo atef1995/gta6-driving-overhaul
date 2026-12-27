@@ -31,6 +31,10 @@ struct ScaledPlacement {
     float rot = 0.0f;
 };
 
+// Every tuned offset in the INI was dialled in at the menu's default cluster size,
+// so that is the reference it is expressed against: at the default nothing moves,
+// and at any other size the offset grows or shrinks with the artwork around it.
+inline constexpr float kPlacementReferenceScale = 0.75f;
 inline constexpr float kMinPlacementScale = 0.05f;
 
 inline ScaledPlacement scaledPlacement(const Placement& place, float scale) {
@@ -38,7 +42,8 @@ inline ScaledPlacement scaledPlacement(const Placement& place, float scale) {
     // mirror it: clamp instead of trusting the setting.
     const float factor =
         scale < kMinPlacementScale ? kMinPlacementScale : scale;
-    return ScaledPlacement{place.x * factor, place.y * factor, place.size,
+    const float relative = factor / kPlacementReferenceScale;
+    return ScaledPlacement{place.x * relative, place.y * relative, place.size,
                            place.rot};
 }
 

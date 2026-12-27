@@ -130,7 +130,7 @@ bool drawLampImage(int texture, float x, float y, float height, float aspect,
 }
 
 void drawEngineLampFor(int style, float baseX, float baseY, float height,
-                       bool showWhenHealthy) {
+                       bool showWhenHealthy, float scale) {
     const bool damaged = g_engineDamaged.load(std::memory_order_relaxed);
     // A screen style has nowhere to put an unlit lamp: it appears with the fault
     // and disappears with it. A printed cluster shows the lamp dark all the time,
@@ -138,7 +138,10 @@ void drawEngineLampFor(int style, float baseX, float baseY, float height,
     if (!damaged && !showWhenHealthy)
         return;
 
-    const Placement& place = g_devOffset[kSlotEngine][style];
+    // The offset is tuned against the artwork, so it follows the cluster size the
+    // same way the style's own fractions do.
+    const ScaledPlacement place =
+        scaledPlacement(g_devOffset[kSlotEngine][style], scale);
     const float h = height * place.size;
     const float x = baseX + place.x;
     const float y = baseY + place.y;

@@ -186,7 +186,8 @@ void drawGaugeHud() {
     }
     // Check-engine lamp between the two chips: it belongs with the warning
     // lights, not floating on its own.
-    drawEngineLampFor(kStyleGauge, x + 0.050f, y + h - 0.023f, 0.013f, false);
+    drawEngineLampFor(kStyleGauge, x + 0.050f, y + h - 0.023f, 0.013f, false,
+                      1.0f);
 }
 
 // The picture dial: artwork supplies the scale, ticks and numbers, so the plugin
@@ -244,7 +245,8 @@ void drawImageGauge() {
 
     // Needle, in the artwork's own coordinates: hub measured from the printed cap,
     // reaching just past the printed inner labels.
-    const Placement& needlePlace = g_devOffset[kSlotNeedle1][kStyleImage];
+    const ScaledPlacement needlePlace =
+        scaledPlacement(g_devOffset[kSlotNeedle1][kStyleImage], scale);
     const float hubX = x + w * 0.49740f + needlePlace.x;
     const float hubY = y + hImg * 0.49089f + needlePlace.y;
     const float radius = w * 0.360f * needlePlace.size;
@@ -270,7 +272,8 @@ void drawImageGauge() {
         const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
-        const Placement& lamp = lampOffsetFor(name, kStyleImage);
+        const ScaledPlacement lamp =
+            scaledPlacement(lampOffsetFor(name, kStyleImage), scale);
         char label[12] = {};
         std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
         const bool flash = lampFlashOn(nowMs);
@@ -302,7 +305,7 @@ void drawImageGauge() {
     }
     // Check-engine lamp in the LCD, right of the SC tag, on the same baseline.
     drawEngineLampFor(kStyleImage, x + w * 0.750f, lcdY + 0.0016f, 0.0085f,
-                      false);
+                      false, scale);
 }
 
 // Wide cluster artwork: two big dials, two small ones, the indicator arrows and
@@ -354,7 +357,8 @@ void drawClusterHud() {
     // moves numbers. Shape and colour come from the shared helper.
     auto needle = [&](int slot, float hubFx, float hubFy, float lengthFrac,
                       float angle, float halfWidth, float hubFrac) {
-        const Placement& place = g_devOffset[slot][kStyleCluster];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[slot][kStyleCluster], scale);
         const float hubX = x + w * hubFx + place.x;
         const float hubY = y + hImg * hubFy + place.y;
         (void)halfWidth;
@@ -413,7 +417,8 @@ void drawClusterHud() {
     {
         char clockText[16] = {};
         formatClock(clockText, sizeof(clockText));
-        const Placement& place = g_devOffset[kSlotClock][kStyleCluster];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[kSlotClock][kStyleCluster], scale);
         drawStyledText(clockText, x + w * 0.450f + place.x,
                        y + hImg * 0.912f + place.y, 0.010f * place.size,
                        0xFFC078FF, 1, 3);
@@ -424,7 +429,8 @@ void drawClusterHud() {
         const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
-        const Placement& lamp = lampOffsetFor(name, kStyleCluster);
+        const ScaledPlacement lamp =
+            scaledPlacement(lampOffsetFor(name, kStyleCluster), scale);
         char label[12] = {};
         std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
         const bool flash = lampFlashOn(nowMs);
@@ -439,7 +445,7 @@ void drawClusterHud() {
                 g_scCutting.load(std::memory_order_relaxed), 0.520f);
     // Check-engine lamp on the strip, right of the SC tag.
     drawEngineLampFor(kStyleCluster, x + w * 0.620f, y + hImg * 0.872f,
-                      hImg * 0.030f, true);
+                      hImg * 0.030f, true, scale);
 }
 
 // Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
@@ -489,7 +495,8 @@ void drawTwinHud() {
     auto needle = [&](int slot, float originX, float hubFx, float hubFy,
                       float lengthFrac, float angle, float halfWidth,
                       float hubFrac) {
-        const Placement& place = g_devOffset[slot][kStyleTwin];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[slot][kStyleTwin], scale);
         const float hubX = originX + dialW * hubFx + place.x;
         const float hubY = y + dialH * hubFy + place.y;
         (void)halfWidth;
@@ -523,7 +530,8 @@ void drawTwinHud() {
     {
         char clockText[16] = {};
         formatClock(clockText, sizeof(clockText));
-        const Placement& place = g_devOffset[kSlotClock][kStyleTwin];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[kSlotClock][kStyleTwin], scale);
         drawStyledText(clockText, rightX + dialW * 0.500f + place.x,
                        y + dialH * 0.815f + place.y,
                        0.0135f * scale * place.size, 0xFFC078FF, 1, 3);
@@ -546,7 +554,8 @@ void drawTwinHud() {
         const AssistTag tag = assistTag(assistModeFromInt(assistMode), cutting);
         if (!tag.visible)
             return;
-        const Placement& lamp = lampOffsetFor(name, kStyleTwin);
+        const ScaledPlacement lamp =
+            scaledPlacement(lampOffsetFor(name, kStyleTwin), scale);
         char label[12] = {};
         std::snprintf(label, sizeof(label), tag.off ? "%s OFF" : "%s", name);
         const bool flash = lampFlashOn(nowMs);
@@ -560,7 +569,7 @@ void drawTwinHud() {
             g_scCutting.load(std::memory_order_relaxed), 0.655f);
     // Check-engine lamp in the left LCD, right of the SC tag.
     drawEngineLampFor(kStyleTwin, leftX + dialW * 0.750f, lcdY + 0.0016f,
-                      0.0085f * scale, true);
+                      0.0085f * scale, true, scale);
 }
 
 // The AMG pair: one picture with a 330 km/h speedometer on the left and a 0-8
@@ -602,7 +611,8 @@ void drawAmgHud() {
     const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuelLevel >= 0.0f) {
         const float level = clampValue(fuelLevel, 0.0f, 1.0f);
-        const Placement& bar = g_devOffset[kSlotFuel][kStyleAmg];
+        const ScaledPlacement bar =
+            scaledPlacement(g_devOffset[kSlotFuel][kStyleAmg], scale);
         const float start = 207.1f + bar.rot;
         drawArcFill(poly, anchor.x + w * 0.2383f + bar.x,
                     anchor.y + hImg * 0.4990f + bar.y, w * 0.205f * bar.size,
@@ -611,7 +621,8 @@ void drawAmgHud() {
     }
 
     auto needle = [&](int slot, float hubFx, float angle) {
-        const Placement& place = g_devOffset[slot][kStyleAmg];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[slot][kStyleAmg], scale);
         drawGaugeNeedle(poly, anchor.x + w * hubFx + place.x,
                         anchor.y + hImg * 0.4990f + place.y,
                         w * 0.195f * place.size, angle, w * 0.020f);
@@ -628,14 +639,15 @@ void drawAmgHud() {
     char gearText[8] = {};
     gearLabel(mode, engaged, first, engaged >= 0 && first >= 0,
               GearFormat::DriveMode, gearText, sizeof(gearText));
-    const Placement& gearSlot = g_devOffset[kSlotGear][kStyleAmg];
+    const ScaledPlacement gearSlot =
+        scaledPlacement(g_devOffset[kSlotGear][kStyleAmg], scale);
     drawStyledText(gearText, anchor.x + w * 0.7607f + gearSlot.x,
                    anchor.y + hImg * 0.6000f + gearSlot.y,
                    0.028f * scale * gearSlot.size, 0xFFC078FF, 1, 3);
     // The AMG artwork has no lamp row: the light sits on the speedo face above
     // the printed fuel bar, where nothing else is printed.
     drawEngineLampFor(kStyleAmg, anchor.x + w * 0.120f,
-                      anchor.y + hImg * 0.700f, w * 0.055f, true);
+                      anchor.y + hImg * 0.700f, w * 0.055f, true, scale);
 }
 
 // The AMG2 cluster: the same two dials as AMG, but this artwork prints a gear
@@ -676,7 +688,8 @@ void drawAmg2Hud() {
     const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuelLevel >= 0.0f) {
         const float level = clampValue(fuelLevel, 0.0f, 1.0f);
-        const Placement& bar = g_devOffset[kSlotFuel][kStyleAmg2];
+        const ScaledPlacement bar =
+            scaledPlacement(g_devOffset[kSlotFuel][kStyleAmg2], scale);
         const float start = 197.0f + bar.rot;
         drawArcFill(poly, anchor.x + w * 0.1956f + bar.x,
                     anchor.y + hImg * 0.4614f + bar.y, w * 0.170f * bar.size,
@@ -685,7 +698,8 @@ void drawAmg2Hud() {
     }
 
     auto needle = [&](int slot, float hubFx, float hubFy, float angle) {
-        const Placement& place = g_devOffset[slot][kStyleAmg2];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[slot][kStyleAmg2], scale);
         const float radius = w * 0.142f * place.size;
         drawNeedlePoly(poly, anchor.x + w * hubFx + place.x,
                        anchor.y + hImg * hubFy + place.y, radius, angle,
@@ -742,7 +756,8 @@ void drawAmg2Hud() {
         char gearText[8] = {};
         gearLabel(mode, engaged, first, true, GearFormat::DriveMode, gearText,
                   sizeof(gearText));
-        const Placement& gear = g_devOffset[kSlotGear][kStyleAmg2];
+        const ScaledPlacement gear =
+            scaledPlacement(g_devOffset[kSlotGear][kStyleAmg2], scale);
         drawStyledText(gearText, anchor.x + w * 0.500f + gear.x,
                        anchor.y + hImg * 0.355f + gear.y,
                        0.0130f * scale * gear.size, 0xFFC24BFF, 1, 3);
@@ -755,7 +770,8 @@ void drawAmg2Hud() {
     {
         char clockText[16] = {};
         formatClock(clockText, sizeof(clockText));
-        const Placement& place = g_devOffset[kSlotClock][kStyleAmg2];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[kSlotClock][kStyleAmg2], scale);
         drawStyledText(clockText, anchor.x + w * 0.610f + place.x,
                        anchor.y + hImg * 0.150f + place.y,
                        0.0105f * scale * place.size, 0xE8ECF1FF, 2, 3);
@@ -768,7 +784,8 @@ void drawAmg2Hud() {
         char speedText[16] = {};
         std::snprintf(speedText, sizeof(speedText), "%.0f",
                       g_telemetrySpeed.load(std::memory_order_relaxed) * 3.6f);
-        const Placement& place = g_devOffset[kSlotSpeed][kStyleAmg2];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[kSlotSpeed][kStyleAmg2], scale);
         drawStyledText(speedText, anchor.x + w * 0.505f + place.x,
                        anchor.y + hImg * 0.175f + place.y,
                        0.032f * scale * place.size, 0xFFFFFFFF, 2, 3);
@@ -782,7 +799,8 @@ void drawAmg2Hud() {
     // reference screen shows on the right.
     {
         const bool brakeOn = g_handbrakeOn.load(std::memory_order_relaxed);
-        const Placement& place = g_devOffset[kSlotBrake][kStyleAmg2];
+        const ScaledPlacement place =
+            scaledPlacement(g_devOffset[kSlotBrake][kStyleAmg2], scale);
         const float lampX = anchor.x + w * 0.610f + place.x;
         const float lampY = anchor.y + hImg * 0.340f + place.y;
         const float lampH = 0.0230f * scale * place.size;
@@ -808,7 +826,8 @@ void drawAmg2Hud() {
         const bool flash = lampFlashOn(nowMs);
         const uint32_t colour =
             assistTagColour(tag, flash, kLampOffColourBright);
-        const Placement& offset = lampOffsetFor(name, kStyleAmg2);
+        const ScaledPlacement offset =
+            scaledPlacement(lampOffsetFor(name, kStyleAmg2), scale);
         drawStyledText(label, anchor.x + w * atX + offset.x,
                        anchor.y + hImg * 0.150f + offset.y,
                        0.0112f * scale * offset.size, colour, 1, 3);
@@ -819,7 +838,7 @@ void drawAmg2Hud() {
                g_scCutting.load(std::memory_order_relaxed), 0.468f);
     // Check-engine lamp on the screen, right of the SC tag.
     drawEngineLampFor(kStyleAmg2, anchor.x + w * 0.600f,
-                      anchor.y + hImg * 0.146f, hImg * 0.048f, false);
+                      anchor.y + hImg * 0.146f, hImg * 0.048f, false, scale);
 }
 
 
@@ -853,7 +872,8 @@ void drawAudiHud() {
 
     // The arc has its own placement (needle 1, because a needle slot is a hub plus
     // a length): x/y move the hub, size scales the radius, rot turns the sweep.
-    const Placement& arcPlace = g_devOffset[kSlotNeedle1][kStyleAudi];
+    const ScaledPlacement arcPlace =
+        scaledPlacement(g_devOffset[kSlotNeedle1][kStyleAudi], scale);
     const float hubX = anchor.x + w * drivingoverhaul::kAudiHubX + arcPlace.x;
     const float hubY =
         anchor.y + hImg * drivingoverhaul::kAudiHubY + arcPlace.y;
@@ -893,7 +913,8 @@ void drawAudiHud() {
     const float speed = metric ? speedMs * 3.6f : speedMs * 2.23694f;
     char speedText[16] = {};
     std::snprintf(speedText, sizeof(speedText), "%.0f", speed);
-    const Placement& speedPlace = g_devOffset[kSlotSpeed][kStyleAudi];
+    const ScaledPlacement speedPlace =
+        scaledPlacement(g_devOffset[kSlotSpeed][kStyleAudi], scale);
     drawStyledText(speedText, anchor.x + w * 0.470f + speedPlace.x,
                    anchor.y + hImg * 0.480f + speedPlace.y,
                    0.050f * scale * speedPlace.size, 0xFFFFFFFF, 1, 3);
@@ -911,7 +932,8 @@ void drawAudiHud() {
     char gearText[8] = {};
     gearLabel(mode, engaged, first, engaged >= 0 && first >= 0,
               GearFormat::DriveMode, gearText, sizeof(gearText));
-    const Placement& gearPlace = g_devOffset[kSlotGear][kStyleAudi];
+    const ScaledPlacement gearPlace =
+        scaledPlacement(g_devOffset[kSlotGear][kStyleAudi], scale);
     drawStyledText(gearText, anchor.x + w * 0.470f + gearPlace.x,
                    anchor.y + hImg * 0.630f + gearPlace.y,
                    0.0150f * scale * gearPlace.size, 0xFFC078FF, 1, 3);
@@ -921,7 +943,8 @@ void drawAudiHud() {
     const float fuelLevel = g_fuelLevel.load(std::memory_order_relaxed);
     if (fuelLevel >= 0.0f) {
         const float level = clampValue(fuelLevel, 0.0f, 1.0f);
-        const Placement& fuelPlace = g_devOffset[kSlotFuel][kStyleAudi];
+        const ScaledPlacement fuelPlace =
+            scaledPlacement(g_devOffset[kSlotFuel][kStyleAudi], scale);
         const float fuelStart =
             drivingoverhaul::kAudiFuelEmptyDeg + fuelPlace.rot;
         const float fuelDeg = fuelStart + (drivingoverhaul::kAudiFuelFullDeg -
@@ -937,7 +960,8 @@ void drawAudiHud() {
     // Clock in the small LCD at the right, where the artwork prints the trip.
     char clockText[16] = {};
     formatClock(clockText, sizeof(clockText));
-    const Placement& clockPlace = g_devOffset[kSlotClock][kStyleAudi];
+    const ScaledPlacement clockPlace =
+        scaledPlacement(g_devOffset[kSlotClock][kStyleAudi], scale);
     drawStyledText(clockText, anchor.x + w * 0.8720f + clockPlace.x,
                    anchor.y + hImg * 0.7280f + clockPlace.y,
                    0.0085f * scale * clockPlace.size, 0xE8ECF1FF, 1, 3);
@@ -952,22 +976,33 @@ void drawAudiHud() {
     // either one still works through its own slot.
     const float chipX = anchor.x + w * 0.1400f;
     const float chipY = anchor.y + hImg * 0.5900f;
-    constexpr float kChipStep = 0.0160f;
+    // The chip's height, edge, insets and text are constants in window fractions,
+    // so they are scaled by hand or the chips stay the same size while the cluster
+    // grows around them. The stacking step follows the same height.
+    const float uiScale = scale / kPlacementReferenceScale;
+    AssistChipMetrics chipMetrics = kTinyChipMetrics;
+    chipMetrics.height *= uiScale;
+    chipMetrics.edge *= uiScale;
+    chipMetrics.inset *= uiScale;
+    chipMetrics.textTop *= uiScale;
+    chipMetrics.textSize *= uiScale;
+    const float chipStep = kTinyChipMetrics.height * 1.25f * uiScale;
     auto assistChip = [&](const char* name, int assistMode, bool cutting,
                           float baseY) {
-        const Placement& lamp = lampOffsetFor(name, kStyleAudi);
+        const ScaledPlacement lamp =
+            scaledPlacement(lampOffsetFor(name, kStyleAudi), scale);
         drawAssistChip(name, assistMode, chipX + lamp.x, baseY + lamp.y,
-                       w * 0.0300f * lamp.size, cutting, kTinyChipMetrics);
+                       w * 0.0300f * lamp.size, cutting, chipMetrics);
     };
     assistChip("SC", g_scMode.load(std::memory_order_relaxed),
-               g_scCutting.load(std::memory_order_relaxed), chipY - kChipStep);
+               g_scCutting.load(std::memory_order_relaxed), chipY - chipStep);
     assistChip("TC", g_tcMode.load(std::memory_order_relaxed),
                g_tcCutting.load(std::memory_order_relaxed), chipY);
 
     // Check-engine light in the TPMS panel: it is the one empty LCD on the face,
     // and a warning that appears only when the engine is damaged belongs there.
     drawEngineLampFor(kStyleAudi, anchor.x + w * 0.1450f,
-                      anchor.y + hImg * 0.4300f, w * 0.0180f * scale, false);
+                      anchor.y + hImg * 0.4300f, w * 0.0180f, false, scale);
 }
 
 // One draw function per style, indexed by the style constant, so the menu's
@@ -1096,7 +1131,8 @@ void drawBarHud() {
              0.006f, 0x35D07FFF);
     // Check-engine lamp in the panel's bottom-right corner, clear of the chips
     // and the gear row.
-    drawEngineLampFor(kStyleBar, x + w - 0.032f, y + h - 0.022f, 0.011f, false);
+    drawEngineLampFor(kStyleBar, x + w - 0.032f, y + h - 0.022f, 0.011f, false,
+                      1.0f);
 }
 
 const HudStyleDraw kStyleDraws[] = {

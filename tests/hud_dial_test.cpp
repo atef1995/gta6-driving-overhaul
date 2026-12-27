@@ -156,13 +156,16 @@ int main() {
     {
         const Placement tuned{0.050f, -0.020f, 1.40f, -34.5f};
 
-        const ScaledPlacement same = scaledPlacement(tuned, 1.0f);
+        // 0.75 is the menu default and the size every offset was tuned at, so it
+        // is the reference: nothing may move there.
+        CHECK(near(kPlacementReferenceScale, 0.75f));
+        const ScaledPlacement same = scaledPlacement(tuned, 0.75f);
         CHECK(near(same.x, 0.050f));
         CHECK(near(same.y, -0.020f));
         CHECK(near(same.size, 1.40f));
         CHECK(near(same.rot, -34.5f));
 
-        const ScaledPlacement bigger = scaledPlacement(tuned, 2.0f);
+        const ScaledPlacement bigger = scaledPlacement(tuned, 1.50f);
         CHECK(near(bigger.x, 0.100f));
         CHECK(near(bigger.y, -0.040f));
         // Size multiplies an already scaled length and rot is degrees: neither may
@@ -170,12 +173,13 @@ int main() {
         CHECK(near(bigger.size, 1.40f));
         CHECK(near(bigger.rot, -34.5f));
 
-        CHECK(near(scaledPlacement(tuned, 0.5f).x, 0.025f));
+        CHECK(near(scaledPlacement(tuned, 0.375f).x, 0.025f));
 
         // A zero or negative scale (a corrupt INI) must not collapse the offsets
         // onto the anchor or mirror them.
-        CHECK(near(scaledPlacement(tuned, 0.0f).x, 0.050f * 0.05f));
-        CHECK(near(scaledPlacement(tuned, -1.0f).x, 0.050f * 0.05f));
+        const float floorOffset = 0.050f * (0.05f / kPlacementReferenceScale);
+        CHECK(near(scaledPlacement(tuned, 0.0f).x, floorOffset));
+        CHECK(near(scaledPlacement(tuned, -1.0f).x, floorOffset));
     }
 
     return failures == 0 ? 0 : 1;
