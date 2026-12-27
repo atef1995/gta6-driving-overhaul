@@ -242,7 +242,7 @@ int needleCountForStyle(int style) {
 
 bool styleDrawsAssistLamps(int style) {
     return style == kStyleImage || style == kStyleCluster ||
-           style == kStyleTwin || style == kStyleAmg2;
+           style == kStyleTwin || style == kStyleAmg2 || style == kStyleAudi;
 }
 
 }  // namespace drivingoverhaul
