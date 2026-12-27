@@ -140,5 +140,17 @@ int main() {
     CHECK(!drivingoverhaul::padMenuEditAllowed(false));
     CHECK(drivingoverhaul::padMenuEditAllowed(true));
 
+    // RS is where the game puts look-back, and it only belongs to us while our
+    // own script camera is the one rendering.
+    CHECK(drivingoverhaul::kPadButtonHoodLookBack == 2);
+    CHECK(std::strcmp(padButtonName(drivingoverhaul::kPadButtonHoodLookBack),
+                      "RS") == 0);
+    CHECK(padButtonDown(0x0080, drivingoverhaul::kPadButtonHoodLookBack));
+    CHECK(!padButtonDown(0x0040, drivingoverhaul::kPadButtonHoodLookBack));
+    CHECK(drivingoverhaul::padLookBackAllowed(true, false, true));
+    CHECK(!drivingoverhaul::padLookBackAllowed(false, false, true));
+    CHECK(!drivingoverhaul::padLookBackAllowed(true, true, true));
+    CHECK(!drivingoverhaul::padLookBackAllowed(true, false, false));
+
     return failures == 0 ? 0 : 1;
 }

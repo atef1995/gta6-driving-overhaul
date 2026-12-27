@@ -44,6 +44,19 @@ inline constexpr int kPadButtonMenuDown = 9;      // D-pad down
 inline constexpr int kPadButtonMenuLeft = 11;     // D-pad left
 inline constexpr int kPadButtonMenuRight = 8;     // D-pad right
 
+// Hold to look back from the hood camera. RS is the right stick click: it is not
+// one of the buttons ViceHook lets a plugin take from the game (only PAD_NAV is
+// blockable), so it is read, not blocked - and it needs no menu modifier because
+// it only acts while our own script camera is rendering, when the game's own
+// look-back is not on screen anyway.
+inline constexpr int kPadButtonHoodLookBack = 2;  // RS
+
+// Look-back needs the hood camera live first; otherwise RS belongs to the game.
+inline bool padLookBackAllowed(bool seatedInVehicle, bool menuOpen,
+                               bool hoodCamActive) {
+    return seatedInVehicle && !menuOpen && hoodCamActive;
+}
+
 // What the pad is allowed to do, decided once per frame and shared by the two
 // pad handlers in plugin.cpp. On foot the mod listens to exactly one gesture:
 // the menu open/close combo. Everything else is dropped, so a d-pad press while
