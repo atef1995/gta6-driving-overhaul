@@ -1,5 +1,6 @@
 #include "hood_camera.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -12,6 +13,10 @@ static int failures = 0;
             ++failures;                                                        \
         }                                                                      \
     } while (0)
+
+static bool near(float a, float b, float tolerance = 0.001f) {
+    return std::fabs(a - b) <= tolerance;
+}
 
 using drivingoverhaul::HoodBoneSample;
 
@@ -102,31 +107,42 @@ int main() {
     CHECK(choose(rearEngined, 0) == -1);
 
     // Holding RS turns the view around: the yaw gains half a turn, pitch and
-    // roll are carried over untouched, and the result is kept inside 0..360 so a
-    // logged or compared angle is the same number twice.
+    // roll are carried over untouched. Rotations here are RADIANS - GTA's
+    // GET_ENTITY_ROTATION and SET_CAM_ROT both are, with order 2 = YXZ - so the
+    // half turn is pi and a full turn is 2*pi. Treating them as degrees put the
+    // camera on the car's flank.
     {
-        const Vector3 forwardRot{1.0f, 2.0f, 30.0f};
+        const Vector3 forwardRot{0.05f, 0.02f, 0.5235988f};  // yaw 30 degrees
         const auto ahead = drivingoverhaul::hoodCamRotation(forwardRot, false);
-        CHECK(ahead.pitch == 1.0f);
-        CHECK(ahead.roll == 2.0f);
-        CHECK(ahead.yaw == 30.0f);
+        CHECK(near(ahead.pitch, 0.05f));
+        CHECK(near(ahead.roll, 0.02f));
+        CHECK(near(ahead.yaw, 0.5235988f));
 
         const auto back = drivingoverhaul::hoodCamRotation(forwardRot, true);
-        CHECK(back.pitch == 1.0f);
-        CHECK(back.roll == 2.0f);
-        CHECK(back.yaw == 210.0f);
+        CHECK(near(back.pitch, 0.05f));
+        CHECK(near(back.roll, 0.02f));
+        CHECK(near(back.yaw, 3.6651914f));  // 210 degrees
 
-        // 300 + 180 wraps past 360, and a negative yaw wraps the other way
+        // A yaw near a full turn wraps, and a negative yaw wraps the other way,
         // whether or not the look-back is held.
-        CHECK(
-            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, 300.0f}, true)
-                .yaw == 120.0f);
-        CHECK(
-            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, true)
-                .yaw == 170.0f);
-        CHECK(
-            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, -10.0f}, false)
-                .yaw == 350.0f);
+        CHECK(near(drivingoverhaul::hoodCamRotation(
+                       Vector3{0.0f, 0.0f, 5.2359877f}, true)
+                       .yaw,
+                   2.0943951f, 0.0001f));  // 300 + 180 = 480 -> 120 degrees
+        CHECK(near(drivingoverhaul::hoodCamRotation(
+                       Vector3{0.0f, 0.0f, -0.1745329f}, true)
+                       .yaw,
+                   2.9670597f, 0.0001f));  // -10 + 180 = 170 degrees
+        CHECK(near(drivingoverhaul::hoodCamRotation(
+                       Vector3{0.0f, 0.0f, -0.1745329f}, false)
+                       .yaw,
+                   6.1086524f, 0.0001f));  // -10 -> 350 degrees
+        // A yaw just under a full turn must stay where it is, not be wrapped as
+        // though it were degrees (6.1 radians is 349.5 degrees, not 6.1).
+        CHECK(near(
+            drivingoverhaul::hoodCamRotation(Vector3{0.0f, 0.0f, 6.1f}, false)
+                .yaw,
+            6.1f));
     }
 
     return failures == 0 ? 0 : 1;

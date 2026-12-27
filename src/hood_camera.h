@@ -79,17 +79,24 @@ struct HoodCamRotation {
     float yaw;    // GTA rotation z
 };
 
+// A full turn, and half of one, in the unit GTA uses for rotations: RADIANS.
+// GET_ENTITY_ROTATION returns radians and SET_CAM_ROT takes them, with rotation
+// order 2 = YXZ, so nothing in this file is ever in degrees.
+inline constexpr float kHoodFullTurn = 6.283185307179586f;
+inline constexpr float kHoodHalfTurn = 3.141592653589793f;
+
 // Half a turn added to the car's yaw while the look-back is held. The turn is
 // exactly 180 degrees about the world up axis, so the car's pitch and roll carry
-// over unchanged and the horizon stays as level as it is looking forward.
+// over unchanged and the horizon stays as level as it is looking forward. The
+// result is wrapped into one turn so a logged or compared angle is one number.
 inline HoodCamRotation hoodCamRotation(const Vector3& vehicleRotation,
                                        bool lookBack) {
     HoodCamRotation out{vehicleRotation.x, vehicleRotation.y,
-                        vehicleRotation.z + (lookBack ? 180.0f : 0.0f)};
-    while (out.yaw >= 360.0f)
-        out.yaw -= 360.0f;
+                        vehicleRotation.z + (lookBack ? kHoodHalfTurn : 0.0f)};
+    while (out.yaw >= kHoodFullTurn)
+        out.yaw -= kHoodFullTurn;
     while (out.yaw < 0.0f)
-        out.yaw += 360.0f;
+        out.yaw += kHoodFullTurn;
     return out;
 }
 
