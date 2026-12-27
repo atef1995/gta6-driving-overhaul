@@ -219,5 +219,40 @@ int main() {
         CHECK(near(wrapped.yaw, 6.0f + 0.5f - 6.2831855f, 0.001f));
     }
 
+    // Easing the pan: the look follows the stick quickly, but letting go drifts
+    // back to centre instead of snapping there.
+    {
+        // Pushing out: one 16 ms frame moves a useful part of the way.
+        const float out = drivingoverhaul::hoodCamPanStep(0.0f, 1.0f, 0.016f);
+        CHECK(out > 0.15f && out < 1.0f);
+
+        // Releasing is much slower for the same frame.
+        const float back = drivingoverhaul::hoodCamPanStep(1.0f, 0.0f, 0.016f);
+        CHECK(back < 0.99f && back > 0.90f);
+        CHECK((1.0f - back) < out);
+
+        // A held target converges: repeated frames arrive, and it settles exactly
+        // on the target rather than asymptoting forever.
+        float yaw = 1.0f;
+        for (int frame = 0; frame < 180; ++frame)
+            yaw = drivingoverhaul::hoodCamPanStep(yaw, 0.0f, 0.016f);
+        CHECK(yaw == 0.0f);
+
+        // No overshoot in either direction.
+        float rising = 0.0f;
+        for (int frame = 0; frame < 60; ++frame) {
+            const float next =
+                drivingoverhaul::hoodCamPanStep(rising, 1.0f, 0.016f);
+            CHECK(next >= rising && next <= 1.0f);
+            rising = next;
+        }
+        CHECK(near(rising, 1.0f, 0.001f));
+
+        // A zero-length frame must not jump, and a huge one must not explode.
+        CHECK(near(drivingoverhaul::hoodCamPanStep(0.5f, 0.0f, 0.0f), 0.5f));
+        const float huge = drivingoverhaul::hoodCamPanStep(0.5f, 0.0f, 5.0f);
+        CHECK(huge >= 0.0f && huge <= 0.5f);
+    }
+
     return failures == 0 ? 0 : 1;
 }

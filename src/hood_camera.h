@@ -132,6 +132,28 @@ inline float hoodCamStickYaw(short stickX) {
     return (raw < 0.0f ? -1.0f : 1.0f) * scale * kHoodStickYawLimit;
 }
 
+// How fast the free look follows the stick, and how fast it drifts back when the
+// stick is released. Following the thumb has to feel immediate; centring has to
+// not, or the view snaps back the moment the stick passes through the middle.
+inline constexpr float kHoodPanAttackSeconds = 0.05f;
+inline constexpr float kHoodPanReleaseSeconds = 0.35f;
+
+// One frame of the pan easing: exponential approach, quick when the stick asks
+// for more turn than the view has, slow when it is letting go. Snaps to the target
+// once the remainder is a rounding error so it settles instead of creeping.
+inline float hoodCamPanStep(float current, float target, float dtSeconds) {
+    if (dtSeconds > 0.10f)
+        dtSeconds = 0.10f;  // a stalled fiber must not teleport the view
+    if (!(dtSeconds > 0.0f))
+        return current;
+
+    const float outward = std::fabs(target) > std::fabs(current);
+    const float tau = outward ? kHoodPanAttackSeconds : kHoodPanReleaseSeconds;
+    const float alpha = 1.0f - std::exp(-dtSeconds / tau);
+    const float next = current + (target - current) * alpha;
+    return std::fabs(target - next) < 0.005f ? target : next;
+}
+
 // Half a turn added to the car's yaw while the look-back is held, plus the free
 // look the stick asks for. The turn is exactly 180 degrees about the world up
 // axis, so the car's pitch and roll carry over unchanged and the horizon stays as

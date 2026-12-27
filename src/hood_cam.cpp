@@ -17,9 +17,16 @@ std::atomic<bool> g_hoodCamRequest{false};
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 
+// The pan actually on screen: the stick sets a target every frame and this eases
+// toward it, so releasing the stick drifts the view back instead of snapping it.
+static float panYaw = 0.0f;
+static unsigned long long panLastMs = 0;
+
 namespace drivingoverhaul {
 
 void stopHoodCam() {
+    panYaw = 0.0f;
+    panLastMs = 0;
     if (g_hoodCam >= 0) {
         CAM::SET_CAM_ACTIVE(g_hoodCam, FALSE);
         CAM::DESTROY_CAM(g_hoodCam, FALSE);
@@ -181,15 +188,21 @@ void keepHoodCam(Entity vehicle, bool seated) {
 
 // Per-frame follow. A bone's world position does not follow the car's rotation,
 // so both position and rotation are written every tick while the camera is live.
-void updateHoodCam(Entity vehicle, bool lookBack, float yawOffset) {
+void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     if (g_hoodCam < 0 || !g_hoodCamActive)
         return;
     if (!(g_hoodCamVehicle == vehicle) || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return;
+    const unsigned long long now = GetTickCount64();
+    const float dt =
+        panLastMs == 0 ? 0.016f : static_cast<float>(now - panLastMs) / 1000.0f;
+    panLastMs = now;
+    panYaw = drivingoverhaul::hoodCamPanStep(panYaw, yawTarget, dt);
+
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle, lookBack), FALSE);
     const drivingoverhaul::HoodCamRotation rotation =
         drivingoverhaul::hoodCamRotation(
-            ENTITY::GET_ENTITY_ROTATION(vehicle, 2), lookBack, yawOffset);
+            ENTITY::GET_ENTITY_ROTATION(vehicle, 2), lookBack, panYaw);
     CAM::SET_CAM_ROT(g_hoodCam,
                      Vector3{rotation.pitch, rotation.roll, rotation.yaw}, 2,
                      FALSE);

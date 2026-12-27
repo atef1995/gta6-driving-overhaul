@@ -17,9 +17,10 @@ void keepHoodCam(Entity vehicle, bool seated);
 
 // Update position and rotation while the camera is live. Must run on the script
 // fiber, like every other native. `lookBack` turns the view a half turn about the
-// car's up axis and mounts it on the rear lid; `yawOffset` is the free look the
-// right stick asks for, in radians.
-void updateHoodCam(Entity vehicle, bool lookBack, float yawOffset);
+// car's up axis and mounts it on the rear lid; `yawTarget` is the free look the
+// right stick asks for this frame, in radians, which the camera eases toward
+// instead of snapping to.
+void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget);
 
 }  // namespace drivingoverhaul
 
