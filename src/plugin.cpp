@@ -407,6 +407,7 @@ void scriptMain() {
             g_coolantC.store(-1000.0f, std::memory_order_relaxed);
             g_indicatorLeft.store(false, std::memory_order_relaxed);
             g_indicatorRight.store(false, std::memory_order_relaxed);
+            g_engineDamaged.store(false, std::memory_order_relaxed);
         }
 
         float speed = 0.0f;
@@ -418,6 +419,12 @@ void scriptMain() {
             speed = ENTITY::GET_ENTITY_SPEED(vehicle);
             g_telemetryModel.store(ENTITY::GET_ENTITY_MODEL(vehicle),
                                    std::memory_order_relaxed);
+            // Check-engine light: the game reports 0..1000, and a failed read
+            // comes back as 0, so a missing vehicle is the only zero we see here.
+            g_engineDamaged.store(
+                drivingoverhaul::engineWarnOn(
+                    VEHICLE::GET_VEHICLE_ENGINE_HEALTH(vehicle)),
+                std::memory_order_relaxed);
 
             const Vector3 velocity = speedVector(vehicle);
             const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);

@@ -184,6 +184,9 @@ void drawGaugeHud() {
                            : 0xFF8C00FF,
                        1, 3);
     }
+    // Check-engine lamp between the two chips: it belongs with the warning
+    // lights, not floating on its own.
+    drawEngineLampFor(kStyleGauge, x + 0.050f, y + h - 0.023f, 0.013f);
 }
 
 // The picture dial: artwork supplies the scale, ticks and numbers, so the plugin
@@ -297,6 +300,8 @@ void drawImageGauge() {
                      : 0xFF8C00FF,
                  1);
     }
+    // Check-engine lamp in the LCD, right of the SC tag, on the same baseline.
+    drawEngineLampFor(kStyleImage, x + w * 0.750f, lcdY + 0.0016f, 0.0085f);
 }
 
 // Wide cluster artwork: two big dials, two small ones, the indicator arrows and
@@ -431,6 +436,9 @@ void drawClusterHud() {
                 g_tcCutting.load(std::memory_order_relaxed), 0.420f);
     assistLabel("SC", g_scMode.load(std::memory_order_relaxed),
                 g_scCutting.load(std::memory_order_relaxed), 0.520f);
+    // Check-engine lamp on the strip, right of the SC tag.
+    drawEngineLampFor(kStyleCluster, x + w * 0.620f, y + hImg * 0.872f,
+                      hImg * 0.030f);
 }
 
 // Twin style: the M5 speedometer and a single tacho side by side. The tacho's own
@@ -549,6 +557,9 @@ void drawTwinHud() {
             g_tcCutting.load(std::memory_order_relaxed), 0.545f);
     lcdLamp("SC", g_scMode.load(std::memory_order_relaxed),
             g_scCutting.load(std::memory_order_relaxed), 0.655f);
+    // Check-engine lamp in the left LCD, right of the SC tag.
+    drawEngineLampFor(kStyleTwin, leftX + dialW * 0.750f, lcdY + 0.0016f,
+                      0.0085f * scale);
 }
 
 // The AMG pair: one picture with a 330 km/h speedometer on the left and a 0-8
@@ -620,6 +631,10 @@ void drawAmgHud() {
     drawStyledText(gearText, anchor.x + w * 0.7607f + gearSlot.x,
                    anchor.y + hImg * 0.6000f + gearSlot.y,
                    0.028f * scale * gearSlot.size, 0xFFC078FF, 1, 3);
+    // The AMG artwork has no lamp row: the light sits on the speedo face above
+    // the printed fuel bar, where nothing else is printed.
+    drawEngineLampFor(kStyleAmg, anchor.x + w * 0.120f,
+                      anchor.y + hImg * 0.700f, w * 0.055f);
 }
 
 // The AMG2 cluster: the same two dials as AMG, but this artwork prints a gear
@@ -793,6 +808,9 @@ void drawAmg2Hud() {
                g_tcCutting.load(std::memory_order_relaxed), 0.408f);
     screenLamp("SC", g_scMode.load(std::memory_order_relaxed),
                g_scCutting.load(std::memory_order_relaxed), 0.468f);
+    // Check-engine lamp on the screen, right of the SC tag.
+    drawEngineLampFor(kStyleAmg2, anchor.x + w * 0.600f,
+                      anchor.y + hImg * 0.146f, hImg * 0.048f);
 }
 
 // One draw function per style, indexed by the style constant, so the menu's
@@ -919,6 +937,9 @@ void drawBarHud() {
              0x000000FF);
     drawRect(throttleX + 0.001f, barY + 0.021f, (throttleW - 0.002f) * throttle,
              0.006f, 0x35D07FFF);
+    // Check-engine lamp in the panel's bottom-right corner, clear of the chips
+    // and the gear row.
+    drawEngineLampFor(kStyleBar, x + w - 0.032f, y + h - 0.022f, 0.011f);
 }
 
 const HudStyleDraw kStyleDraws[] = {

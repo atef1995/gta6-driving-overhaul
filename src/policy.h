@@ -50,4 +50,20 @@ inline bool shouldHoldGear(const ShiftInput& in,
     return in.rpmShare < target;
 }
 
+// --- Check-engine light ----------------------------------------------------
+// The game hands back engine health on a 0..1000 scale: a new car reads 1000,
+// a shot-up one a few hundred, and 0 or below means the engine is dead. The
+// light comes on once 15% of the engine is gone, which is late enough that a
+// scratchy paint job does not leave it lit for a whole session.
+inline constexpr float kEngineHealthFull = 1000.0f;
+inline constexpr float kEngineWarnShare = 0.85f;
+
+inline bool engineWarnOn(float health) {
+    // A failed read arrives as NaN; a warning light stuck on because a native
+    // returned nothing is worse than a warning light that misses a frame.
+    if (!(health == health))
+        return false;
+    return health < kEngineHealthFull * kEngineWarnShare;
+}
+
 }  // namespace drivingoverhaul

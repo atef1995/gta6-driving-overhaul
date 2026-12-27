@@ -46,5 +46,21 @@ int main() {
     CHECK(drivingoverhaul::shouldHoldGear(input(1, 1, 0.50f, 0.80f, false),
                                           firstGear));
 
+    // The check-engine light: a healthy engine is 1000, so anything under 85% of
+    // that has taken real damage. A dead engine (0 or below) and a reading that
+    // did not arrive (NaN) are handled explicitly - the light must not blink on
+    // because a native returned nothing.
+    CHECK(!drivingoverhaul::engineWarnOn(1000.0f));
+    CHECK(!drivingoverhaul::engineWarnOn(999.5f));
+    CHECK(!drivingoverhaul::engineWarnOn(860.0f));
+    CHECK(drivingoverhaul::engineWarnOn(840.0f));
+    CHECK(drivingoverhaul::engineWarnOn(600.0f));
+    CHECK(drivingoverhaul::engineWarnOn(0.0f));
+    CHECK(drivingoverhaul::engineWarnOn(-5.0f));
+    CHECK(!drivingoverhaul::engineWarnOn(std::nanf("")));
+    // The threshold is a named share, so a tune is one constant.
+    CHECK(drivingoverhaul::engineWarnOn(999.0f * 0.84f));
+    CHECK(!drivingoverhaul::engineWarnOn(999.0f * 0.87f));
+
     return failures == 0 ? 0 : 1;
 }

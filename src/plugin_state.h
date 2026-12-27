@@ -19,6 +19,8 @@ extern std::atomic<bool> g_inVehicle;
 extern std::atomic<bool> g_tcCutting;
 extern std::atomic<bool> g_scCutting;
 extern std::atomic<bool> g_handbrakeOn;
+// Set when the engine has taken damage, for the check-engine light.
+extern std::atomic<bool> g_engineDamaged;
 extern std::atomic<int> g_launchState;
 extern std::atomic<int> g_tcMode;
 extern std::atomic<int> g_scMode;

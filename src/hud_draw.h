@@ -50,6 +50,12 @@ void drawTinyChip(const char* name, int mode, float x, float y, float w,
 void logStyleState(const char* style, int texture, int engaged, int first,
                    float speedMs, float rpm);
 
+// The check-engine light: the familiar block-with-a-carburettor silhouette, in
+// amber, drawn where the style keeps its lamps. Nothing is drawn while the engine
+// is healthy, so the panel does not grow a dead icon. `height` is the glyph's
+// height in window fractions; `style` picks the dev-mode placement.
+void drawEngineLampFor(int style, float baseX, float baseY, float height);
+
 // Needle instrument drawn with ViceHook's polygon call: a tapered blade with a
 // glow pass, a painted counterweight tail, and the instrument cap over the pivot.
 // Every picture style goes through these three so they cannot drift apart.

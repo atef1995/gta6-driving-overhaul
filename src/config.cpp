@@ -66,8 +66,8 @@ void applyDevPlacementDefaults() {
 // Which readout the dev-mode editor moves is kEditTc..kEditCount in hud_layout.h.
 const char* devSlotName(int slot) {
     static const char* const kNames[kSlotCount] = {
-        "tc", "sc",      "gear",    "clock",   "speed",
-        "p",  "needle1", "needle2", "needle3", "fuel"};
+        "tc",      "sc",      "gear",    "clock", "speed", "p",
+        "needle1", "needle2", "needle3", "fuel",  "engine"};
     return slot >= 0 && slot < kSlotCount ? kNames[slot] : "tc";
 }
 

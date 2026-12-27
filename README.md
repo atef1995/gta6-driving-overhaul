@@ -202,6 +202,7 @@ Each key changes the offset by 0.01 m and saves immediately to
 
 The same overlay places every readout the picture styles draw for you: the **TC**
 and **SC** warning lights (M5 dial, BMW M5 cluster, M5 twin, AMG cluster), the
+**check-engine light** that comes on when the engine has taken damage, the
 gear field (AMG dial, AMG cluster), the **clock** (BMW M5 cluster, M5 twin, AMG
 cluster), the **digital speed**, **P** brake lamp and **fuel bar** (AMG cluster)
 and every **needle** (M5 dial 1, BMW M5 cluster 3, the others 2). Press `T`

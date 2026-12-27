@@ -34,7 +34,9 @@ constexpr int kSlotNeedle2 = 7;
 constexpr int kSlotNeedle3 = 8;
 // The printed fuel bar on the AMG speedo (x/y move its centre, size its radius).
 constexpr int kSlotFuel = 9;
-constexpr int kSlotCount = 10;
+// The check-engine warning light, drawn on every style that has lamps.
+constexpr int kSlotEngine = 10;
+constexpr int kSlotCount = 11;
 
 // Drive-mode selectors as they are persisted and held in g_mode.
 constexpr int kModeNormal = 0;
@@ -64,7 +66,8 @@ constexpr int kEditNeedle1 = 6;
 constexpr int kEditNeedle2 = 7;
 constexpr int kEditNeedle3 = 8;
 constexpr int kEditFuel = 9;
-constexpr int kEditCount = 10;
+constexpr int kEditEngine = 10;
+constexpr int kEditCount = 11;
 
 // The live placements, owned by the plugin and persisted through the settings
 // table's dev_<slot>_<axis>_<style> keys.

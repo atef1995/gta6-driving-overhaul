@@ -1,7 +1,9 @@
 #include "hud_draw.h"
 
 #include "hud_dial.h"
+#include "hud_layout.h"
 #include "hud_text.h"
+#include "plugin_state.h"
 #include "natives.h"  // drawText/drawRect/createTexture/logLine
 
 #include <cmath>
@@ -109,6 +111,35 @@ void logStyleState(const char* style, int texture, int engaged, int first,
 // Orange needle with a soft glow and a short tail, the way the reference dial
 // draws it: a rod of near-constant width that tapers only at the tip, over a dim
 // wider pass that reads as glow.
+// The check-engine light. The silhouette is the one every dashboard uses: a
+// rectangular block with a raised head on top, an exhaust stub out of the left
+// side and two feet under it. Drawn from five rectangles because the overlay has
+// no sprite path for a glyph this size, and a texture per lamp would mean another
+// file beside the .asi for something a handful of rects can say.
+void drawEngineLampFor(int style, float baseX, float baseY, float height) {
+    if (!g_engineDamaged.load(std::memory_order_relaxed))
+        return;
+
+    const Placement& place = g_devOffset[kSlotEngine][style];
+    const float h = height * place.size;
+    const float x = baseX + place.x;
+    const float y = baseY + place.y;
+    // Amber, like a real check-engine lamp; it does not blink, because a fault
+    // that blinks reads as a countdown rather than a state.
+    const std::uint32_t amber = 0xFFB020FF;
+
+    // Block, then the details that make it read as an engine rather than a
+    // box: a raised head left of centre with a spark-plug stub above it, the
+    // exhaust out of the left side, a sump flange under the block and the
+    // transmission housing stepping out on the right.
+    drawRect(x + h * 0.10f, y + h * 0.42f, h * 0.78f, h * 0.40f, amber);
+    drawRect(x + h * 0.26f, y + h * 0.20f, h * 0.26f, h * 0.24f, amber);
+    drawRect(x + h * 0.30f, y + h * 0.09f, h * 0.09f, h * 0.12f, amber);
+    drawRect(x - h * 0.04f, y + h * 0.52f, h * 0.15f, h * 0.14f, amber);
+    drawRect(x + h * 0.16f, y + h * 0.80f, h * 0.56f, h * 0.09f, amber);
+    drawRect(x + h * 0.87f, y + h * 0.50f, h * 0.12f, h * 0.16f, amber);
+}
+
 void drawNeedlePoly(const DrawPolyFn poly, float hubX, float hubY, float radius,
                     float angle, float halfWidth) {
     constexpr float kAspect = kDialAspect;
