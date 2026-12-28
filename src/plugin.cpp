@@ -660,8 +660,15 @@ void scriptMain() {
             if (runStep.started)
                 launchRunGrip = g_launchGrip.load(std::memory_order_relaxed);
             if (runStep.finished) {
-                char mark[48] = {};
-                if (runStep.state.timeTo100Kph >= 0.0f)
+                const float t100 = runStep.state.timeTo100Kph;
+                const float t200 =
+                    drivingoverhaul::launchTime100To200(runStep.state);
+                char mark[96] = {};
+                if (t100 >= 0.0f && t200 >= 0.0f)
+                    std::snprintf(mark, sizeof(mark),
+                                  "0-100 km/h %.2f s, 100-200 %.2f s", t100,
+                                  t200);
+                else if (t100 >= 0.0f)
                     std::snprintf(mark, sizeof(mark), "0-100 km/h %.2f s",
                                   runStep.state.timeTo100Kph);
                 else if (runStep.state.timeTo60Kph >= 0.0f)
@@ -669,7 +676,7 @@ void scriptMain() {
                                   runStep.state.timeTo60Kph);
                 else
                     std::snprintf(mark, sizeof(mark), "no mark");
-                char text[160] = {};
+                char text[192] = {};
                 std::snprintf(text, sizeof(text),
                               "Launch grip %.2f: %s, %.0f m", launchRunGrip,
                               mark, runStep.state.distanceM);

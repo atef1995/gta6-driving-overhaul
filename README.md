@@ -130,11 +130,13 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   (default 0.60, range 0.40-0.90).
 - **Every launch is timed.** The run starts when the brake comes up and keeps
   going while you stay on the throttle, past the end of launch control, until you
-  lift or pass 130 km/h. Then a notification reports `0-100 km/h` (or `0-60` if
-  the car never got there) and the distance covered, with the grip value it used:
-  `Launch grip 0.45: 0-100 km/h 4.21 s, 84 m`. That is how two grip settings are
-  compared — same car, same road, two numbers. With the telemetry log on, the
-  same runs are in the CSV (`launch_grip` column).
+  lift or pass 210 km/h. Then a notification reports `0-100 km/h` and the rolling
+  `100-200`, with the distance covered and the grip value it used:
+  `Launch grip 0.45: 0-100 km/h 3.23 s, 100-200 8.10 s, 95 m`. The two marks
+  answer different questions — 0-100 is what the tyres gave away, 100-200 is the
+  pull once the car is rolling. That is how two settings are compared: same car,
+  same road, two numbers. With the telemetry log on, the same runs are in the CSV
+  (`launch_grip` column).
 - **Launch grip** — scales the car's own low-speed traction loss while a launch
   is armed, holding or launching, so the driven wheels bite instead of smoking
   the tyres (default 0.45, range 0.10-1.00; `Stock` writes nothing). It is the

@@ -16,6 +16,7 @@ static int failures = 0;
 int main() {
     using drivingoverhaul::LaunchRunState;
     using drivingoverhaul::LaunchRunStep;
+    using drivingoverhaul::launchTime100To200;
     using drivingoverhaul::updateLaunchRun;
 
     // Nothing happens until the launch starts, and an idle frame never reports
@@ -46,49 +47,69 @@ int main() {
     step = updateLaunchRun(run, true, true, 28.0f, 5000);
     run = step.state;
     CHECK(std::fabs(run.timeTo100Kph - 3.0f) < 1e-4f);
+    CHECK(launchTime100To200(run) < 0.0f);  // no 200 km/h yet
     step = updateLaunchRun(run, true, true, 30.0f, 5500);
     run = step.state;
     CHECK(std::fabs(run.timeTo100Kph - 3.0f) < 1e-4f);
 
-    // Past 130 km/h the run ends with its numbers intact.
-    step = updateLaunchRun(run, true, true, 37.0f, 6000);
+    // 200 km/h (55.56 m/s) at 11.0 s: the rolling 100-200 is the difference,
+    // not the time from the start.
+    step = updateLaunchRun(run, false, true, 56.0f, 13000);
+    run = step.state;
+    CHECK(std::fabs(run.timeTo200Kph - 11.0f) < 1e-4f);
+    CHECK(std::fabs(launchTime100To200(run) - 8.0f) < 1e-4f);
+    CHECK(!step.finished);
+
+    // Past 210 km/h the run ends with its numbers intact.
+    step = updateLaunchRun(run, false, true, 59.0f, 14000);
     CHECK(step.finished);
     CHECK(!step.state.active);
     CHECK(std::fabs(step.state.timeTo100Kph - 3.0f) < 1e-4f);
+    CHECK(std::fabs(launchTime100To200(step.state) - 8.0f) < 1e-4f);
 
     // The launch ends at ~58 km/h but the throttle stays down: the run keeps
     // going, which is the only way the 100 km/h mark is reachable at all.
-    step = updateLaunchRun(LaunchRunState{}, true, true, 0.0f, 7000);
+    step = updateLaunchRun(LaunchRunState{}, true, true, 0.0f, 20000);
     run = step.state;
-    step = updateLaunchRun(run, false, true, 16.0f, 7500);
+    step = updateLaunchRun(run, false, true, 16.0f, 20500);
     run = step.state;
     CHECK(!step.finished);
     CHECK(run.active);
-    step = updateLaunchRun(run, false, true, 16.7f, 7800);
+    step = updateLaunchRun(run, false, true, 16.7f, 20800);
     run = step.state;
     CHECK(std::fabs(run.timeTo60Kph - 0.8f) < 1e-4f);
-    step = updateLaunchRun(run, false, true, 28.0f, 9000);
+    step = updateLaunchRun(run, false, true, 28.0f, 22000);
     run = step.state;
     CHECK(std::fabs(run.timeTo100Kph - 2.0f) < 1e-4f);
 
-    // Lifting ends the run where it is, and a run that never reached 100 km/h
-    // keeps -1 so the caller can print the 60 km/h mark instead.
-    step = updateLaunchRun(run, false, false, 28.0f, 9500);
+    // Lifting ends the run where it is, and a run that never reached 200 km/h
+    // keeps -1 for the rolling time so the caller prints only what it has.
+    step = updateLaunchRun(run, false, false, 28.0f, 22500);
     CHECK(step.finished);
     CHECK(!step.state.active);
     CHECK(std::fabs(step.state.timeTo100Kph - 2.0f) < 1e-4f);
+    CHECK(launchTime100To200(step.state) < 0.0f);
 
     // A second launch starts clean instead of inheriting the first one's marks.
-    step = updateLaunchRun(step.state, true, true, 0.0f, 10000);
+    step = updateLaunchRun(step.state, true, true, 0.0f, 30000);
     CHECK(step.started);
     CHECK(step.state.timeTo100Kph < 0.0f);
+    CHECK(step.state.timeTo200Kph < 0.0f);
     CHECK(step.state.timeTo60Kph < 0.0f);
     CHECK(step.state.distanceM == 0.0f);
+    CHECK(launchTime100To200(step.state) < 0.0f);
 
     // Garbage speed cannot open or extend a run.
-    step = updateLaunchRun(LaunchRunState{}, true, true, NAN, 11000);
+    step = updateLaunchRun(LaunchRunState{}, true, true, NAN, 40000);
     CHECK(!step.started);
     CHECK(!step.state.active);
+
+    // The rolling time is a difference of marks, so a state with 200 km/h but
+    // no 100 km/h cannot produce one.
+    LaunchRunState half;
+    half.active = true;
+    half.timeTo200Kph = 5.0f;
+    CHECK(launchTime100To200(half) < 0.0f);
 
     return failures == 0 ? 0 : 1;
 }
