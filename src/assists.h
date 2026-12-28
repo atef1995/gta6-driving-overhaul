@@ -36,6 +36,14 @@ struct AssistConfig {
 // 0.25 s to 100 km/h and 0.55 s through 100-200 on a car with grip.
 inline constexpr float kTcTriggerCut = 0.85f;
 
+// How much torque stability control may take at full cut, and how far past the
+// slip threshold that takes. Measured at 0.35/18 deg the assist fired on 31% of
+// moving frames but trimmed only 15% of torque on average and 35% at most, which
+// is why a sliding car felt like nothing was helping. A slide is already a
+// problem, so this one may cut hard.
+inline constexpr float kStabilityMaxCut = 0.55f;
+inline constexpr float kStabilitySeverityDeg = 12.0f;
+
 struct AssistOutput {
     float powerScale;
     float stabilityCut;
@@ -156,7 +164,8 @@ computeAssists(AssistMode tc, AssistMode sc, const AssistInput& in,
         const float threshold =
             sc == AssistMode::Normal ? config.scSlipNormal : config.scSlipSport;
         if (in.slipDegrees > threshold) {
-            const float t = clamp01((in.slipDegrees - threshold) / 18.0f);
+            const float t =
+                clamp01((in.slipDegrees - threshold) / kStabilitySeverityDeg);
             out.stabilityCut = t * (sc == AssistMode::Normal ? 1.0f : 0.55f);
         }
     }

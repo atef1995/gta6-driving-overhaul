@@ -1205,7 +1205,9 @@ void scriptMain() {
 
             float targetPower = assist.powerScale;
             if (assist.stabilityCut > 0.0f) {
-                const float escPower = 1.0f - 0.35f * assist.stabilityCut;
+                const float escPower =
+                    1.0f -
+                    drivingoverhaul::kStabilityMaxCut * assist.stabilityCut;
                 if (escPower < targetPower)
                     targetPower = escPower;
             }
