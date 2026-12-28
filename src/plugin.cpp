@@ -677,9 +677,14 @@ void scriptMain() {
                 else
                     std::snprintf(mark, sizeof(mark), "no mark");
                 char text[192] = {};
-                std::snprintf(text, sizeof(text),
-                              "Launch grip %.2f: %s, %.0f m", launchRunGrip,
-                              mark, runStep.state.distanceM);
+                char gripText[16] = {};
+                // The log line carries the same two values the Log tab stores:
+                // a time without them cannot be compared with the next one.
+                std::snprintf(
+                    text, sizeof(text), "Launch grip %s @ %.2f RPM: %s, %.0f m",
+                    drivingoverhaul::runGripLabel(launchRunGrip, gripText,
+                                                  sizeof(gripText)),
+                    launchConfig.targetRpm, mark, runStep.state.distanceM);
                 logLine(text);
                 notify(text);
 
