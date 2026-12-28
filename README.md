@@ -151,11 +151,17 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
 
 **Brakes**:
 
-- **Brake strength** — 0.50-3.00 (stock 1.00) multiplies the brake input; above
-  1.00 it also bleeds speed, so the extra force is real deceleration.
-- **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves stopping
-  authority forward; past -0.35 it pulses the handbrake for rotation. Both at
-  stock values leave the car untouched.
+- **Brake strength** — 0.50-3.00 (stock 1.00) scales the car's own brake force,
+  so above 1.00 the extra stopping power is real deceleration in the game's own
+  physics rather than a speed drain. On a loader without the per-car handling
+  fields (before ViceHook 0.29.2) it falls back to multiplying the brake input
+  and bleeding velocity, and the log says which path is live.
+- **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves the car's own
+  front/rear brake split; past -0.35 it also pulses the handbrake for rotation.
+  Both at stock values leave the car untouched.
+- **Every stop is timed.** Brake from above 95 km/h and the stop is measured:
+  `Brake 110-0: 41.2 m in 2.86 s (strength 1.50, bias +0.00)`. Lifting the pedal
+  cancels the run, and the shortest stop of the session is kept on the Log tab.
 
 **Display** — the overlay and its logging:
 
@@ -207,6 +213,7 @@ before the shifts existed loads unchanged.
   **mode / TC** (drive mode and traction mode). `--` until a run reaches 100.
 - **Best 100-200** — quickest rolling pull, with its own values, because the
   run that wins this is usually not the one that wins the launch.
+- **Best 100-0** — shortest stop, with the brake strength and bias that set it.
 - **Runs** — how many launches were timed. A launch lifted before 60 km/h does
   not count.
 - **Clear runs** — forget both bests and start again (session only; the log is

@@ -76,5 +76,48 @@ int main() {
     CHECK(stoppedClock.active);
     CHECK(stoppedClock.speedScale == 1.0f);
 
+    // The pedal is reported raw so the caller can drive the native brake input
+    // with it while the extra force lives in the car's own record.
+    auto pedalOut = computeBrakeAssist(0.6f, 0.0f, 20.0f, 2.0f, 0.0f, 0.016f);
+    CHECK(pedalOut.active);
+    CHECK(near(pedalOut.pedal, 0.6f));
+    CHECK(pedalOut.brakeAmount > pedalOut.pedal);  // the fallback still scales
+
+    // The handling fields: force is the stock value times the strength, and
+    // nothing is written at stock strength or stock bias.
+    using drivingoverhaul::brakeHandling;
+    auto stockFields = brakeHandling(0.45f, 0.58f, 1.0f, 0.0f);
+    CHECK(!stockFields.active());
+
+    auto stronger = brakeHandling(0.45f, 0.58f, 1.5f, 0.0f);
+    CHECK(stronger.active());
+    CHECK(stronger.writeForce);
+    CHECK(near(stronger.brakeForce, 0.675f));
+    CHECK(!stronger.writeBias);
+
+    // A strength below stock weakens the brakes, which is a real setting too.
+    auto weaker = brakeHandling(0.45f, 0.58f, 0.5f, 0.0f);
+    CHECK(weaker.writeForce);
+    CHECK(near(weaker.brakeForce, 0.225f));
+
+    // Bias moves the split off the car's own value, one way or the other.
+    auto frontFields = brakeHandling(0.45f, 0.58f, 1.0f, 0.5f);
+    CHECK(frontFields.writeBias);
+    CHECK(!frontFields.writeForce);
+    CHECK(near(frontFields.bias, 0.73f));
+    auto rear = brakeHandling(0.45f, 0.58f, 1.0f, -0.5f);
+    CHECK(near(rear.bias, 0.43f));
+
+    // A tiny bias is not a setting change: it must not churn the record.
+    CHECK(!brakeHandling(0.45f, 0.58f, 1.0f, 0.01f).writeBias);
+
+    // Values the loader would refuse are clamped instead of written raw, and a
+    // missing stock value writes nothing at all.
+    auto clamped = brakeHandling(0.45f, 0.58f, 30.0f, 5.0f);
+    CHECK(clamped.brakeForce <= 9.99f);
+    CHECK(clamped.bias <= 0.95f);
+    auto unknown = brakeHandling(0.0f, -1.0f, 1.5f, 0.5f);
+    CHECK(!unknown.active());
+
     return failures == 0 ? 0 : 1;
 }

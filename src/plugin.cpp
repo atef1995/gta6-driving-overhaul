@@ -8,6 +8,7 @@
 #include "launch_control.h"
 #include "launch_run.h"
 #include "brakes.h"
+#include "brake_run.h"
 #include "pad_buttons.h"
 #include "slip_ratio.h"
 #include "wheel_slip.h"
@@ -418,6 +419,78 @@ void applyLaunchGrip(Entity vehicle, bool active) {
                       g_launchGripStock, target);
         logLine(message);
     }
+}
+
+// The car's own brake record: force scaled by the strength setting and, when
+// the player moves it off stock, the front/rear split. Per instance, so every
+// path that loses the car puts the model's values back, exactly like the launch
+// grip. Returns true when the fields were written, which is what tells the
+// caller the velocity bleed is not needed.
+bool applyBrakeHandling(Entity vehicle, bool braking, float strength,
+                        float bias) {
+    static Entity fieldVehicle;
+    static float stockForce = 0.0f;
+    static float stockBias = -1.0f;
+    static bool applied = false;
+
+    // Writes the model's values back to whichever car was tuned.
+    auto restore = [](Entity target) {
+        if (stockForce > 0.0f)
+            drivingoverhaul::writeVehicleHandlingField(
+                target, drivingoverhaul::kHandlingBrakeForce, stockForce);
+        if (stockBias >= 0.0f)
+            drivingoverhaul::writeVehicleHandlingField(
+                target, drivingoverhaul::kHandlingBrakeBias, stockBias);
+        applied = false;
+    };
+
+    if (!(fieldVehicle == vehicle)) {
+        if (applied && fieldVehicle.valid())
+            restore(fieldVehicle);
+        fieldVehicle = Entity{};
+        stockForce = 0.0f;
+        stockBias = -1.0f;
+    }
+
+    if (!braking || !vehicle.valid()) {
+        if (applied && fieldVehicle == vehicle)
+            restore(vehicle);
+        fieldVehicle = Entity{};
+        stockForce = 0.0f;
+        stockBias = -1.0f;
+        return false;
+    }
+
+    // The stock values are read once per car: writing first and reading after
+    // would save the tuned value as the stock one.
+    if (stockForce <= 0.0f)
+        drivingoverhaul::readVehicleHandlingField(
+            vehicle, drivingoverhaul::kHandlingBrakeForce, stockForce);
+    if (stockBias < 0.0f)
+        drivingoverhaul::readVehicleHandlingField(
+            vehicle, drivingoverhaul::kHandlingBrakeBias, stockBias);
+
+    const drivingoverhaul::BrakeHandling target =
+        drivingoverhaul::brakeHandling(stockForce, stockBias, strength, bias);
+    if (!target.active())
+        return false;
+
+    bool wrote = false;
+    if (target.writeForce)
+        wrote = drivingoverhaul::writeVehicleHandlingField(
+                    vehicle, drivingoverhaul::kHandlingBrakeForce,
+                    target.brakeForce) ||
+                wrote;
+    if (target.writeBias)
+        wrote =
+            drivingoverhaul::writeVehicleHandlingField(
+                vehicle, drivingoverhaul::kHandlingBrakeBias, target.bias) ||
+            wrote;
+    if (wrote) {
+        fieldVehicle = vehicle;
+        applied = true;
+    }
+    return wrote;
 }
 
 void scriptMain() {
@@ -1180,20 +1253,29 @@ void scriptMain() {
             const bool brakeAssistEnabled =
                 std::fabs(brakeStrength - 1.0f) >= 0.02f ||
                 std::fabs(brakeBias) >= 0.05f;
+            // Read once: the assist and the brake test both need the pedal.
+            const float brakePedal = vehicleBrake(vehicle);
             drivingoverhaul::BrakeAssistOutput brakeOut{};
             if (!launchActive && brakeAssistEnabled) {
                 brakeOut = drivingoverhaul::computeBrakeAssist(
-                    vehicleBrake(vehicle), vehicleThrottle(vehicle), speed,
-                    brakeStrength, brakeBias, dtSec);
+                    brakePedal, vehicleThrottle(vehicle), speed, brakeStrength,
+                    brakeBias, dtSec);
             }
+
+            // The extra stopping power goes into the car's own brake record, so
+            // the native brake input stays the pedal. Only a loader without
+            // those fields needs the velocity bleed.
+            const bool brakeField = applyBrakeHandling(
+                vehicle, brakeOut.active, brakeStrength, brakeBias);
 
             if (brakeOut.active) {
                 vh::invoke<void>(0xA1F1DEE0AEDBD5CFull, vehicle,
-                                 brakeOut.brakeAmount);
+                                 brakeField ? brakeOut.pedal
+                                            : brakeOut.brakeAmount);
                 g_brakeVehicle = vehicle;
                 g_brakeApplied = true;
 
-                if (brakeOut.speedScale < 0.999f) {
+                if (!brakeField && brakeOut.speedScale < 0.999f) {
                     Vector3 velocity = speedVector(vehicle);
                     // The velocity getter is unnamed in the SDK and returns a
                     // zero vector when it is missing; never write that back or
@@ -1222,6 +1304,47 @@ void scriptMain() {
                 if (g_brakeHandbrakePulsed) {
                     VEHICLE::SET_VEHICLE_HANDBRAKE(vehicle, FALSE);
                     g_brakeHandbrakePulsed = false;
+                }
+            }
+
+            // A stop from 100 km/h, timed like a launch: the number that says
+            // whether a brake setting did anything. Lifting cancels the run.
+            static drivingoverhaul::BrakeRunState brakeRun;
+            static float brakeRunStrength = 1.0f;
+            static float brakeRunBias = 0.0f;
+            {
+                const bool braking =
+                    std::isfinite(brakePedal) && brakePedal >= 0.30f;
+                const drivingoverhaul::BrakeRunStep brakeStep =
+                    drivingoverhaul::updateBrakeRun(brakeRun, braking, speed,
+                                                    GetTickCount64());
+                brakeRun = brakeStep.state;
+                if (brakeStep.started) {
+                    brakeRunStrength = brakeStrength;
+                    brakeRunBias = brakeBias;
+                }
+                if (brakeStep.finished && brakeStep.completed) {
+                    const float seconds = drivingoverhaul::brakeRunSeconds(
+                        brakeStep.state, GetTickCount64());
+                    if (seconds >= drivingoverhaul::kBrakeRunMinSeconds) {
+                        drivingoverhaul::BrakeRecord record;
+                        record.distanceM = brakeStep.state.distanceM;
+                        record.seconds = seconds;
+                        record.strength = brakeRunStrength;
+                        record.bias = brakeRunBias;
+                        const bool best =
+                            drivingoverhaul::addBrakeRun(g_runLog, record);
+                        char text[192] = {};
+                        std::snprintf(
+                            text, sizeof(text),
+                            "Brake %.0f-0: %.1f m in %.2f s (strength %.2f, "
+                            "bias %+.2f)%s",
+                            brakeStep.state.startKph, brakeStep.state.distanceM,
+                            seconds, brakeRunStrength, brakeRunBias,
+                            best ? " - best" : "");
+                        logLine(text);
+                        notify(text);
+                    }
                 }
             }
 
@@ -1256,6 +1379,8 @@ void scriptMain() {
             g_lastAssistVehicle = Entity{};
             // Leaving the car puts the stock traction loss back on it.
             applyLaunchGrip(Entity{}, false);
+            // And its stock brake force: both live in the car's own record.
+            applyBrakeHandling(Entity{}, false, 0.0f, 0.0f);
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
             g_smoothedPowerScale = 1.0f;

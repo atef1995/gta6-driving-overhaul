@@ -29,6 +29,8 @@ float wheelTraction(Entity vehicle);
 // scripted substitute. Both return false when the export or the field is
 // missing, and nothing is written then. Script thread only.
 inline constexpr std::uint32_t kHandlingLowSpeedTractionLoss = 0x320358FFu;
+inline constexpr std::uint32_t kHandlingBrakeForce = 0x16AA4AD2u;
+inline constexpr std::uint32_t kHandlingBrakeBias = 0xDE308644u;
 bool readVehicleHandlingField(Entity vehicle, std::uint32_t field, float& out);
 bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
                                float value);

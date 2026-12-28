@@ -21,6 +21,14 @@ struct RunRecord {
     int scMode = 0;
 };
 
+// A stop from 100 km/h, with the brake settings that produced it.
+struct BrakeRecord {
+    float distanceM = -1.0f;
+    float seconds = -1.0f;
+    float strength = 1.0f;
+    float bias = 0.0f;
+};
+
 // The best of each mark is kept separately: the quickest launch and the
 // quickest rolling pull are usually different runs, and picking one "best run"
 // would hide the other. `count` counts every run that produced at least one
@@ -31,6 +39,8 @@ struct RunLog {
     RunRecord best100;
     bool has100to200 = false;
     RunRecord best100to200;
+    bool hasBrake = false;
+    BrakeRecord bestBrake;
 };
 
 struct RunLogUpdate {
@@ -67,6 +77,18 @@ inline RunLogUpdate addRun(RunLog& log, const RunRecord& run) {
 
 inline void clearRunLog(RunLog& log) {
     log = RunLog{};
+}
+
+// Shortest stop wins. A stop that took less than a moment is a misread speed,
+// not a braking result, so it is refused rather than stored as a record.
+inline bool addBrakeRun(RunLog& log, const BrakeRecord& stop) {
+    if (!(stop.distanceM > 1.0f) || !(stop.seconds >= 0.4f))
+        return false;
+    if (log.hasBrake && stop.distanceM >= log.bestBrake.distanceM)
+        return false;
+    log.bestBrake = stop;
+    log.hasBrake = true;
+    return true;
 }
 
 // "Stock" for a multiplier that writes nothing, else the number, so the menu and

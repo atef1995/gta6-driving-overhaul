@@ -97,7 +97,40 @@ int main() {
     CHECK(log.count == 0);
     CHECK(!log.has100);
     CHECK(!log.has100to200);
+    CHECK(!log.hasBrake);
     CHECK(log.best100.grip == 1.0f);  // back to the struct defaults
+
+    // Brake stops: the shortest wins, and an implausible one is refused rather
+    // than stored as a record.
+    using drivingoverhaul::addBrakeRun;
+    using drivingoverhaul::BrakeRecord;
+    BrakeRecord stop;
+    stop.distanceM = 41.5f;
+    stop.seconds = 2.9f;
+    stop.strength = 1.5f;
+    stop.bias = 0.0f;
+    CHECK(addBrakeRun(log, stop));
+    CHECK(log.hasBrake);
+    CHECK(log.bestBrake.distanceM == 41.5f);
+
+    BrakeRecord worse = stop;
+    worse.distanceM = 45.0f;
+    CHECK(!addBrakeRun(log, worse));
+    CHECK(log.bestBrake.distanceM == 41.5f);
+
+    BrakeRecord shorter = stop;
+    shorter.distanceM = 38.2f;
+    shorter.strength = 2.0f;
+    CHECK(addBrakeRun(log, shorter));
+    CHECK(log.bestBrake.strength == 2.0f);
+
+    BrakeRecord bogus = stop;
+    bogus.distanceM = 0.5f;  // a misread speed, not a stop
+    CHECK(!addBrakeRun(log, bogus));
+    bogus.distanceM = 30.0f;
+    bogus.seconds = 0.1f;
+    CHECK(!addBrakeRun(log, bogus));
+    CHECK(log.bestBrake.distanceM == 38.2f);
 
     return failures == 0 ? 0 : 1;
 }

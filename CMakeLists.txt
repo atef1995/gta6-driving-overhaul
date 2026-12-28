@@ -83,6 +83,10 @@ add_executable(run_log_tests tests/run_log_test.cpp)
 target_include_directories(run_log_tests PRIVATE src)
 add_test(NAME run_log_tests COMMAND run_log_tests)
 
+add_executable(brake_run_tests tests/brake_run_test.cpp)
+target_include_directories(brake_run_tests PRIVATE src)
+add_test(NAME brake_run_tests COMMAND brake_run_tests)
+
 add_executable(brakes_tests tests/brakes_test.cpp)
 target_include_directories(brakes_tests PRIVATE src)
 add_test(NAME brakes_tests COMMAND brakes_tests)

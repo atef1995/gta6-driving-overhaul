@@ -20,10 +20,52 @@ struct BrakeConfig {
 
 struct BrakeAssistOutput {
     bool active = false;
+    float pedal = 0.0f;           // the clamped brake pedal behind the numbers
     float brakeAmount = 0.0f;     // VEHICLE::SET_VEHICLE_BRAKE
     float speedScale = 1.0f;      // velocity multiplier, 1 = untouched
     bool pulseHandbrake = false;  // rear-bias rotation entry
 };
+
+// The car's own brake record, written through ViceHook's per-instance handling
+// fields. Brake force above stock is real deceleration, which is what the
+// velocity bleed in computeBrakeAssist was invented to fake: the bleed stays as
+// the fallback for a loader without those exports.
+struct BrakeHandling {
+    bool writeForce = false;
+    float brakeForce = 0.0f;  // absolute, for VH_HANDLING_BRAKE_FORCE
+    bool writeBias = false;
+    float bias = 0.0f;  // absolute, for VH_HANDLING_BRAKE_BIAS
+    bool active() const {
+        return writeForce || writeBias;
+    }
+};
+
+// The bias setting is -1 (rear) to +1 (front); this is how far one unit moves
+// the car's own split. Small on purpose: the field is a fraction of the whole
+// brake torque, and a wrong split can make a car undriveable.
+inline constexpr float kBrakeBiasPerUnit = 0.30f;
+
+inline BrakeHandling brakeHandling(float stockForce, float stockBias,
+                                   float strength, float bias) {
+    BrakeHandling out;
+    if (std::isfinite(stockForce) && stockForce > 0.0f &&
+        std::isfinite(strength)) {
+        const float target = std::clamp(stockForce * strength, 0.01f, 9.99f);
+        if (std::fabs(target - stockForce) > stockForce * 0.01f) {
+            out.writeForce = true;
+            out.brakeForce = target;
+        }
+    }
+    // A bias of -1 is the "not read yet" sentinel, so the value must be a real
+    // split (0..1) before it is moved: an unknown stock bias writes nothing.
+    if (std::isfinite(stockBias) && stockBias >= 0.0f && stockBias <= 1.0f &&
+        std::isfinite(bias) && std::fabs(bias) >= 0.05f) {
+        out.bias =
+            std::clamp(stockBias + kBrakeBiasPerUnit * bias, 0.05f, 0.95f);
+        out.writeBias = true;
+    }
+    return out;
+}
 
 inline BrakeAssistOutput
 computeBrakeAssist(float brakeInput, float throttleInput, float speedMps,
@@ -58,6 +100,7 @@ computeBrakeAssist(float brakeInput, float throttleInput, float speedMps,
         return out;
 
     out.active = true;
+    out.pedal = pedal;
 
     // Front bias adds a little stopping authority; rear bias trades it for
     // rotation, with a handbrake pulse at the extreme.

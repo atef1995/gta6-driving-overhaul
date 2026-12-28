@@ -47,7 +47,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {34, 35, 36, 37, 38, 39, 40, 41, -1, -1, -1, -1,
+    {34, 35, 36, 37, 38, 39, 40, 41, 42, 43, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
 constexpr const char* kPageNames[kPageCount] = {
     "Drive", "Assists", "Brakes", "Display", "Controls", "System", "Log"};
@@ -486,6 +486,23 @@ void drawMenu() {
         case 40:
             label = "Runs";
             std::snprintf(value, sizeof(value), "%d", g_runLog.count);
+            break;
+        case 42:
+            label = "Best 100-0";
+            if (g_runLog.hasBrake)
+                std::snprintf(value, sizeof(value), "%.1f m",
+                              g_runLog.bestBrake.distanceM);
+            else
+                std::snprintf(value, sizeof(value), "--");
+            break;
+        case 43:
+            label = "  strength / bias";
+            if (g_runLog.hasBrake)
+                std::snprintf(value, sizeof(value), "%.2f / %+.2f",
+                              g_runLog.bestBrake.strength,
+                              g_runLog.bestBrake.bias);
+            else
+                std::snprintf(value, sizeof(value), "--");
             break;
         case 41:
             label = "Clear runs";

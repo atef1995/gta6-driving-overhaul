@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 42;
+inline constexpr int kMenuHelpCount = 44;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -108,6 +108,11 @@ inline const char* menuItemHelp(int item) {
     case 40:
         return "Launches timed this session. One lifted before 60 km/h does "
                "not count.";
+    case 42:
+        return "Shortest stop from 100 km/h this session, with the brake "
+               "settings behind it.";
+    case 43:
+        return "The brake strength and bias behind that best stop.";
     case 41:
         return "Forget this session's bests and start the log again.";
     case 23:
