@@ -119,5 +119,37 @@ int main() {
     auto unknown = brakeHandling(0.0f, -1.0f, 1.5f, 0.5f);
     CHECK(!unknown.active());
 
+    // A strength above the grip limit is not written to the car: the field stops
+    // at 1.50 and the rest is bled from the speed, which is how the same number
+    // behaved before the field existed.
+    auto beyondLimit = brakeHandling(0.45f, 0.58f, 3.0f, 0.0f);
+    CHECK(beyondLimit.writeForce);
+    CHECK(near(beyondLimit.brakeForce, 0.675f));  // 0.45 * 1.50, not * 3
+
+    // With the field carrying the strength, nothing is bled up to the limit and
+    // the old bleed returns above it.
+    using drivingoverhaul::computeBrakeAssist;
+    auto fieldAtLimit =
+        computeBrakeAssist(1.0f, 0.0f, 20.0f, 1.5f, 0.0f, 0.016f, true);
+    CHECK(fieldAtLimit.active);
+    CHECK(fieldAtLimit.speedScale == 1.0f);
+    auto fieldAbove =
+        computeBrakeAssist(1.0f, 0.0f, 20.0f, 3.0f, 0.0f, 0.016f, true);
+    CHECK(fieldAbove.speedScale < 0.999f);
+    // ... and a loader without the fields keeps the old threshold of 1.0.
+    auto noFieldAtLimit =
+        computeBrakeAssist(1.0f, 0.0f, 20.0f, 1.5f, 0.0f, 0.016f, false);
+    CHECK(noFieldAtLimit.speedScale < 0.999f);
+
+    // Brake boost off: the car's own brakes only, whatever the strength. This is
+    // the "authentic" choice, and it must never bleed speed.
+    auto authentic =
+        computeBrakeAssist(1.0f, 0.0f, 20.0f, 3.0f, 0.0f, 0.016f, true, false);
+    CHECK(authentic.active);
+    CHECK(authentic.speedScale == 1.0f);
+    auto authenticNoField =
+        computeBrakeAssist(1.0f, 0.0f, 20.0f, 3.0f, 0.0f, 0.016f, false, false);
+    CHECK(authenticNoField.speedScale == 1.0f);
+
     return failures == 0 ? 0 : 1;
 }

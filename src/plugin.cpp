@@ -1279,7 +1279,9 @@ void scriptMain() {
             if (!launchActive && brakeAssistEnabled) {
                 brakeOut = drivingoverhaul::computeBrakeAssist(
                     brakePedal, vehicleThrottle(vehicle), speed, brakeStrength,
-                    brakeBias, dtSec);
+                    brakeBias, dtSec,
+                    drivingoverhaul::handlingFieldsAvailable(),
+                    g_brakeBoost.load(std::memory_order_relaxed));
             }
 
             // The extra stopping power goes into the car's own brake record, so
@@ -1295,7 +1297,9 @@ void scriptMain() {
                 g_brakeVehicle = vehicle;
                 g_brakeApplied = true;
 
-                if (!brakeField && brakeOut.speedScale < 0.999f) {
+                // Above the grip limit the strength is delivered by bleeding
+                // speed, so this runs whether or not the field was written.
+                if (brakeOut.speedScale < 0.999f) {
                     Vector3 velocity = speedVector(vehicle);
                     // The velocity getter is unnamed in the SDK and returns a
                     // zero vector when it is missing; never write that back or

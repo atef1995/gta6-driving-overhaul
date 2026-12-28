@@ -39,7 +39,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {8,  44, 9,  20, 21, 33, 14, 15, 16, 17, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+    {23, 24, 45, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {7,  10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -421,6 +421,12 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
             break;
+        case 45:
+            label = "Brake boost";
+            std::snprintf(value, sizeof(value), "%s",
+                          g_brakeBoost.load(std::memory_order_relaxed) ? "On"
+                                                                       : "Off");
+            break;
         case 44:
             label = "TC slip trigger";
             std::snprintf(value, sizeof(value), "%.2f",
@@ -701,6 +707,10 @@ void adjustMenuItem(int item, int direction) {
     case 33:
         g_launchGrip.store(
             clampValue(g_launchGrip.load() + direction * 0.05f, 0.10f, 1.00f));
+        g_configDirty.store(true);
+        break;
+    case 45:
+        g_brakeBoost.store(!g_brakeBoost.load());
         g_configDirty.store(true);
         break;
     case 44:

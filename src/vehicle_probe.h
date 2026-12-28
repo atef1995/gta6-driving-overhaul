@@ -41,6 +41,11 @@ bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
 // so the caller falls back to the rpm/speed signal instead of a zero.
 int readVehicleWheels(Entity vehicle, WheelSample* out, int cap);
 
+// Whether the loader exposes the handling get/set pair, which is what decides
+// if a strength above the grip limit is delivered by bleeding speed or by the
+// car's own brake force.
+bool handlingFieldsAvailable();
+
 // The entity's velocity, as a vector.
 Vector3 speedVector(Entity vehicle);
 

@@ -173,6 +173,10 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   in 21.4 m, 1.50 in 18.4 m, 2.05 in 19.7 m and 3.00 back at 21.4 m — over-braking
   locks the wheels and lengthens the stop. The log prints `brake force X -> Y` once
   per car, so a strength that does nothing can be told from one the loader refused.
+- **Brake boost** — on by default. Strength above 1.50 keeps biting by trimming
+  speed, which is how the same numbers behaved before the car's own brake force
+  was used. Turn it off for authentic brakes: then 1.50 is the strongest setting
+  and above it nothing changes, because the tyres are already the limit.
 - **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves the car's own
   front/rear brake split; past -0.35 it also pulses the handbrake for rotation.
   Measured on one car: the stock split stops shortest, and moving it either way

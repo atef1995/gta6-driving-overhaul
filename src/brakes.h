@@ -45,12 +45,22 @@ struct BrakeHandling {
 // brake torque, and a wrong split can make a car undriveable.
 inline constexpr float kBrakeBiasPerUnit = 0.30f;
 
+// Where the car's own brake force stops helping: past the tyres' grip, more
+// force only locks the wheels (measured: 1.00 stops in 21.4 m from 100 km/h,
+// 1.50 in 18.4 m, 2.05 in 19.7 m, 3.00 back at 21.4 m). Strength above this is
+// delivered the old way, by bleeding speed, so a setting that used to feel
+// strong still does.
+inline constexpr float kBrakeFieldLimit = 1.50f;
+
 inline BrakeHandling brakeHandling(float stockForce, float stockBias,
                                    float strength, float bias) {
     BrakeHandling out;
     if (std::isfinite(stockForce) && stockForce > 0.0f &&
         std::isfinite(strength)) {
-        const float target = std::clamp(stockForce * strength, 0.01f, 9.99f);
+        // The field is never driven past the grip limit: above it the write
+        // makes stops longer, and the caller bleeds speed instead.
+        const float capped = std::fmin(strength, kBrakeFieldLimit);
+        const float target = std::clamp(stockForce * capped, 0.01f, 9.99f);
         if (std::fabs(target - stockForce) > stockForce * 0.01f) {
             out.writeForce = true;
             out.brakeForce = target;
@@ -70,6 +80,7 @@ inline BrakeHandling brakeHandling(float stockForce, float stockBias,
 inline BrakeAssistOutput
 computeBrakeAssist(float brakeInput, float throttleInput, float speedMps,
                    float strength, float bias, float dtSec,
+                   bool fieldCarriesStrength = false, bool allowBleed = true,
                    const BrakeConfig& config = BrakeConfig{}) {
     BrakeAssistOutput out;
 
@@ -107,10 +118,16 @@ computeBrakeAssist(float brakeInput, float throttleInput, float speedMps,
     const float biasStop = 1.0f + safeBias * 0.15f;
     out.brakeAmount = std::clamp(pedal * safeStrength * biasStop, 0.0f, 3.0f);
 
-    if (safeStrength > 1.02f && dt > 0.0f) {
+    // The car's own brake force carries the strength up to the grip limit; past
+    // that, and always on a loader without the handling fields, the extra is
+    // delivered by bleeding speed instead — unless the player asked for the
+    // car's own brakes only.
+    const float bleedFrom = fieldCarriesStrength ? kBrakeFieldLimit : 1.0f;
+
+    if (allowBleed && safeStrength > bleedFrom + 0.02f && dt > 0.0f) {
         // The brake input saturates at 1.0, so the extra strength is real
         // deceleration: bleed the velocity, never below 0.72 per tick.
-        const float rate = (safeStrength - 1.0f) * biasStop * pedal * 2.2f;
+        const float rate = (safeStrength - bleedFrom) * biasStop * pedal * 2.2f;
         out.speedScale = std::clamp(std::exp(-rate * dt), 0.72f, 1.0f);
     }
 

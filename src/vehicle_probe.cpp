@@ -137,6 +137,10 @@ int readVehicleWheels(Entity vehicle, WheelSample* out, int cap) {
     return wheels;
 }
 
+bool handlingFieldsAvailable() {
+    return handlingGetProc() != nullptr && handlingSetProc() != nullptr;
+}
+
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
 // a Vector3 by mistake; call the native by id with the entity instead.
 Vector3 speedVector(Entity vehicle) {

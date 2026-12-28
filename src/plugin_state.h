@@ -105,6 +105,9 @@ extern std::atomic<float> g_launchGrip;
 // How much wheel overspeed counts as spin for traction control. 12% was too
 // eager at speed, where a few percent of slip is normal.
 extern std::atomic<float> g_tcSlipTrigger;
+// Whether strength above the grip limit is delivered by bleeding speed (on, the
+// old feel) or leaves the car's own brakes alone (off, authentic).
+extern std::atomic<bool> g_brakeBoost;
 extern std::atomic<float> g_brakeStrength;
 extern std::atomic<float> g_brakeBias;
 extern std::atomic<int> g_modeButton;
