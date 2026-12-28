@@ -488,6 +488,18 @@ bool applyBrakeHandling(Entity vehicle, bool braking, float strength,
             wrote;
     if (wrote) {
         fieldVehicle = vehicle;
+        if (!applied) {
+            // One line per car: what the loader was asked for, so a strength
+            // that does nothing can be told apart from one the loader refused.
+            char line[160] = {};
+            std::snprintf(
+                line, sizeof(line),
+                "Driving Overhaul: brake force %.2f -> %.2f, bias "
+                "%.2f -> %.2f",
+                stockForce, target.writeForce ? target.brakeForce : stockForce,
+                stockBias, target.writeBias ? target.bias : stockBias);
+            logLine(line);
+        }
         applied = true;
     }
     return wrote;

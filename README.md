@@ -169,6 +169,10 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   physics rather than a speed drain. On a loader without the per-car handling
   fields (before ViceHook 0.29.2) it falls back to multiplying the brake input
   and bleeding velocity, and the log says which path is live.
+  **Past about 1.50 the tyres are the limit**: measured from 100 km/h, 1.00 stops
+  in 21.4 m, 1.50 in 18.4 m, 2.05 in 19.7 m and 3.00 back at 21.4 m — over-braking
+  locks the wheels and lengthens the stop. The log prints `brake force X -> Y` once
+  per car, so a strength that does nothing can be told from one the loader refused.
 - **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves the car's own
   front/rear brake split; past -0.35 it also pulses the handbrake for rotation.
   Measured on one car: the stock split stops shortest, and moving it either way

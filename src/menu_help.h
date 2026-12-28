@@ -119,8 +119,9 @@ inline const char* menuItemHelp(int item) {
         return "How far a driven wheel must outrun the road before traction "
                "control cuts, 0.05-0.50. Lower cuts sooner and costs time.";
     case 23:
-        return "Scales the car's own brake force, 0.50 to 3.00. Above 1.00 the "
-               "stop is genuinely shorter, not a speed drain.";
+        return "Scales the car's own brake force, 0.50 to 3.00. Past about "
+               "1.50 "
+               "the tyres are the limit and the stop gets longer, not shorter.";
     case 24:
         return "Moves the car's own front/rear brake split: -1 rear, +1 front. "
                "Stock stops shortest, so this is for balance, not distance.";
