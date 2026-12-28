@@ -116,11 +116,11 @@ inline const char* menuItemHelp(int item) {
     case 41:
         return "Forget this session's bests and start the log again.";
     case 23:
-        return "Multiplier on brake force, 0.50 to 3.00. Above 1.00 it also "
-               "drains speed, which is what shortens the stop.";
+        return "Scales the car's own brake force, 0.50 to 3.00. Above 1.00 the "
+               "stop is genuinely shorter, not a speed drain.";
     case 24:
-        return "Negative moves braking force forward, positive rearward. Past "
-               "-0.35 the handbrake pulses to help the car rotate.";
+        return "Moves the car's own front/rear brake split: -1 rear, +1 front. "
+               "Stock stops shortest, so this is for balance, not distance.";
     case 25:
         return "Locks the TC and SC pad shortcuts so they cannot be changed by "
                "accident while driving. The menu rows keep working.";

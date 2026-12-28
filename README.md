@@ -158,7 +158,10 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   and bleeding velocity, and the log says which path is live.
 - **Brake bias** — -1.00 rear to +1.00 front (stock 0.00) moves the car's own
   front/rear brake split; past -0.35 it also pulses the handbrake for rotation.
-  Both at stock values leave the car untouched.
+  Measured on one car: the stock split stops shortest, and moving it either way
+  costs distance (+0.50 was 6.5% longer, -0.50 9.3% longer, part of that from the
+  handbrake pulse). So this is a balance tool, not a stopping-distance one — the
+  stop timer will always favour bias 0.00.
 - **Every stop is timed.** Brake from above 95 km/h and the stop is measured:
   `Brake 110-0: 25.9 m in 1.75 s, 21.2 m from 100 (strength 1.00, bias +0.00)`.
   The `from 100` figure is the stop normalised to 100 km/h, because stops that
