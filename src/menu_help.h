@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 46;
+inline constexpr int kMenuHelpCount = 47;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -115,6 +115,9 @@ inline const char* menuItemHelp(int item) {
         return "The brake strength and bias behind that best stop.";
     case 41:
         return "Forget this session's bests and start the log again.";
+    case 46:
+        return "Show each finished launch and stop on screen and in the log. "
+               "Off by default; the Log tab keeps the bests either way.";
     case 45:
         return "Lets a strength above 1.50 keep biting by trimming speed. Off "
                "leaves the car's own brakes and tyres to it.";

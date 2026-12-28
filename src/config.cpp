@@ -193,6 +193,7 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
     drivingoverhaul::numberSetting("brake_bias", &g_brakeBias, 0.0f, -1.00f,
                                    1.00f),
     drivingoverhaul::boolSetting("brake_boost", &g_brakeBoost, true),
+    drivingoverhaul::boolSetting("timing_log", &g_timingLog, false),
     drivingoverhaul::integerSetting("mode_button", &g_modeButton,
                                     drivingoverhaul::kPadButtonDefaultMode, 0,
                                     drivingoverhaul::kPadButtonCount - 1),

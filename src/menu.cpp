@@ -41,7 +41,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {23, 24, 45, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {7,  10, 11, 18, 22, 31, 32, 12, 13, -1, -1, -1,
+    {7,  10, 11, 18, 22, 31, 32, 12, 46, 13, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -421,6 +421,12 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
             break;
+        case 46:
+            label = "Timing log";
+            std::snprintf(value, sizeof(value), "%s",
+                          g_timingLog.load(std::memory_order_relaxed) ? "On"
+                                                                      : "Off");
+            break;
         case 45:
             label = "Brake boost";
             std::snprintf(value, sizeof(value), "%s",
@@ -707,6 +713,10 @@ void adjustMenuItem(int item, int direction) {
     case 33:
         g_launchGrip.store(
             clampValue(g_launchGrip.load() + direction * 0.05f, 0.10f, 1.00f));
+        g_configDirty.store(true);
+        break;
+    case 46:
+        g_timingLog.store(!g_timingLog.load());
         g_configDirty.store(true);
         break;
     case 45:

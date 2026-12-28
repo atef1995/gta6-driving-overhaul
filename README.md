@@ -143,14 +143,13 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   (default 0.60, range 0.20-0.90). The low end is near idle, so the limiter holds
   the engine barely above a standstill — useful for comparing a soft launch
   against a hard one on the same road.
-- **Every launch is timed.** The run starts when the brake comes up and keeps
-  going while you stay on the throttle, past the end of launch control, until you
-  lift or pass 210 km/h. Then a notification reports `0-100 km/h` and the rolling
-  `100-200`, with the distance covered and the grip value it used:
-  `Launch grip 0.45: 0-100 km/h 3.23 s, 100-200 8.10 s, 95 m`. The two marks
-  answer different questions — 0-100 is what the tyres gave away, 100-200 is the
-  pull once the car is rolling. That is how two settings are compared: same car,
-  same road, two numbers. With the telemetry log on, the same runs are in the CSV
+- **Every launch is timed**, quietly: the run starts when the brake comes up and
+  keeps going while you stay on the throttle, past the end of launch control,
+  until you lift or pass 210 km/h. The Log tab keeps the bests either way; turn
+  on **Timing log** (Display) to also get a notification and a log line per run —
+  `Launch grip 0.45 @ 0.60 RPM: 0-100 km/h 3.23 s, 100-200 8.10 s, 95 m (Sport,
+  TC Normal)`. 0-100 is what the tyres gave away, 100-200 is the pull once the
+  car is rolling. With the telemetry log on, the same runs are in the CSV
   (`launch_grip` column).
 - **Launch grip** — scales the car's own low-speed traction loss while a launch
   is armed, holding or launching, so the driven wheels bite instead of smoking
@@ -183,11 +182,11 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   costs distance (+0.50 was 6.5% longer, -0.50 9.3% longer, part of that from the
   handbrake pulse). So this is a balance tool, not a stopping-distance one — the
   stop timer will always favour bias 0.00.
-- **Every stop is timed.** Brake from above 95 km/h and the stop is measured:
+- **Every stop is timed**, quietly: brake from above 95 km/h and the stop is
+  measured, and the Log tab keeps the best. With **Timing log** on you also get
   `Brake 110-0: 25.9 m in 1.75 s, 21.2 m from 100 (strength 1.00, bias +0.00)`.
   The `from 100` figure is the stop normalised to 100 km/h, because stops that
-  began at different speeds cannot be compared by distance; the session's best
-  on the Log tab is judged on that, not on raw distance. Lifting the pedal
+  began at different speeds cannot be compared by distance. Lifting the pedal
   cancels the run.
 
 **Display** — the overlay and its logging:

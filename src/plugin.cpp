@@ -774,8 +774,10 @@ void scriptMain() {
                     launchConfig.targetRpm, mark, runStep.state.distanceM,
                     driveModeName(g_mode.load(std::memory_order_relaxed)),
                     drivingoverhaul::assistModeName(tcMode));
-                logLine(text);
-                notify(text);
+                if (g_timingLog.load(std::memory_order_relaxed)) {
+                    logLine(text);
+                    notify(text);
+                }
 
                 // The session's bests, with the settings that set them, for the
                 // menu's Log tab. A new best is worth saying out loud; a worse
@@ -808,8 +810,10 @@ void scriptMain() {
                     std::snprintf(best, sizeof(best),
                                   "Driving Overhaul: best %s (launch %.2f RPM)",
                                   marks, record.launchRpm);
-                    logLine(best);
-                    notify(best);
+                    if (g_timingLog.load(std::memory_order_relaxed)) {
+                        logLine(best);
+                        notify(best);
+                    }
                 }
             }
         }
@@ -1371,8 +1375,10 @@ void scriptMain() {
                             brakeStep.state.startKph, brakeStep.state.distanceM,
                             seconds, from100, brakeRunStrength, brakeRunBias,
                             best ? " - best" : "");
-                        logLine(text);
-                        notify(text);
+                        if (g_timingLog.load(std::memory_order_relaxed)) {
+                            logLine(text);
+                            notify(text);
+                        }
                     }
                 }
             }

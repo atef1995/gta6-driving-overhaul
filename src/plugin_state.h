@@ -108,6 +108,9 @@ extern std::atomic<float> g_tcSlipTrigger;
 // Whether strength above the grip limit is delivered by bleeding speed (on, the
 // old feel) or leaves the car's own brakes alone (off, authentic).
 extern std::atomic<bool> g_brakeBoost;
+// Whether a finished launch or stop is reported on screen and in the log. Off
+// by default: the mod should not talk during a drive unless asked.
+extern std::atomic<bool> g_timingLog;
 extern std::atomic<float> g_brakeStrength;
 extern std::atomic<float> g_brakeBias;
 extern std::atomic<int> g_modeButton;
