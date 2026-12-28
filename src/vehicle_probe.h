@@ -46,6 +46,10 @@ int readVehicleWheels(Entity vehicle, WheelSample* out, int cap);
 // car's own brake force.
 bool handlingFieldsAvailable();
 
+// ViceHook's game state bits (VH_STATE_*, 0.32+), or 0 when the loader has no
+// gameState export: the caller then behaves as if the player were driving.
+std::uint32_t gameStateNow();
+
 // The entity's velocity, as a vector.
 Vector3 speedVector(Entity vehicle);
 

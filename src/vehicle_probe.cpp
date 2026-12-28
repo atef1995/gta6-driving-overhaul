@@ -141,6 +141,17 @@ bool handlingFieldsAvailable() {
     return handlingGetProc() != nullptr && handlingSetProc() != nullptr;
 }
 
+// gameState arrived in ViceHook 0.32.0. A loader without it reports 0, which
+// reads as "driving", so nothing is hidden that used to be shown.
+typedef std::uint32_t (*GameStateFn)(std::uint32_t*);
+
+std::uint32_t gameStateNow() {
+    static GameStateFn proc = viceHookExport<GameStateFn>("gameState");
+    if (proc == nullptr)
+        return 0;
+    return proc(nullptr);
+}
+
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
 // a Vector3 by mistake; call the native by id with the entity instead.
 Vector3 speedVector(Entity vehicle) {

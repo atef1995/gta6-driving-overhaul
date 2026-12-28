@@ -1,4 +1,5 @@
 #include "natives.h"  // includes main.h, types.h and nativecaller.h
+#include "game_state.h"
 #include "MinHook.h"
 #include "policy.h"
 #include "assists.h"
@@ -38,6 +39,24 @@
 #include <fstream>
 #include <string>
 
+
+// The pure game_state header spells out ViceHook's bits so it can be tested
+// without the SDK; these keep the two in step.
+static_assert(drivingoverhaul::kGameLoading == VH_STATE_LOADING, "state bit");
+static_assert(drivingoverhaul::kGameFadedOut == VH_STATE_FADED_OUT,
+              "state bit");
+static_assert(drivingoverhaul::kGameFading == VH_STATE_FADING, "state bit");
+static_assert(drivingoverhaul::kGameMap == VH_STATE_MAP, "state bit");
+static_assert(drivingoverhaul::kGamePauseMenu == VH_STATE_PAUSE_MENU,
+              "state bit");
+static_assert(drivingoverhaul::kGamePaused == VH_STATE_PAUSED, "state bit");
+static_assert(drivingoverhaul::kGameSwitching == VH_STATE_SWITCHING,
+              "state bit");
+static_assert(drivingoverhaul::kGameCutscene == VH_STATE_CUTSCENE, "state bit");
+static_assert(drivingoverhaul::kGameDead == VH_STATE_DEAD, "state bit");
+static_assert(drivingoverhaul::kGameShopMenu == VH_STATE_SHOP_MENU,
+              "state bit");
+static_assert(drivingoverhaul::kGamePhone == VH_STATE_PHONE, "state bit");
 
 // Resolved by name later on: a loader without showNotification must not stop
 // the plugin from importing at all (Windows error 127).
@@ -580,6 +599,29 @@ void scriptMain() {
         VhPad pad{};
         getPadState(&pad);
 
+        // ViceHook's game state: the overlay and the assists step aside while
+        // the player is not driving — map, phone, cutscene, pause, shop, dead.
+        // Those bits come from reading the game's code rather than from a test
+        // run, so the transition is logged once each way: that line is how we
+        // learn whether a bit fires on this build at all.
+        const std::uint32_t gameState = drivingoverhaul::gameStateNow();
+        const bool hideHud = drivingoverhaul::hudHidden(gameState);
+        const bool assistsSuppressed =
+            drivingoverhaul::assistsSuppressed(gameState);
+        {
+            static bool lastHidden = false;
+            if (hideHud != lastHidden) {
+                lastHidden = hideHud;
+                const char* why = drivingoverhaul::gameStateName(gameState);
+                char line[128] = {};
+                std::snprintf(line, sizeof(line),
+                              "Driving Overhaul: hud %s (state 0x%X%s%s)",
+                              hideHud ? "hidden" : "shown", gameState,
+                              why[0] != '\0' ? " " : "", why);
+                logLine(line);
+            }
+        }
+
         const Ped player = PLAYER::PLAYER_PED_ID();
         const bool seated = PED::IS_PED_SITTING_IN_ANY_VEHICLE(player) &&
                             !PED::IS_PED_ON_FOOT(player);
@@ -646,7 +688,8 @@ void scriptMain() {
         if (seated && onWheels)
             verdictWheeled = true;
         const bool assistsAllowed =
-            drivingoverhaul::assistsApplyToVehicle(seated, verdictWheeled);
+            drivingoverhaul::assistsApplyToVehicle(seated, verdictWheeled) &&
+            !assistsSuppressed;
         const float padThrottle = static_cast<float>(pad.rightTrigger) / 255.0f;
         const float controlThrottle = seated ? vehicleThrottle(vehicle) : NAN;
         const float throttleInput =
@@ -1493,7 +1536,8 @@ void scriptMain() {
             blockGameKey(VK_OEM_PERIOD);
         }
 
-        drawHud();
+        if (!hideHud)
+            drawHud();
         drawDevHud();
 
         WAIT(0);
