@@ -123,6 +123,10 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   full burnout reaches the configured depth. That curve was measured — cutting
   to 0.25 at the trigger cost 0.25 s to 100 km/h and 0.55 s through 100-200 on a
   car that had grip.
+- **TC slip trigger** — how far a driven wheel must outrun the road before
+  traction control cuts, 0.05–0.50 (default 0.20). Lower catches spin sooner and
+  costs time; at 0.12 a measured car lost 0.16 s through 100-200 while the
+  wheelspin rate barely moved, which is why the default is looser.
 - **Stability control** — Default, Normal, Sport or Off.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it

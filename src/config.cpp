@@ -186,6 +186,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
                                    0.90f),
     drivingoverhaul::numberSetting("launch_grip", &g_launchGrip, 0.45f, 0.10f,
                                    1.00f),
+    drivingoverhaul::numberSetting("tc_slip_trigger", &g_tcSlipTrigger, 0.20f,
+                                   0.05f, 0.50f),
     drivingoverhaul::numberSetting("brake_strength", &g_brakeStrength, 1.0f,
                                    0.50f, 3.00f),
     drivingoverhaul::numberSetting("brake_bias", &g_brakeBias, 0.0f, -1.00f,

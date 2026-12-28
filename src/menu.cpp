@@ -37,7 +37,7 @@ constexpr int kMenuVisibleRows = 8;
 constexpr int kPageItems[kPageCount][kMenuCapacity] = {
     {0,  1,  2,  3,  4,  5,  6,  -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {8,  9,  20, 21, 33, 14, 15, 16, 17, -1, -1, -1,
+    {8,  44, 9,  20, 21, 33, 14, 15, 16, 17, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -421,6 +421,11 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
             break;
+        case 44:
+            label = "TC slip trigger";
+            std::snprintf(value, sizeof(value), "%.2f",
+                          g_tcSlipTrigger.load(std::memory_order_relaxed));
+            break;
         case 34:
             label = "Best 0-100";
             if (g_runLog.has100)
@@ -696,6 +701,11 @@ void adjustMenuItem(int item, int direction) {
     case 33:
         g_launchGrip.store(
             clampValue(g_launchGrip.load() + direction * 0.05f, 0.10f, 1.00f));
+        g_configDirty.store(true);
+        break;
+    case 44:
+        g_tcSlipTrigger.store(clampValue(
+            g_tcSlipTrigger.load() + direction * 0.01f, 0.05f, 0.50f));
         g_configDirty.store(true);
         break;
     case 22:

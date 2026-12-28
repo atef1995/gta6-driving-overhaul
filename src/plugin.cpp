@@ -1129,7 +1129,9 @@ void scriptMain() {
                 wheelInput.wheels[i] = wheels[i];
             wheelInput.groundSpeedMps = speed;
             const drivingoverhaul::WheelSlipResult wheelSlip =
-                drivingoverhaul::measureWheelSlip(wheelInput);
+                drivingoverhaul::measureWheelSlip(
+                    wheelInput,
+                    g_tcSlipTrigger.load(std::memory_order_relaxed));
 
             // Straight-line spin, from the gearbox itself: the traction probe
             // returns a constant on this build, so the rpm/speed ratio is the

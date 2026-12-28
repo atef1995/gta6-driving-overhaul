@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 44;
+inline constexpr int kMenuHelpCount = 45;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -115,6 +115,9 @@ inline const char* menuItemHelp(int item) {
         return "The brake strength and bias behind that best stop.";
     case 41:
         return "Forget this session's bests and start the log again.";
+    case 44:
+        return "How far a driven wheel must outrun the road before traction "
+               "control cuts, 0.05-0.50. Lower cuts sooner and costs time.";
     case 23:
         return "Scales the car's own brake force, 0.50 to 3.00. Above 1.00 the "
                "stop is genuinely shorter, not a speed drain.";

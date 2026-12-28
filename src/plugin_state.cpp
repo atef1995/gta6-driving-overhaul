@@ -212,6 +212,8 @@ std::atomic<float> g_launchRpm{0.60f};
 
 std::atomic<float> g_launchGrip{0.45f};
 
+std::atomic<float> g_tcSlipTrigger{0.20f};
+
 std::atomic<float> g_brakeStrength{1.0f};
 std::atomic<float> g_brakeBias{0.0f};
 std::atomic<int> g_modeButton{drivingoverhaul::kPadButtonDefaultMode};
