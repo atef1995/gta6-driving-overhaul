@@ -653,7 +653,8 @@ void scriptMain() {
                 drivingoverhaul::updateLaunchRun(
                     launchRun,
                     launch.state == drivingoverhaul::LaunchState::Launched,
-                    speed, GetTickCount64());
+                    launchInput.throttle >= launchConfig.pedalThreshold, speed,
+                    GetTickCount64());
             launchRun = runStep.state;
             if (runStep.started)
                 launchRunGrip = g_launchGrip.load(std::memory_order_relaxed);
