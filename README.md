@@ -198,7 +198,10 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   writing to the car. The log says when it happens and why, once per transition:
   `hud hidden (state 0x8 map)` / `hud shown (state 0x0)`. Those bits are read from
   the game's code rather than confirmed in a test run, so that line is how you
-  find out whether a given state is detected on this build.
+  find out whether a given state is detected on this build. The phone needs
+  ViceHook's watch armed first (`phoneScreenOpen`, 0.24+), which the plugin does on
+  its first read; without that the phone is invisible to the state and the HUD
+  keeps drawing over it.
 - **HUD key** — press Enter, then the key you want (default F9).
 - **Hood camera key** — press Enter, then the key you want (default F10).
 - **HUD style** — Bar, Gauge (round dial with a needle, smooth ring and redline

@@ -144,11 +144,22 @@ bool handlingFieldsAvailable() {
 // gameState arrived in ViceHook 0.32.0. A loader without it reports 0, which
 // reads as "driving", so nothing is hidden that used to be shown.
 typedef std::uint32_t (*GameStateFn)(std::uint32_t*);
+typedef BOOL (*PhoneScreenOpenFn)();
 
 std::uint32_t gameStateNow() {
     static GameStateFn proc = viceHookExport<GameStateFn>("gameState");
     if (proc == nullptr)
         return 0;
+    // gameState only reports PHONE from the first time the phone has been seen
+    // after phoneScreenOpen has been called: until then the phone is invisible
+    // to it. Arm the watch on the first read (0.24+), once.
+    static bool phoneWatchArmed = false;
+    if (!phoneWatchArmed) {
+        phoneWatchArmed = true;
+        if (PhoneScreenOpenFn phone =
+                viceHookExport<PhoneScreenOpenFn>("phoneScreenOpen"))
+            phone();
+    }
     return proc(nullptr);
 }
 
