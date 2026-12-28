@@ -113,7 +113,12 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
 
 **Assists** — traction, stability and launch:
 
-- **Traction control** — Default, Normal, Sport or Off.
+- **Traction control** — Default, Normal, Sport or Off. Wheelspin is read from
+  the wheels themselves: a driven wheel's road speed (rotation × radius) against
+  the car's, through ViceHook's per-wheel data, so a lit tyre is caught from a
+  standstill instead of only above 20 km/h. On a loader without that export it
+  falls back to the rpm/speed differential, and the log says which is live
+  (`wheel slip from 2 driven wheels` / `wheel slip from rpm/speed`).
 - **Stability control** — Default, Normal, Sport or Off.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it

@@ -10,6 +10,7 @@
 #include "brakes.h"
 #include "pad_buttons.h"
 #include "slip_ratio.h"
+#include "wheel_slip.h"
 #include "menu_help.h"
 #include "hud_dial.h"
 #include "hud_text.h"
@@ -990,6 +991,22 @@ void scriptMain() {
             g_handbrakeOn.store(assistInput.handbrake,
                                 std::memory_order_relaxed);
 
+            // The wheels answer directly when the loader exposes them: a
+            // driven wheel's road speed against the car's. The rpm/speed
+            // differential below stays as the fallback, and for the frames
+            // where no wheel is readable.
+            drivingoverhaul::WheelSample
+                wheels[drivingoverhaul::kWheelSlipMaxWheels] = {};
+            const int wheelCount = readVehicleWheels(
+                vehicle, wheels, drivingoverhaul::kWheelSlipMaxWheels);
+            drivingoverhaul::WheelSlipInput wheelInput;
+            wheelInput.wheelCount = wheelCount;
+            for (int i = 0; i < wheelCount; ++i)
+                wheelInput.wheels[i] = wheels[i];
+            wheelInput.groundSpeedMps = speed;
+            const drivingoverhaul::WheelSlipResult wheelSlip =
+                drivingoverhaul::measureWheelSlip(wheelInput);
+
             // Straight-line spin, from the gearbox itself: the traction probe
             // returns a constant on this build, so the rpm/speed ratio is the
             // only signal that survives at speed.
@@ -1004,9 +1021,31 @@ void scriptMain() {
             slipInput.nowMs = GetTickCount64();
             const drivingoverhaul::SlipResult slipResult =
                 drivingoverhaul::updateSlipRatio(g_slipState, slipInput);
-            const bool wheelspin = slipResult.spinning;
+            const bool wheelspin =
+                wheelSlip.measured ? wheelSlip.spinning : slipResult.spinning;
             assistInput.wheelspin = wheelspin;
-            assistInput.slipSeverity = slipResult.severity;
+            assistInput.slipSeverity =
+                wheelSlip.measured ? wheelSlip.severity : slipResult.severity;
+
+            // Say which signal is live, once per change: a silent fallback
+            // looks exactly like a working upgrade.
+            static int loggedWheelSource = -1;
+            const int wheelSource =
+                wheelSlip.measured ? wheelSlip.drivenWheels : 0;
+            if (wheelSource != loggedWheelSource) {
+                loggedWheelSource = wheelSource;
+                char line[128] = {};
+                if (wheelSource > 0)
+                    std::snprintf(line, sizeof(line),
+                                  "Driving Overhaul: wheel slip from %d driven "
+                                  "wheels",
+                                  wheelSource);
+                else
+                    std::snprintf(line, sizeof(line),
+                                  "Driving Overhaul: wheel slip from rpm/speed "
+                                  "(no wheel data)");
+                logLine(line);
+            }
 
             const drivingoverhaul::AssistConfig assistConfig{
                 g_tcCutNormal.load(std::memory_order_relaxed),

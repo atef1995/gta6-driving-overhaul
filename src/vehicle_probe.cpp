@@ -103,6 +103,40 @@ bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
     return proc(vehicle, field, value) != 0;
 }
 
+// The loader's per-wheel record. vehicleWheels arrived in ViceHook 0.29.2, so
+// it is resolved by name: an older loader reports no wheels and the rpm/speed
+// differential stays the only signal.
+typedef int (*VehicleWheelsFn)(Entity, void*, int);
+
+// ViceHook's own VhWheel, spelled out so this file does not depend on the SDK
+// version it was built against (the struct is append-only, this is its shape).
+struct VhWheelRaw {
+    float radius;
+    float rotationSpeed;
+    float load;
+    float driveShare;
+    std::uint32_t driven;
+};
+
+int readVehicleWheels(Entity vehicle, WheelSample* out, int cap) {
+    static VehicleWheelsFn proc =
+        viceHookExport<VehicleWheelsFn>("vehicleWheels");
+    if (proc == nullptr || out == nullptr || cap <= 0 || !vehicle.valid())
+        return 0;
+    const int room = cap < kWheelSlipMaxWheels ? cap : kWheelSlipMaxWheels;
+    VhWheelRaw raw[kWheelSlipMaxWheels] = {};
+    const int count = proc(vehicle, raw, room);
+    if (count <= 0)
+        return 0;
+    const int wheels = count < room ? count : room;
+    for (int i = 0; i < wheels; ++i) {
+        out[i].radius = raw[i].radius;
+        out[i].rotationSpeed = raw[i].rotationSpeed;
+        out[i].driven = raw[i].driven != 0;
+    }
+    return wheels;
+}
+
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as
 // a Vector3 by mistake; call the native by id with the entity instead.
 Vector3 speedVector(Entity vehicle) {

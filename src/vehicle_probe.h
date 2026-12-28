@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "types.h"
+#include "wheel_slip.h"
 
 namespace drivingoverhaul {
 
@@ -31,6 +32,12 @@ inline constexpr std::uint32_t kHandlingLowSpeedTractionLoss = 0x320358FFu;
 bool readVehicleHandlingField(Entity vehicle, std::uint32_t field, float& out);
 bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
                                float value);
+
+// The wheels through ViceHook's vehicleWheels (0.29.2+): radius, rotation
+// speed and whether the engine drives that wheel. Returns how many were
+// written, or 0 when the export is missing or the car's wheels cannot be read,
+// so the caller falls back to the rpm/speed signal instead of a zero.
+int readVehicleWheels(Entity vehicle, WheelSample* out, int cap);
 
 // The entity's velocity, as a vector.
 Vector3 speedVector(Entity vehicle);
