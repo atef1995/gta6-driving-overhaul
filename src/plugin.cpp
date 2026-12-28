@@ -749,15 +749,19 @@ void scriptMain() {
                                   runStep.state.timeTo60Kph);
                 else
                     std::snprintf(mark, sizeof(mark), "no mark");
-                char text[192] = {};
+                char text[224] = {};
                 char gripText[16] = {};
-                // The log line carries the same two values the Log tab stores:
-                // a time without them cannot be compared with the next one.
+                // The line carries the values the Log tab stores: a time
+                // without them cannot be compared with the next one, and the
+                // drive/TC modes change the launch as much as the grip does.
                 std::snprintf(
-                    text, sizeof(text), "Launch grip %s @ %.2f RPM: %s, %.0f m",
+                    text, sizeof(text),
+                    "Launch grip %s @ %.2f RPM: %s, %.0f m (%s, TC %s)",
                     drivingoverhaul::runGripLabel(launchRunGrip, gripText,
                                                   sizeof(gripText)),
-                    launchConfig.targetRpm, mark, runStep.state.distanceM);
+                    launchConfig.targetRpm, mark, runStep.state.distanceM,
+                    driveModeName(g_mode.load(std::memory_order_relaxed)),
+                    drivingoverhaul::assistModeName(tcMode));
                 logLine(text);
                 notify(text);
 

@@ -71,6 +71,13 @@ constexpr int kModeNormal = 0;
 constexpr int kModeSport = 1;
 constexpr int kModeManual = 2;
 
+// The drive-mode names, so the HUD, the menu and the run log cannot disagree.
+inline const char* driveModeName(int mode) {
+    if (mode == kModeManual)
+        return "Manual";
+    return mode == kModeSport ? "Sport" : "Normal";
+}
+
 // Style indices. Index 1 is retired (it was the drawn Circular dial) and stays
 // empty so every dev_*_<style> key in an existing INI keeps its meaning.
 constexpr int kHudStyleCount = 9;

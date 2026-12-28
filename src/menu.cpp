@@ -206,18 +206,6 @@ void handleMenuPad(const VhPad& pad, bool seated) {
     }
 }
 
-namespace {
-
-// The drive-mode names are read by the Drive tab and the Log tab, so they live
-// in one place rather than in two ternaries that can drift apart.
-const char* menuDriveModeName(int mode) {
-    if (mode == kModeManual)
-        return "Manual";
-    return mode == kModeSport ? "Sport" : "Normal";
-}
-
-}  // namespace
-
 void drawMenu() {
     const float x = 0.03f;
     const float y = 0.13f;
@@ -266,7 +254,7 @@ void drawMenu() {
             label = "Drive mode";
             std::snprintf(
                 value, sizeof(value), "%s",
-                menuDriveModeName(g_mode.load(std::memory_order_relaxed)));
+                driveModeName(g_mode.load(std::memory_order_relaxed)));
             break;
         case 1:
             label = "Min shift RPM";
@@ -468,7 +456,7 @@ void drawMenu() {
             if (has)
                 std::snprintf(
                     value, sizeof(value), "%s / %s",
-                    menuDriveModeName(best.driveMode),
+                    driveModeName(best.driveMode),
                     drivingoverhaul::assistModeName(
                         drivingoverhaul::assistModeFromInt(best.tcMode)));
             else
