@@ -160,8 +160,11 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   front/rear brake split; past -0.35 it also pulses the handbrake for rotation.
   Both at stock values leave the car untouched.
 - **Every stop is timed.** Brake from above 95 km/h and the stop is measured:
-  `Brake 110-0: 41.2 m in 2.86 s (strength 1.50, bias +0.00)`. Lifting the pedal
-  cancels the run, and the shortest stop of the session is kept on the Log tab.
+  `Brake 110-0: 25.9 m in 1.75 s, 21.2 m from 100 (strength 1.00, bias +0.00)`.
+  The `from 100` figure is the stop normalised to 100 km/h, because stops that
+  began at different speeds cannot be compared by distance; the session's best
+  on the Log tab is judged on that, not on raw distance. Lifting the pedal
+  cancels the run.
 
 **Display** — the overlay and its logging:
 
@@ -213,7 +216,8 @@ before the shifts existed loads unchanged.
   **mode / TC** (drive mode and traction mode). `--` until a run reaches 100.
 - **Best 100-200** — quickest rolling pull, with its own values, because the
   run that wins this is usually not the one that wins the launch.
-- **Best 100-0** — shortest stop, with the brake strength and bias that set it.
+- **Best 100-0** — strongest stop of the session, shown as the distance it would
+  take from 100 km/h, with the brake strength and bias that set it.
 - **Runs** — how many launches were timed. A launch lifted before 60 km/h does
   not count.
 - **Clear runs** — forget both bests and start again (session only; the log is

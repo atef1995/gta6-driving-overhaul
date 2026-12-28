@@ -1332,15 +1332,20 @@ void scriptMain() {
                         record.seconds = seconds;
                         record.strength = brakeRunStrength;
                         record.bias = brakeRunBias;
+                        record.startKph = brakeStep.state.startKph;
+                        // Stops from different speeds are compared by this
+                        // number, not by the raw distance.
+                        const float from100 =
+                            drivingoverhaul::brakeDistanceFrom100(record);
                         const bool best =
                             drivingoverhaul::addBrakeRun(g_runLog, record);
                         char text[192] = {};
                         std::snprintf(
                             text, sizeof(text),
-                            "Brake %.0f-0: %.1f m in %.2f s (strength %.2f, "
-                            "bias %+.2f)%s",
+                            "Brake %.0f-0: %.1f m in %.2f s, %.1f m from 100 "
+                            "(strength %.2f, bias %+.2f)%s",
                             brakeStep.state.startKph, brakeStep.state.distanceM,
-                            seconds, brakeRunStrength, brakeRunBias,
+                            seconds, from100, brakeRunStrength, brakeRunBias,
                             best ? " - best" : "");
                         logLine(text);
                         notify(text);

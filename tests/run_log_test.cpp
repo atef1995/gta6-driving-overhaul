@@ -100,29 +100,38 @@ int main() {
     CHECK(!log.hasBrake);
     CHECK(log.best100.grip == 1.0f);  // back to the struct defaults
 
-    // Brake stops: the shortest wins, and an implausible one is refused rather
-    // than stored as a record.
+    // Brake stops: the strongest deceleration wins, not the shortest raw
+    // distance, because the runs start at whatever speed the driver had.
     using drivingoverhaul::addBrakeRun;
+    using drivingoverhaul::brakeDistanceFrom100;
     using drivingoverhaul::BrakeRecord;
     BrakeRecord stop;
     stop.distanceM = 41.5f;
     stop.seconds = 2.9f;
+    stop.startKph = 100.0f;
     stop.strength = 1.5f;
     stop.bias = 0.0f;
     CHECK(addBrakeRun(log, stop));
     CHECK(log.hasBrake);
     CHECK(log.bestBrake.distanceM == 41.5f);
+    CHECK(log.bestBrake.decelMps2 > 9.0f && log.bestBrake.decelMps2 < 9.5f);
+    CHECK(std::fabs(brakeDistanceFrom100(log.bestBrake) - 41.5f) < 0.1f);
 
     BrakeRecord worse = stop;
     worse.distanceM = 45.0f;
     CHECK(!addBrakeRun(log, worse));
     CHECK(log.bestBrake.distanceM == 41.5f);
 
-    BrakeRecord shorter = stop;
-    shorter.distanceM = 38.2f;
-    shorter.strength = 2.0f;
-    CHECK(addBrakeRun(log, shorter));
+    // A faster start that covers more ground is still the better stop: 33 m
+    // from 125 km/h beats 41.5 m from 100.
+    BrakeRecord faster = stop;
+    faster.startKph = 125.0f;
+    faster.distanceM = 33.0f;
+    faster.seconds = 2.0f;
+    faster.strength = 2.0f;
+    CHECK(addBrakeRun(log, faster));
     CHECK(log.bestBrake.strength == 2.0f);
+    CHECK(std::fabs(brakeDistanceFrom100(log.bestBrake) - 21.1f) < 0.2f);
 
     BrakeRecord bogus = stop;
     bogus.distanceM = 0.5f;  // a misread speed, not a stop
@@ -130,7 +139,11 @@ int main() {
     bogus.distanceM = 30.0f;
     bogus.seconds = 0.1f;
     CHECK(!addBrakeRun(log, bogus));
-    CHECK(log.bestBrake.distanceM == 38.2f);
+    bogus.distanceM = 30.0f;
+    bogus.seconds = 2.0f;
+    bogus.startKph = 0.0f;  // no start speed: nothing to normalise against
+    CHECK(!addBrakeRun(log, bogus));
+    CHECK(log.bestBrake.strength == 2.0f);
 
     return failures == 0 ? 0 : 1;
 }

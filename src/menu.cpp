@@ -489,10 +489,13 @@ void drawMenu() {
             break;
         case 42:
             label = "Best 100-0";
-            if (g_runLog.hasBrake)
-                std::snprintf(value, sizeof(value), "%.1f m",
-                              g_runLog.bestBrake.distanceM);
-            else
+            if (g_runLog.hasBrake) {
+                // The stop that won may have started above 100, so the tab
+                // prints the equivalent distance from 100 rather than its own.
+                std::snprintf(
+                    value, sizeof(value), "%.1f m",
+                    drivingoverhaul::brakeDistanceFrom100(g_runLog.bestBrake));
+            } else
                 std::snprintf(value, sizeof(value), "--");
             break;
         case 43:

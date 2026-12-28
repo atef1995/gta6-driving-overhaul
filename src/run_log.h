@@ -21,10 +21,15 @@ struct RunRecord {
     int scMode = 0;
 };
 
-// A stop from 100 km/h, with the brake settings that produced it.
+// A stop from 100 km/h, with the brake settings that produced it. The start
+// speed is kept because a stop from 143 km/h and a stop from 107 km/h cannot be
+// compared by distance: decelMps2 is the speed-independent number, and the menu
+// shows the equivalent distance from 100 km/h.
 struct BrakeRecord {
     float distanceM = -1.0f;
     float seconds = -1.0f;
+    float startKph = -1.0f;
+    float decelMps2 = -1.0f;
     float strength = 1.0f;
     float bias = 0.0f;
 };
@@ -79,14 +84,38 @@ inline void clearRunLog(RunLog& log) {
     log = RunLog{};
 }
 
-// Shortest stop wins. A stop that took less than a moment is a misread speed,
-// not a braking result, so it is refused rather than stored as a record.
+// Shortest stop wins, judged on deceleration so two stops from different speeds
+// can be compared at all. A stop that took less than a moment, or covered no
+// ground, is a misread speed rather than a braking result.
+inline float brakeDeceleration(const BrakeRecord& stop) {
+    if (!(stop.distanceM > 1.0f) || !(stop.startKph > 1.0f))
+        return -1.0f;
+    const float v = stop.startKph / 3.6f;
+    const float decel = (v * v) / (2.0f * stop.distanceM);
+    return std::isfinite(decel) && decel > 0.0f ? decel : -1.0f;
+}
+
+// The same stop expressed as a distance from 100 km/h, which is the number a
+// player can compare without doing arithmetic.
+inline float brakeDistanceFrom100(const BrakeRecord& stop) {
+    const float decel =
+        stop.decelMps2 > 0.0f ? stop.decelMps2 : brakeDeceleration(stop);
+    if (!(decel > 0.0f))
+        return -1.0f;
+    const float v = 100.0f / 3.6f;
+    return (v * v) / (2.0f * decel);
+}
+
 inline bool addBrakeRun(RunLog& log, const BrakeRecord& stop) {
-    if (!(stop.distanceM > 1.0f) || !(stop.seconds >= 0.4f))
+    if (!(stop.seconds >= 0.4f))
         return false;
-    if (log.hasBrake && stop.distanceM >= log.bestBrake.distanceM)
+    const float decel = brakeDeceleration(stop);
+    if (decel <= 0.0f)
+        return false;
+    if (log.hasBrake && decel <= log.bestBrake.decelMps2)
         return false;
     log.bestBrake = stop;
+    log.bestBrake.decelMps2 = decel;
     log.hasBrake = true;
     return true;
 }
