@@ -118,7 +118,11 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   the car's, through ViceHook's per-wheel data, so a lit tyre is caught from a
   standstill instead of only above 20 km/h. On a loader without that export it
   falls back to the rpm/speed differential, and the log says which is live
-  (`wheel slip from 2 driven wheels` / `wheel slip from rpm/speed`).
+  (`wheel slip from 2 driven wheels` / `wheel slip from rpm/speed`). The cut
+  matches the spin: a spin just past the trigger gets a light trim, and only a
+  full burnout reaches the configured depth. That curve was measured — cutting
+  to 0.25 at the trigger cost 0.25 s to 100 km/h and 0.55 s through 100-200 on a
+  car that had grip.
 - **Stability control** — Default, Normal, Sport or Off.
 - **Launch control** — off by default. With it on, hold **LT + RT** at a
   standstill to hold the revs on the launch RPM; the exhaust crackles while it

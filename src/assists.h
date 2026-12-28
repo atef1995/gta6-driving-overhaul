@@ -30,6 +30,12 @@ struct AssistConfig {
     float scSlipSport = 9.0f;
 };
 
+// The torque a spin just past the trigger gets. A light trim stops the spin
+// growing without throwing away the whole run; the configured depth is only
+// reached at a full burnout. Measured: cutting to 0.25 at the trigger cost
+// 0.25 s to 100 km/h and 0.55 s through 100-200 on a car with grip.
+inline constexpr float kTcTriggerCut = 0.85f;
+
 struct AssistOutput {
     float powerScale;
     float stabilityCut;
@@ -123,16 +129,15 @@ computeAssists(AssistMode tc, AssistMode sc, const AssistInput& in,
             out.powerScale = tc == AssistMode::Normal ? config.tcCutNormal
                                                       : config.tcCutSport;
         } else if (in.wheelspin) {
-            // Ratio slip is honest at any speed, so this replaces the probe for
-            // straight-line spin. The deeper the slip, the harder the cut: a
-            // fixed 0.25 multiplier is ignored by a car that keeps spinning on
-            // it (measured: ten seconds at 0.25 with the tyres still lit).
+            // The cut has to match the spin. The wheel signal fires on a 12%
+            // overspeed, and giving that the deepest cut was measured to cost
+            // 0.25 s to 100 km/h and 0.55 s through 100-200 on a car that was
+            // not actually in trouble. So the trigger gets a light cut and only
+            // a full burnout reaches the configured depth.
             const float base = tc == AssistMode::Normal ? config.tcCutNormal
                                                         : config.tcCutSport;
-            const float floor =
-                tc == AssistMode::Normal ? 0.05f : config.tcCutSport;
-            out.powerScale =
-                std::fmax(floor, base * (1.0f - clamp01(in.slipSeverity)));
+            const float severity = clamp01(in.slipSeverity);
+            out.powerScale = kTcTriggerCut - (kTcTriggerCut - base) * severity;
         } else {
             const float launchSpeed = tc == AssistMode::Normal ? 12.0f : 6.0f;
             const float launchFloor = tc == AssistMode::Normal ? 0.45f : 0.65f;

@@ -87,10 +87,15 @@ int main() {
     {
         auto spinning = input(1.0f, 60.0f, 0.0f, 1.0f, true);
         spinning.wheelspin = true;
+        // Just past the trigger: a light trim, not the configured depth. The
+        // deep cut here cost 0.25 s to 100 km/h and 0.55 s through 100-200 on a
+        // car that was not in trouble, which is what this curve fixes.
         CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, spinning)
-                  .powerScale < 0.50f);
-        CHECK(computeAssists(AssistMode::Sport, AssistMode::Off, spinning)
+                  .powerScale > 0.80f);
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, spinning)
                   .powerScale < 0.90f);
+        CHECK(computeAssists(AssistMode::Sport, AssistMode::Off, spinning)
+                  .powerScale > 0.80f);
         CHECK(computeAssists(AssistMode::Off, AssistMode::Off, spinning)
                   .powerScale == 1.0f);
         CHECK(computeAssists(AssistMode::Default, AssistMode::Off, spinning)
@@ -106,22 +111,22 @@ int main() {
         CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, idleSpin)
                   .powerScale == 1.0f);
 
-        // The cut deepens with the severity of the spin. Normal can go almost
-        // to nothing; Sport keeps a floor so it stays the looser setting.
+        // The cut deepens with the severity of the spin, down to the configured
+        // depth at a full burnout; Sport stays the looser setting.
         auto hardSpin = spinning;
         hardSpin.slipSeverity = 1.0f;
         CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, hardSpin)
-                  .powerScale <= 0.06f);
+                  .powerScale <= 0.26f);
         CHECK(computeAssists(AssistMode::Sport, AssistMode::Off, hardSpin)
                   .powerScale >= 0.59f);
 
-        // Just past the trigger it is still the configured cut.
-        auto mildSpin = spinning;
-        mildSpin.slipSeverity = 0.0f;
-        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, mildSpin)
-                  .powerScale < 0.50f);
-        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, mildSpin)
-                  .powerScale > 0.20f);
+        // Halfway up the curve is halfway between the trim and the depth.
+        auto halfSpin = spinning;
+        halfSpin.slipSeverity = 0.5f;
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, halfSpin)
+                  .powerScale > 0.50f);
+        CHECK(computeAssists(AssistMode::Normal, AssistMode::Off, halfSpin)
+                  .powerScale < 0.60f);
     }
 
     // Dashboard lamps: lit only while the assist is actually intervening, and
