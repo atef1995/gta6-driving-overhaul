@@ -682,7 +682,7 @@ void adjustMenuItem(int item, int direction) {
         break;
     case 21:
         g_launchRpm.store(
-            clampValue(g_launchRpm.load() + direction * 0.01f, 0.40f, 0.90f));
+            clampValue(g_launchRpm.load() + direction * 0.01f, 0.20f, 0.90f));
         g_configDirty.store(true);
         break;
     case 33:

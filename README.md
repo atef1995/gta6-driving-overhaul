@@ -127,7 +127,9 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   wheels lose traction (until about 16 m/s, or until you lift) so the car pulls
   away without a burnout.
 - **Launch RPM** — revs launch control holds, as a share of the redline
-  (default 0.60, range 0.40-0.90).
+  (default 0.60, range 0.20-0.90). The low end is near idle, so the limiter holds
+  the engine barely above a standstill — useful for comparing a soft launch
+  against a hard one on the same road.
 - **Every launch is timed.** The run starts when the brake comes up and keeps
   going while you stay on the throttle, past the end of launch control, until you
   lift or pass 210 km/h. Then a notification reports `0-100 km/h` and the rolling
