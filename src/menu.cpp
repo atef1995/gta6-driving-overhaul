@@ -37,7 +37,7 @@ constexpr int kMenuVisibleRows = 8;
 constexpr int kPageItems[kPageCount][kMenuCapacity] = {
     {0,  1,  2,  3,  4,  5,  6,  -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {8,  9,  20, 21, 14, 15, 16, 17, -1, -1, -1, -1,
+    {8,  9,  20, 21, 33, 14, 15, 16, 17, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {23, 24, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -395,6 +395,17 @@ void drawMenu() {
             std::snprintf(value, sizeof(value), "%.2f",
                           g_launchRpm.load(std::memory_order_relaxed));
             break;
+        case 33: {
+            label = "Launch grip";
+            const float grip = g_launchGrip.load(std::memory_order_relaxed);
+            // 1.00 writes nothing, so name the value instead of a number the
+            // player would have to decode.
+            if (grip >= 0.999f)
+                std::snprintf(value, sizeof(value), "Stock");
+            else
+                std::snprintf(value, sizeof(value), "%.2f", grip);
+            break;
+        }
         case 22: {
             label = "Speed unit";
             const int unit = g_speedUnit.load(std::memory_order_relaxed);
@@ -604,6 +615,11 @@ void adjustMenuItem(int item, int direction) {
     case 21:
         g_launchRpm.store(
             clampValue(g_launchRpm.load() + direction * 0.01f, 0.40f, 0.90f));
+        g_configDirty.store(true);
+        break;
+    case 33:
+        g_launchGrip.store(
+            clampValue(g_launchGrip.load() + direction * 0.05f, 0.10f, 1.00f));
         g_configDirty.store(true);
         break;
     case 22:

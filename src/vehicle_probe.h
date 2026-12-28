@@ -21,6 +21,17 @@ float vehicleHandbrake(Entity vehicle);
 float vehicleSteering(Entity vehicle);
 float wheelTraction(Entity vehicle);
 
+// The car's own chassis record through ViceHook's per-instance handling
+// exports (0.22+; the chassis fields, this one included, since 0.29.2).
+// Reading gives the value the car's model ships with, writing replaces it for
+// this car alone, so an assist can use the real handling number instead of a
+// scripted substitute. Both return false when the export or the field is
+// missing, and nothing is written then. Script thread only.
+inline constexpr std::uint32_t kHandlingLowSpeedTractionLoss = 0x320358FFu;
+bool readVehicleHandlingField(Entity vehicle, std::uint32_t field, float& out);
+bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
+                               float value);
+
 // The entity's velocity, as a vector.
 Vector3 speedVector(Entity vehicle);
 

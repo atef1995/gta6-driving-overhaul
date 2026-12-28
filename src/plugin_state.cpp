@@ -210,6 +210,8 @@ std::atomic<bool> g_launchEnabled{false};
 
 std::atomic<float> g_launchRpm{0.60f};
 
+std::atomic<float> g_launchGrip{0.45f};
+
 std::atomic<float> g_brakeStrength{1.0f};
 std::atomic<float> g_brakeBias{0.0f};
 std::atomic<int> g_modeButton{drivingoverhaul::kPadButtonDefaultMode};
@@ -384,6 +386,12 @@ void notify(const char* text) {
 // here so the modules that read it (telemetry, HUD) link without the shell.
 std::atomic<float> g_coolantC{-1000.0f};  // Celsius
 Entity g_launchOverrideVehicle{};
+
+Entity g_launchGripVehicle{};
+
+float g_launchGripStock = 0.0f;
+
+bool g_launchGripApplied = false;
 // Locks the TC/SC pad shortcuts so a long drive cannot change them by accident.
 // Off by default: the player asked for the shortcuts, so they work until they say
 // otherwise. The menu rows keep working either way.

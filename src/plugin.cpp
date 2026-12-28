@@ -339,6 +339,85 @@ void logEngineHealth(float health, bool damaged) {
     logLine(message);
 }
 
+// Launch grip. The car's own low-speed traction loss, scaled down while launch
+// control holds the car so the driven wheels bite instead of smoking the tyres:
+// the loader's chassis field (ViceHook 0.29.2+), not a scripted cut. The field
+// belongs to the car instance, so every path that loses the car writes the
+// stock value back. A hot reload during a launch is the one case that cannot
+// (the export is script-thread only and the unload handler is not), which
+// leaves that one car tuned until it despawns.
+void applyLaunchGrip(Entity vehicle, bool active) {
+    // A different car, or none: the write we made is on the old one.
+    if (!(g_launchGripVehicle == vehicle)) {
+        if (g_launchGripApplied && g_launchGripVehicle.valid())
+            drivingoverhaul::writeVehicleHandlingField(
+                g_launchGripVehicle,
+                drivingoverhaul::kHandlingLowSpeedTractionLoss,
+                g_launchGripStock);
+        g_launchGripApplied = false;
+        g_launchGripVehicle = Entity{};
+        g_launchGripStock = 0.0f;
+    }
+
+    if (!active) {
+        if (g_launchGripApplied && g_launchGripVehicle == vehicle)
+            drivingoverhaul::writeVehicleHandlingField(
+                vehicle, drivingoverhaul::kHandlingLowSpeedTractionLoss,
+                g_launchGripStock);
+        g_launchGripApplied = false;
+        g_launchGripVehicle = Entity{};
+        g_launchGripStock = 0.0f;
+        return;
+    }
+
+    if (!vehicle.valid())
+        return;
+
+    if (g_launchGripStock <= 0.0f &&
+        !drivingoverhaul::readVehicleHandlingField(
+            vehicle, drivingoverhaul::kHandlingLowSpeedTractionLoss,
+            g_launchGripStock)) {
+        // A loader older than 0.29.2, or a car with no chassis record: say so
+        // once, so a launch that still spins is not blamed on the tuning.
+        static bool loggedUnavailable = false;
+        if (!loggedUnavailable) {
+            loggedUnavailable = true;
+            logLine("Driving Overhaul: launch grip unavailable "
+                    "(ViceHook 0.29.2+)");
+        }
+        return;
+    }
+
+    const float target = drivingoverhaul::launchGripValue(
+        g_launchGripStock, g_launchGrip.load(std::memory_order_relaxed), true);
+    if (!std::isfinite(target)) {
+        // Turned back to stock mid-launch: put the car's own value back.
+        if (g_launchGripApplied && g_launchGripVehicle == vehicle)
+            drivingoverhaul::writeVehicleHandlingField(
+                vehicle, drivingoverhaul::kHandlingLowSpeedTractionLoss,
+                g_launchGripStock);
+        g_launchGripApplied = false;
+        g_launchGripVehicle = Entity{};
+        g_launchGripStock = 0.0f;
+        return;
+    }
+
+    if (!drivingoverhaul::writeVehicleHandlingField(
+            vehicle, drivingoverhaul::kHandlingLowSpeedTractionLoss, target))
+        return;
+
+    g_launchGripVehicle = vehicle;
+    if (!g_launchGripApplied) {
+        g_launchGripApplied = true;
+        char message[160] = {};
+        std::snprintf(message, sizeof(message),
+                      "Driving Overhaul: launch grip %.2f -> %.2f "
+                      "(low-speed traction loss)",
+                      g_launchGripStock, target);
+        logLine(message);
+    }
+}
+
 void scriptMain() {
     uint64_t noGameBaseSince = 0;
     bool loggedBridge = false;
@@ -861,6 +940,10 @@ void scriptMain() {
                 g_launchOverrideVehicle = vehicle;
             }
 
+            // The grip write rides the same window as the input override:
+            // armed, holding, and the launch itself.
+            applyLaunchGrip(vehicle, launchActive);
+
             drivingoverhaul::AssistInput assistInput{};
             assistInput.throttle = throttleInput;
             assistInput.speedMps = speed;
@@ -1049,6 +1132,8 @@ void scriptMain() {
             VEHICLE::SET_VEHICLE_CHEAT_POWER_INCREASE(g_lastAssistVehicle,
                                                       1.0f);
             g_lastAssistVehicle = Entity{};
+            // Leaving the car puts the stock traction loss back on it.
+            applyLaunchGrip(Entity{}, false);
             g_powerCutActive = false;
             g_powerCutVehicle = Entity{};
             g_smoothedPowerScale = 1.0f;

@@ -121,4 +121,22 @@ inline LaunchOutput computeLaunch(const LaunchInput& in, std::uint64_t nowMs,
     return out;
 }
 
+// The low-speed traction loss to write while launch control owns the car. The
+// loader's field is "how much the wheels spin pulling away", so scaling the
+// car's own value down makes the launch bite instead of smoking the tyres. NAN
+// means write nothing: the feature is off (a multiplier of 1.00), the stock
+// value is unknown, or no launch is active. The clamp keeps the write inside
+// the range the loader accepts.
+inline float launchGripValue(float stockTractionLoss, float gripMultiplier,
+                             bool active) {
+    if (!active || !std::isfinite(stockTractionLoss) ||
+        stockTractionLoss <= 0.0f || !std::isfinite(gripMultiplier) ||
+        gripMultiplier >= 0.999f)
+        return NAN;
+    const float value = stockTractionLoss * gripMultiplier;
+    if (value < 0.05f)
+        return 0.05f;
+    return value > 9.0f ? 9.0f : value;
+}
+
 }  // namespace drivingoverhaul

@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 33;
+inline constexpr int kMenuHelpCount = 34;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -87,6 +87,9 @@ inline const char* menuItemHelp(int item) {
                "the brake to go.";
     case 21:
         return "Target revs for launch control, as a share of the redline.";
+    case 33:
+        return "Scale the car's own low-speed traction loss while a launch is "
+               "held, so it bites instead of spinning. 1.00 is stock.";
     case 22:
         return "Auto follows the game's own metric setting.";
     case 23:

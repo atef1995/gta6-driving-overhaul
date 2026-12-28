@@ -1,6 +1,7 @@
 #include "vehicle_probe.h"
 
 #include "natives.h"
+#include "vicehook_exports.h"
 
 #include <cmath>
 #include <cstring>
@@ -62,6 +63,44 @@ float wheelTraction(Entity vehicle) {
     if (!available)
         return NAN;
     return vh::invoke<float>(0x44D7211106D733B8ull, vehicle);
+}
+
+// The loader's per-instance handling record. vehicleHandlingSet/Get arrived in
+// ViceHook 0.22 and the chassis fields (low-speed traction loss among them) in
+// 0.29.2, so both are resolved by name and are simply absent on an older
+// loader: the launch then behaves exactly as it did before.
+typedef BOOL (*HandlingGetFn)(Entity, std::uint32_t, float*);
+typedef BOOL (*HandlingSetFn)(Entity, std::uint32_t, float);
+
+HandlingGetFn handlingGetProc() {
+    static HandlingGetFn proc =
+        viceHookExport<HandlingGetFn>("vehicleHandlingGet");
+    return proc;
+}
+
+HandlingSetFn handlingSetProc() {
+    static HandlingSetFn proc =
+        viceHookExport<HandlingSetFn>("vehicleHandlingSet");
+    return proc;
+}
+
+bool readVehicleHandlingField(Entity vehicle, std::uint32_t field, float& out) {
+    const HandlingGetFn proc = handlingGetProc();
+    if (proc == nullptr || !vehicle.valid())
+        return false;
+    float value = 0.0f;
+    if (!proc(vehicle, field, &value) || !std::isfinite(value))
+        return false;
+    out = value;
+    return true;
+}
+
+bool writeVehicleHandlingField(Entity vehicle, std::uint32_t field,
+                               float value) {
+    const HandlingSetFn proc = handlingSetProc();
+    if (proc == nullptr || !vehicle.valid() || !std::isfinite(value))
+        return false;
+    return proc(vehicle, field, value) != 0;
 }
 
 // GET_ENTITY_SPEED_VECTOR. The generated wrapper types the first parameter as

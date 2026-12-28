@@ -184,6 +184,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
     drivingoverhaul::boolSetting("launch_control", &g_launchEnabled, false),
     drivingoverhaul::numberSetting("launch_rpm", &g_launchRpm, 0.60f, 0.40f,
                                    0.90f),
+    drivingoverhaul::numberSetting("launch_grip", &g_launchGrip, 0.45f, 0.10f,
+                                   1.00f),
     drivingoverhaul::numberSetting("brake_strength", &g_brakeStrength, 1.0f,
                                    0.50f, 3.00f),
     drivingoverhaul::numberSetting("brake_bias", &g_brakeBias, 0.0f, -1.00f,

@@ -100,6 +100,7 @@ extern std::atomic<float> g_hoodOffsetSide;
 extern std::atomic<float> g_hoodOffsetUp;
 extern std::atomic<bool> g_launchEnabled;
 extern std::atomic<float> g_launchRpm;
+extern std::atomic<float> g_launchGrip;
 extern std::atomic<float> g_brakeStrength;
 extern std::atomic<float> g_brakeBias;
 extern std::atomic<int> g_modeButton;
@@ -121,6 +122,11 @@ extern float g_smoothedPowerScale;
 // Assist/launch/brake runtime state, owned by the script fiber.
 extern std::atomic<float> g_coolantC;
 extern Entity g_launchOverrideVehicle;
+// Launch grip: the car whose low-speed traction loss was rewritten, the stock
+// value to put back, and whether a write is outstanding.
+extern Entity g_launchGripVehicle;
+extern float g_launchGripStock;
+extern bool g_launchGripApplied;
 extern Entity g_brakeVehicle;
 extern bool g_brakeApplied;
 extern bool g_brakeHandbrakePulsed;

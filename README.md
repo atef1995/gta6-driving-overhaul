@@ -123,6 +123,13 @@ the keyboard, so A on such a row says so instead of sitting on "Press...".
   away without a burnout.
 - **Launch RPM** — revs launch control holds, as a share of the redline
   (default 0.60, range 0.40-0.90).
+- **Launch grip** — scales the car's own low-speed traction loss while a launch
+  is armed, holding or launching, so the driven wheels bite instead of smoking
+  the tyres (default 0.45, range 0.10-1.00; `Stock` writes nothing). It is the
+  game's handling value for that car, written through ViceHook's per-car
+  handling fields and put back the moment the launch ends — a loader older than
+  ViceHook 0.29.2 logs `launch grip unavailable` and leaves the launch exactly
+  as it was.
 - **TC cut Normal / TC cut Sport** — engine power multiplier when traction is lost; lower is a stronger cut.
 - **SC slip Normal / SC slip Sport** — slip angle in degrees before stability control trims power; lower intervenes earlier.
 

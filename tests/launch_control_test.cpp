@@ -1,5 +1,6 @@
 #include "launch_control.h"
 
+#include <cmath>
 #include <cstdio>
 
 static int failures = 0;
@@ -164,6 +165,25 @@ int main() {
                                      1000, LaunchState::Holding, high);
     CHECK(highHolding.state == LaunchState::Holding);
     CHECK(highHolding.powerScale == 0.0f);
+
+    // Launch grip: the car's own low-speed traction loss, scaled down while a
+    // launch is held. NAN means "write nothing", so a stock car is never touched.
+    using drivingoverhaul::launchGripValue;
+    CHECK(std::isnan(launchGripValue(0.70f, 0.45f, false)));
+    CHECK(std::isnan(launchGripValue(NAN, 0.45f, true)));
+    CHECK(std::isnan(launchGripValue(0.0f, 0.45f, true)));
+    CHECK(std::isnan(launchGripValue(-1.0f, 0.45f, true)));
+    CHECK(std::isnan(launchGripValue(0.70f, 1.00f, true)));
+    CHECK(std::isnan(launchGripValue(0.70f, 1.20f, true)));
+    CHECK(std::isnan(launchGripValue(0.70f, NAN, true)));
+
+    const float grip = launchGripValue(0.70f, 0.45f, true);
+    CHECK(std::isfinite(grip));
+    CHECK(std::fabs(grip - 0.315f) < 1e-5f);
+
+    // Clamped into the range the loader accepts (over 0, under 10).
+    CHECK(std::fabs(launchGripValue(0.10f, 0.10f, true) - 0.05f) < 1e-5f);
+    CHECK(std::fabs(launchGripValue(20.0f, 0.90f, true) - 9.0f) < 1e-5f);
 
     return failures == 0 ? 0 : 1;
 }
