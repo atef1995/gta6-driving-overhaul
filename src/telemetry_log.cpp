@@ -109,6 +109,7 @@ void writeTelemetry(Entity vehicle, float speed, float slip,
     sample.hoodCamera = g_hoodCamActive;
     sample.launchState = g_launchState.load(std::memory_order_relaxed);
     sample.wheelspin = wheelspin ? 1 : 0;
+    sample.launchGrip = g_launchGrip.load(std::memory_order_relaxed);
     g_telemetryFile << drivingoverhaul::telemetryLine(sample);
     g_telemetryFile.flush();
 }

@@ -6,6 +6,7 @@
 #include "update.h"
 #include "telemetry.h"
 #include "launch_control.h"
+#include "launch_run.h"
 #include "brakes.h"
 #include "pad_buttons.h"
 #include "slip_ratio.h"
@@ -640,6 +641,40 @@ void scriptMain() {
             launch.state == drivingoverhaul::LaunchState::Armed ||
             launch.state == drivingoverhaul::LaunchState::Holding ||
             launch.state == drivingoverhaul::LaunchState::Launched;
+
+        // Every launch is timed from the moment the brake comes up. Without a
+        // number, a grip setting can only be judged by feel, and two launches
+        // off the same road are the only honest comparison: the summary lands
+        // on screen a few seconds later, and in the CSV when logging is on.
+        static drivingoverhaul::LaunchRunState launchRun;
+        static float launchRunGrip = 1.0f;
+        {
+            const drivingoverhaul::LaunchRunStep runStep =
+                drivingoverhaul::updateLaunchRun(
+                    launchRun,
+                    launch.state == drivingoverhaul::LaunchState::Launched,
+                    speed, GetTickCount64());
+            launchRun = runStep.state;
+            if (runStep.started)
+                launchRunGrip = g_launchGrip.load(std::memory_order_relaxed);
+            if (runStep.finished) {
+                char mark[48] = {};
+                if (runStep.state.timeTo100Kph >= 0.0f)
+                    std::snprintf(mark, sizeof(mark), "0-100 km/h %.2f s",
+                                  runStep.state.timeTo100Kph);
+                else if (runStep.state.timeTo60Kph >= 0.0f)
+                    std::snprintf(mark, sizeof(mark), "0-60 km/h %.2f s",
+                                  runStep.state.timeTo60Kph);
+                else
+                    std::snprintf(mark, sizeof(mark), "no mark");
+                char text[160] = {};
+                std::snprintf(text, sizeof(text),
+                              "Launch grip %.2f: %s, %.0f m", launchRunGrip,
+                              mark, runStep.state.distanceM);
+                logLine(text);
+                notify(text);
+            }
+        }
 
         // RB+A opens and closes the menu whether or not it is already open, so
         // it runs before the bindings loop (which then sees the new state).

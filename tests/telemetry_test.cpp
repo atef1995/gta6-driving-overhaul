@@ -33,12 +33,13 @@ int main() {
     s.hoodCamera = true;
     s.launchState = 3;
     s.wheelspin = 1;
+    s.launchGrip = 0.45f;
 
     const std::string line = drivingoverhaul::telemetryLine(s);
     CHECK(line.find(
               "1234,AABBCCDD,10.000,36.00,0.750,0.500,0.250,0.100,-0.100,3") ==
           0);
-    CHECK(line.find(",3,1,2.50,0.900,1,2,1.000,0.200,1,3,1\n") !=
+    CHECK(line.find(",3,1,2.50,0.900,1,2,1.000,0.200,1,3,1,0.45\n") !=
           std::string::npos);
     CHECK(std::string(drivingoverhaul::kTelemetryHeader).find("wheelspin") !=
           std::string::npos);
