@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 34;
+inline constexpr int kMenuHelpCount = 42;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -92,6 +92,24 @@ inline const char* menuItemHelp(int item) {
                "held, so it bites instead of spinning. 1.00 is stock.";
     case 22:
         return "Auto follows the game's own metric setting.";
+    case 34:
+        return "Quickest 0-100 km/h of this session, with the settings that "
+               "set it.";
+    case 35:
+        return "The launch grip and launch RPM behind that best 0-100.";
+    case 36:
+        return "Drive mode and traction mode behind that best 0-100.";
+    case 37:
+        return "Quickest rolling 100-200 km/h pull of this session.";
+    case 38:
+        return "The launch grip and launch RPM behind that best 100-200.";
+    case 39:
+        return "Drive mode and traction mode behind that best 100-200.";
+    case 40:
+        return "Launches timed this session. One lifted before 60 km/h does "
+               "not count.";
+    case 41:
+        return "Forget this session's bests and start the log again.";
     case 23:
         return "Multiplier on brake force, 0.50 to 3.00. Above 1.00 it also "
                "drains speed, which is what shortens the stop.";

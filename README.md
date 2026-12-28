@@ -79,8 +79,8 @@ RPM bar flashes; the rest of the HUD keeps its normal colours.
 
 Menu values:
 
-The F11 menu is six tabs — **Drive**, **Assists**, **Brakes**, **Display**,
-**Controls** and **System**. Press **Tab** to change tab, **Up/Down** to
+The F11 menu is seven tabs — **Drive**, **Assists**, **Brakes**, **Display**,
+**Controls**, **System** and **Log**. Press **Tab** to change tab, **Up/Down** to
 select, **Left/Right** to change a value, and **Enter** to toggle or bind a key.
 Whatever row is selected gets a short explanation under the panel, so a setting
 like `TC cut Normal` says what it does without a trip to this file.
@@ -197,6 +197,22 @@ before the shifts existed loads unchanged.
 **System**:
 
 - **Reset defaults** — restores all settings.
+
+**Log** — the session's timed launches:
+
+- **Best 0-100** — quickest launch of the session, with the values that set it
+  underneath: **grip / RPM** (the launch grip row and the launch RPM target) and
+  **mode / TC** (drive mode and traction mode). `--` until a run reaches 100.
+- **Best 100-200** — quickest rolling pull, with its own values, because the
+  run that wins this is usually not the one that wins the launch.
+- **Runs** — how many launches were timed. A launch lifted before 60 km/h does
+  not count.
+- **Clear runs** — forget both bests and start again (session only; the log is
+  not written to disk).
+
+Nothing on this tab is editable, so Left/Right and Enter do nothing except on
+**Clear runs**. Use it to compare: set a value, launch, read the number against
+the values printed beside it.
 
 ### Telemetry log
 

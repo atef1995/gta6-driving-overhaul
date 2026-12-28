@@ -11,6 +11,7 @@
 #include <cstdint>
 
 #include "hud_layout.h"
+#include "run_log.h"
 #include "types.h"  // Entity
 
 // Vehicle and drive state.
@@ -127,6 +128,9 @@ extern Entity g_launchOverrideVehicle;
 extern Entity g_launchGripVehicle;
 extern float g_launchGripStock;
 extern bool g_launchGripApplied;
+// The session's best launches, with the settings that produced them. Shown by
+// the menu's Log tab; owned by the script fiber.
+extern drivingoverhaul::RunLog g_runLog;
 extern Entity g_brakeVehicle;
 extern bool g_brakeApplied;
 extern bool g_brakeHandbrakePulsed;

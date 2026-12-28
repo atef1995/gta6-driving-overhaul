@@ -392,6 +392,8 @@ Entity g_launchGripVehicle{};
 float g_launchGripStock = 0.0f;
 
 bool g_launchGripApplied = false;
+
+drivingoverhaul::RunLog g_runLog{};
 // Locks the TC/SC pad shortcuts so a long drive cannot change them by accident.
 // Off by default: the player asked for the shortcuts, so they work until they say
 // otherwise. The menu rows keep working either way.

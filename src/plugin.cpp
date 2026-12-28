@@ -682,6 +682,41 @@ void scriptMain() {
                               mark, runStep.state.distanceM);
                 logLine(text);
                 notify(text);
+
+                // The session's bests, with the settings that set them, for the
+                // menu's Log tab. A new best is worth saying out loud; a worse
+                // run is not.
+                drivingoverhaul::RunRecord record;
+                record.timeTo100Kph = runStep.state.timeTo100Kph;
+                record.time100To200 = t200;
+                record.distanceM = runStep.state.distanceM;
+                record.grip = launchRunGrip;
+                record.launchRpm = launchConfig.targetRpm;
+                record.driveMode = g_mode.load(std::memory_order_relaxed);
+                record.tcMode = static_cast<int>(tcMode);
+                record.scMode = static_cast<int>(scMode);
+                const drivingoverhaul::RunLogUpdate logUpdate =
+                    drivingoverhaul::addRun(g_runLog, record);
+                if (logUpdate.newBest100 || logUpdate.newBest100to200) {
+                    char marks[128] = {};
+                    int used = 0;
+                    if (logUpdate.newBest100)
+                        used += std::snprintf(
+                            marks + used,
+                            sizeof(marks) - static_cast<std::size_t>(used),
+                            "0-100 %.2f s", runStep.state.timeTo100Kph);
+                    if (logUpdate.newBest100to200)
+                        used += std::snprintf(
+                            marks + used,
+                            sizeof(marks) - static_cast<std::size_t>(used),
+                            "%s100-200 %.2f s", used > 0 ? ", " : "", t200);
+                    char best[192] = {};
+                    std::snprintf(best, sizeof(best),
+                                  "Driving Overhaul: best %s (launch %.2f RPM)",
+                                  marks, record.launchRpm);
+                    logLine(best);
+                    notify(best);
+                }
             }
         }
 

@@ -4,7 +4,7 @@
 
 namespace drivingoverhaul {
 
-// The settings menu: six tabs of stable item ids, the label/value rendering, the
+// The settings menu: seven tabs of stable item ids, the label/value rendering, the
 // row actions, and both input paths (keyboard through the plugin's key handler,
 // pad through here). Panel geometry and the row tables live in this module.
 void drawMenu();

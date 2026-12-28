@@ -25,13 +25,13 @@ enum MenuPage {
     kPageDisplay = 3,
     kPageControls = 4,
     kPageSystem = 5,
-    kPageCount = 6
+    kPageLog = 6,
+    kPageCount = 7
 };
 
-// Six tabs, the grouping the player already knows: gearbox, assists, brakes,
-// HUD, bindings and the install itself. Every tab fits the eight-row panel, so
-// none of them scrolls; the window code stays for the tabs that will grow
-// (ABS, presets) rather than being re-invented then.
+// Seven tabs: gearbox, assists, brakes, HUD, bindings, the install itself and
+// the session's timed runs. A tab with more than eight rows scrolls; the window
+// code is what keeps a growing tab inside the panel instead of growing it.
 constexpr int kMenuCapacity = 24;
 constexpr int kMenuVisibleRows = 8;
 constexpr int kPageItems[kPageCount][kMenuCapacity] = {
@@ -46,9 +46,11 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
     {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
+     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
+    {34, 35, 36, 37, 38, 39, 40, 41, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
 constexpr const char* kPageNames[kPageCount] = {
-    "Drive", "Assists", "Brakes", "Display", "Controls", "System"};
+    "Drive", "Assists", "Brakes", "Display", "Controls", "System", "Log"};
 
 int pageItemCount(int page) {
     if (page < 0 || page >= kPageCount)
@@ -204,6 +206,18 @@ void handleMenuPad(const VhPad& pad, bool seated) {
     }
 }
 
+namespace {
+
+// The drive-mode names are read by the Drive tab and the Log tab, so they live
+// in one place rather than in two ternaries that can drift apart.
+const char* menuDriveModeName(int mode) {
+    if (mode == kModeManual)
+        return "Manual";
+    return mode == kModeSport ? "Sport" : "Normal";
+}
+
+}  // namespace
+
 void drawMenu() {
     const float x = 0.03f;
     const float y = 0.13f;
@@ -252,11 +266,7 @@ void drawMenu() {
             label = "Drive mode";
             std::snprintf(
                 value, sizeof(value), "%s",
-                g_mode.load(std::memory_order_relaxed) == kModeManual
-                    ? "Manual"
-                    : (g_mode.load(std::memory_order_relaxed) == kModeSport
-                           ? "Sport"
-                           : "Normal"));
+                menuDriveModeName(g_mode.load(std::memory_order_relaxed)));
             break;
         case 1:
             label = "Min shift RPM";
@@ -397,13 +407,13 @@ void drawMenu() {
             break;
         case 33: {
             label = "Launch grip";
-            const float grip = g_launchGrip.load(std::memory_order_relaxed);
+            char gripText[16] = {};
             // 1.00 writes nothing, so name the value instead of a number the
             // player would have to decode.
-            if (grip >= 0.999f)
-                std::snprintf(value, sizeof(value), "Stock");
-            else
-                std::snprintf(value, sizeof(value), "%.2f", grip);
+            std::snprintf(value, sizeof(value), "%s",
+                          drivingoverhaul::runGripLabel(
+                              g_launchGrip.load(std::memory_order_relaxed),
+                              gripText, sizeof(gripText)));
             break;
         }
         case 22: {
@@ -422,6 +432,64 @@ void drawMenu() {
             label = "Brake bias";
             std::snprintf(value, sizeof(value), "%.2f",
                           g_brakeBias.load(std::memory_order_relaxed));
+            break;
+        case 34:
+            label = "Best 0-100";
+            if (g_runLog.has100)
+                std::snprintf(value, sizeof(value), "%.2f s",
+                              g_runLog.best100.timeTo100Kph);
+            else
+                std::snprintf(value, sizeof(value), "--");
+            break;
+        case 35:
+        case 38: {
+            const bool has =
+                item == 35 ? g_runLog.has100 : g_runLog.has100to200;
+            const drivingoverhaul::RunRecord& best =
+                item == 35 ? g_runLog.best100 : g_runLog.best100to200;
+            label = "  grip / RPM";
+            char gripText[16] = {};
+            if (has)
+                std::snprintf(value, sizeof(value), "%s / %.2f",
+                              drivingoverhaul::runGripLabel(best.grip, gripText,
+                                                            sizeof(gripText)),
+                              best.launchRpm);
+            else
+                std::snprintf(value, sizeof(value), "--");
+            break;
+        }
+        case 36:
+        case 39: {
+            const bool has =
+                item == 36 ? g_runLog.has100 : g_runLog.has100to200;
+            const drivingoverhaul::RunRecord& best =
+                item == 36 ? g_runLog.best100 : g_runLog.best100to200;
+            label = "  mode / TC";
+            if (has)
+                std::snprintf(
+                    value, sizeof(value), "%s / %s",
+                    menuDriveModeName(best.driveMode),
+                    drivingoverhaul::assistModeName(
+                        drivingoverhaul::assistModeFromInt(best.tcMode)));
+            else
+                std::snprintf(value, sizeof(value), "--");
+            break;
+        }
+        case 37:
+            label = "Best 100-200";
+            if (g_runLog.has100to200)
+                std::snprintf(value, sizeof(value), "%.2f s",
+                              g_runLog.best100to200.time100To200);
+            else
+                std::snprintf(value, sizeof(value), "--");
+            break;
+        case 40:
+            label = "Runs";
+            std::snprintf(value, sizeof(value), "%d", g_runLog.count);
+            break;
+        case 41:
+            label = "Clear runs";
+            std::snprintf(value, sizeof(value), "Enter");
             break;
         case 31:
             label = "Dial size";
@@ -705,6 +773,9 @@ void activateMenuItem(int item, bool fromPad) {
         toggleTelemetryLog();
     } else if (item == 19) {
         resetConfig();
+    } else if (item == 41) {
+        drivingoverhaul::clearRunLog(g_runLog);
+        notify("Driving Overhaul: run log cleared");
     }
 }
 

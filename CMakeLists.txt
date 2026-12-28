@@ -79,6 +79,10 @@ add_executable(wheel_slip_tests tests/wheel_slip_test.cpp)
 target_include_directories(wheel_slip_tests PRIVATE src)
 add_test(NAME wheel_slip_tests COMMAND wheel_slip_tests)
 
+add_executable(run_log_tests tests/run_log_test.cpp)
+target_include_directories(run_log_tests PRIVATE src)
+add_test(NAME run_log_tests COMMAND run_log_tests)
+
 add_executable(brakes_tests tests/brakes_test.cpp)
 target_include_directories(brakes_tests PRIVATE src)
 add_test(NAME brakes_tests COMMAND brakes_tests)
