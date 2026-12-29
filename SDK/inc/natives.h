@@ -8976,7 +8976,7 @@ namespace VEHICLE {
 	static inline BOOL VI_IS_VEHICLE_ATTACHED_TO_VEHICLE(Entity p0, Entity p1) { return vh::invoke<BOOL>(0xCF8C9C9D77880E7Aull, p0, p1); }
 	// inferred-descriptive, not checked in game
 	static inline BOOL VI_IS_VEHICLE_HANDBRAKE_ON(Entity p0) { return vh::invoke<BOOL>(0x2BDACD959D4223F0ull, p0); }
-	// inferred-descriptive, not checked in game
+	// verified-descriptive
 	static inline BOOL VI_IS_VEHICLE_INDICATOR_LIGHT_ON(Entity p0, BOOL p1) { return vh::invoke<BOOL>(0x72108D977846C5D0ull, p0, p1); }
 	// inferred-descriptive, not checked in game
 	static inline BOOL VI_IS_VEHICLE_NICE(Entity p0) { return vh::invoke<BOOL>(0x9C80E5122448EE26ull, p0); }
@@ -11336,7 +11336,7 @@ namespace _UNNAMED {
 	static inline BOOL VI_IS_VEHICLE_BUDDY_DRIVE_FINISHED(Entity p0) { return vh::invoke<BOOL>(0xB3B4C0C5D125F2C1ull, p0); }
 	// inferred-descriptive, not checked in game
 	static inline BOOL VI_IS_VEHICLE_LIGHT_FORCED(Entity p0, int p1) { return vh::invoke<BOOL>(0x4D649D5A69C1BD17ull, p0, p1); }
-	// inferred-descriptive, not checked in game
+	// verified-descriptive
 	static inline BOOL VI_IS_VEHICLE_LIGHT_ON(Entity p0, int p1) { return vh::invoke<BOOL>(0x67AB7A0838693A63ull, p0, p1); }
 	// inferred-descriptive, not checked in game
 	static inline BOOL VI_IS_VEHICLE_ON_GROUND(Entity p0) { return vh::invoke<BOOL>(0x27E7B33B0CC9215Full, p0); }

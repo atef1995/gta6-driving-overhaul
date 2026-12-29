@@ -357,7 +357,7 @@ version. It never downloads or installs anything.
 Requires Visual Studio 2022 (x64 C++ workload) and CMake 3.21+.
 
 ```bash
-git clone --depth 1 --branch v0.36.0 https://github.com/0x000NULL/vicehook.git "$TMPDIR/vicehook-src"
+git clone --depth 1 --branch v0.38.0 https://github.com/0x000NULL/vicehook.git "$TMPDIR/vicehook-src"
 cp -r "$TMPDIR/vicehook-src/template/SDK/inc" "$TMPDIR/vicehook-src/template/SDK/lib" ./SDK
 git clone --depth 1 --branch v1.3.4 https://github.com/TsudaKageyu/minhook.git vendor/minhook
 
@@ -366,7 +366,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-The SDK in `SDK/inc` is ViceHook 0.36.0's (tag `v0.36.0`, 2026-12-27), so `main.h`
+The SDK in `SDK/inc` is ViceHook 0.38.0's (tag `v0.38.0`, 2026-12-29), so `main.h`
 declares every export up to that release. The plugin still links only the twenty
 core ones and resolves the rest by name, which is why it loads on 0.20.0 and later.
 Keep the pin: a HEAD clone drifts silently, and `SDK/lib/ViceHook.lib` is gitignored
