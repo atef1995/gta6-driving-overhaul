@@ -16,6 +16,8 @@
 std::atomic<bool> g_hoodCamRequest{false};
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
+// Mount table in use: set when the camera starts on a two-wheeler.
+static bool g_hoodCamBike = false;
 
 // The pan actually on screen: the stick sets a target every frame and this eases
 // toward it, so releasing the stick drifts the view back instead of snapping it.
@@ -25,6 +27,7 @@ static unsigned long long panLastMs = 0;
 namespace drivingoverhaul {
 
 void stopHoodCam() {
+    g_hoodCamBike = false;
     panYaw = 0.0f;
     panLastMs = 0;
     if (g_hoodCam >= 0) {
@@ -49,6 +52,31 @@ void logHoodPlacement(const char* key, const char* detail) {
     logLine(message);
 }
 
+// Which skeleton the vehicle has decides the mount table: a two-wheeler carries
+// bars and forks where a car carries a bonnet. Resolved once per camera
+// activation (the answer cannot change while the camera is on this vehicle) and
+// logged, because a silent fallback to the car table looks exactly like a bike
+// whose bones are named differently.
+static bool twoWheelerSkeleton(Entity vehicle) {
+    for (int i = 0; i < drivingoverhaul::kBikeMarkerCount; ++i) {
+        const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
+            vehicle,
+            static_cast<int>(
+                drivingoverhaul::joaat(drivingoverhaul::kBikeMarkers[i])));
+        if (bone < 0)
+            continue;
+        char detail[96];
+        std::snprintf(detail, sizeof(detail),
+                      "two-wheeler skeleton (marker bone %s); mounting on the "
+                      "screen/bars/forks table",
+                      drivingoverhaul::kBikeMarkers[i]);
+        logHoodPlacement("bike", detail);
+        return true;
+    }
+    logHoodPlacement("car", "car skeleton; mounting on the lid table");
+    return false;
+}
+
 Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
@@ -58,14 +86,17 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
 
     // The same skeleton names serve both ends: which of them is a lid depends on
-    // where the engine is, so each end of the car is resolved by where the bone
-    // sits relative to the centre.
-    const auto* table =
-        rear ? drivingoverhaul::kRearBones : drivingoverhaul::kHoodBones;
-    const int tableCount = rear ? drivingoverhaul::kRearBoneCount
-                                : drivingoverhaul::kHoodBoneCount;
+    // where the engine is, so each end is resolved by where the bone sits relative
+    // to the centre. A two-wheeler gets its own table instead (screen, bars, fork
+    // tops), decided once when the camera starts.
+    const drivingoverhaul::HoodBoneTable mount =
+        rear ? drivingoverhaul::HoodBoneTable{drivingoverhaul::kRearBones,
+                                              drivingoverhaul::kRearBoneCount}
+             : drivingoverhaul::hoodBoneTable(g_hoodCamBike);
+    const auto* table = mount.bones;
+    const int tableCount = mount.count;
 
-    drivingoverhaul::HoodBoneSample samples[drivingoverhaul::kHoodBoneCount];
+    drivingoverhaul::HoodBoneSample samples[drivingoverhaul::kBoneTableCapacity];
     int sampleCount = 0;
     for (int i = 0; i < tableCount; ++i) {
         const auto& candidate = table[i];
@@ -110,10 +141,10 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // Fallback for models without a usable lid bone. The configured offsets are
     // applied to this fixed base too, so dev mode still has an effect.
     if (rear) {
-        logHoodPlacement("rear:none", "rear lid bone missing; using the fixed "
-                                      "offset behind the car");
+        logHoodPlacement("rear:none", "rear mount bone missing; using the fixed "
+                                      "offset behind the vehicle");
     } else {
-        logHoodPlacement("none", "no front lid bone; using the fixed offset");
+        logHoodPlacement("none", "no front mount bone; using the fixed offset");
     }
     const auto setup = drivingoverhaul::hoodCamSetup();
     const float along = setup.offset.y + alongCentre;
@@ -140,6 +171,8 @@ bool startHoodCam(Entity vehicle) {
     }
     if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return false;
+
+    g_hoodCamBike = twoWheelerSkeleton(vehicle);
 
     const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
                                 "DEFAULT_SCRIPTED_FLY_CAMERA"};
