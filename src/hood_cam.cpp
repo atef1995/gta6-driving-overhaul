@@ -26,6 +26,14 @@ static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
 // How often the game handed the view back while the camera was on.
 static unsigned g_hoodCamReasserts = 0;
+// Diagnostics: the three ways the follow can stop working, counted and logged
+// every couple of seconds while any of them happened. A hood view that "breaks
+// and comes back" is one of these paths, and the log line names it instead of
+// another guess at the thresholds.
+static unsigned g_hoodCamTicks = 0;
+static unsigned g_hoodCamSkips = 0;
+static unsigned g_hoodCamFallbacks = 0;
+static unsigned long long g_hoodCamLastReportMs = 0;
 
 // The pan actually on screen: the stick sets a target every frame and this eases
 // toward it, so releasing the stick drifts the view back instead of snapping it.
@@ -39,6 +47,10 @@ void stopHoodCam() {
     g_hoodCamFrontBone = -1;
     g_hoodCamRearBone = -1;
     g_hoodCamReasserts = 0;
+    g_hoodCamTicks = 0;
+    g_hoodCamSkips = 0;
+    g_hoodCamFallbacks = 0;
+    g_hoodCamLastReportMs = 0;
     panYaw = 0.0f;
     panLastMs = 0;
     if (g_hoodCam >= 0) {
@@ -220,6 +232,7 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         }
     }
 
+    ++g_hoodCamFallbacks;
     // Fixed offset for models without a usable bone. The configured offsets are
     // applied to this base too, so dev mode still has an effect.
     const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
@@ -277,6 +290,13 @@ bool startHoodCam(Entity vehicle) {
             g_hoodCam = cam;
             g_hoodCamActive = true;
             g_hoodCamVehicle = vehicle;
+            // The placement calls made while setting the camera up are not
+            // per-frame fallbacks; start the counters clean.
+            g_hoodCamTicks = 0;
+            g_hoodCamSkips = 0;
+            g_hoodCamFallbacks = 0;
+            g_hoodCamReasserts = 0;
+            g_hoodCamLastReportMs = 0;
             return true;
         }
 
@@ -296,6 +316,16 @@ void keepHoodCam(Entity vehicle, bool seated) {
     if (seated && vehicle.valid() && g_hoodCamVehicle == vehicle &&
         ENTITY::DOES_ENTITY_EXIST(vehicle))
         return;
+    // Why the camera went away: a hood view that vanishes mid-drive is one of
+    // these, and the numbers name it.
+    char message[160];
+    std::snprintf(message, sizeof(message),
+                  "Driving Overhaul: hood camera off: seated=%d valid=%d "
+                  "exists=%d same=%d",
+                  seated ? 1 : 0, vehicle.valid() ? 1 : 0,
+                  ENTITY::DOES_ENTITY_EXIST(vehicle) ? 1 : 0,
+                  (g_hoodCamVehicle == vehicle) ? 1 : 0);
+    logLine(message);
     stopHoodCam();
 }
 
@@ -304,8 +334,11 @@ void keepHoodCam(Entity vehicle, bool seated) {
 void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     if (g_hoodCam < 0 || !g_hoodCamActive)
         return;
-    if (!(g_hoodCamVehicle == vehicle) || !ENTITY::DOES_ENTITY_EXIST(vehicle))
+    if (!(g_hoodCamVehicle == vehicle) ||
+        !ENTITY::DOES_ENTITY_EXIST(vehicle)) {
+        ++g_hoodCamSkips;
         return;
+    }
     // A script camera does not survive a frame where the game hands the view back
     // (it happens under load and on some vehicle transitions): asking for it again
     // is one native call and stops the hood view dropping to the gameplay camera.
@@ -313,10 +346,6 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
         CAM::SET_CAM_ACTIVE(g_hoodCam, TRUE);
         CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
         ++g_hoodCamReasserts;
-        if (g_hoodCamReasserts == 1) {
-            logLine("Driving Overhaul: hood camera re-asserted the script camera "
-                    "(the game handed the view back)");
-        }
     }
 
     const unsigned long long now = GetTickCount64();
@@ -332,6 +361,31 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     CAM::SET_CAM_ROT(g_hoodCam,
                      Vector3{rotation.pitch, rotation.roll, rotation.yaw}, 2,
                      FALSE);
+    ++g_hoodCamTicks;
+
+    // Two-second summary, only when something actually went wrong: a drive then
+    // reports how many ticks arrived (compare with the frame rate), how many were
+    // skipped on a vehicle mismatch, how many frames fell back to the fixed
+    // offset, and how many times the game took the view back.
+    if (g_hoodCamLastReportMs == 0)
+        g_hoodCamLastReportMs = now;
+    if (now - g_hoodCamLastReportMs >= 2000) {
+        if (g_hoodCamSkips > 0 || g_hoodCamFallbacks > 0 ||
+            g_hoodCamReasserts > 0) {
+            char message[192];
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: hood camera %u ticks, %u skipped, "
+                          "%u fixed-offset frames, %u re-asserts in 2 s",
+                          g_hoodCamTicks, g_hoodCamSkips, g_hoodCamFallbacks,
+                          g_hoodCamReasserts);
+            logLine(message);
+        }
+        g_hoodCamTicks = 0;
+        g_hoodCamSkips = 0;
+        g_hoodCamFallbacks = 0;
+        g_hoodCamReasserts = 0;
+        g_hoodCamLastReportMs = now;
+    }
 }
 
 }  // namespace drivingoverhaul
