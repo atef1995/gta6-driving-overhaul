@@ -77,6 +77,44 @@ static bool twoWheelerSkeleton(Entity vehicle) {
     return false;
 }
 
+// Dev mode only: one line per candidate bone, so a single drive on an unknown
+// model names the mount instead of the next build being another guess. Runs once
+// per camera activation (18 bone lookups), never per frame.
+static void logHoodBoneProbe(Entity vehicle) {
+    if (!g_devMode.load(std::memory_order_relaxed))
+        return;
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+
+    const drivingoverhaul::HoodBoneTable tables[] = {
+        drivingoverhaul::hoodBoneTable(false),
+        drivingoverhaul::hoodBoneTable(true)};
+    for (const drivingoverhaul::HoodBoneTable& table : tables) {
+        for (int i = 0; i < table.count; ++i) {
+            const char* name = table.bones[i].name;
+            const int bone = ENTITY::GET_ENTITY_BONE_INDEX_BY_NAME(
+                vehicle, static_cast<int>(drivingoverhaul::joaat(name)));
+            char message[192];
+            if (bone < 0) {
+                std::snprintf(message, sizeof(message),
+                              "Driving Overhaul: hood camera probe: %s missing",
+                              name);
+            } else {
+                const Vector3 position =
+                    ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, bone);
+                std::snprintf(
+                    message, sizeof(message),
+                    "Driving Overhaul: hood camera probe: %s at %+.2f m forward, "
+                    "%+.2f m up",
+                    name,
+                    drivingoverhaul::longitudinalOffset(position, centre, forward),
+                    position.z - centre.z);
+            }
+            logLine(message);
+        }
+    }
+}
+
 Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
@@ -173,6 +211,7 @@ bool startHoodCam(Entity vehicle) {
         return false;
 
     g_hoodCamBike = twoWheelerSkeleton(vehicle);
+    logHoodBoneProbe(vehicle);
 
     const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
                                 "DEFAULT_SCRIPTED_FLY_CAMERA"};
