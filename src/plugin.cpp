@@ -708,7 +708,7 @@ void scriptMain() {
 
         if (hoodRequested) {
             if (!seated || !vehicle.valid()) {
-                notify("Driving Overhaul: hood camera needs a car");
+                notify("Driving Overhaul: hood camera needs a vehicle");
             } else if (g_hoodCamActive) {
                 stopHoodCam();
                 notify("Driving Overhaul: hood camera off");

@@ -67,6 +67,7 @@ Press **F11** for the settings menu:
 - Backspace or F11 closes.
 
 Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera. While the hood view is on, hold **RS** (right stick click) to switch to a rear view mounted on the car's trunk, and release it to return to the hood. In the hood or rear view, push the right stick **left or right** to pan the view either side of centre.
+On a motorbike the camera mounts on the bike's own screen, handlebars or fork tops instead of a car's lid, because a two-wheeler has none of those bones.
 
 The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
@@ -286,6 +287,7 @@ camera on):
 Each key changes the offset by 0.01 m and saves immediately to
 `DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and
 `hood_offset_up`. The defaults are `0.05`, `0.00`, `0.15`.
+On a bike the same three offsets apply to whichever bike bone the camera found; the log names it (`hood camera bike bone windscreen ...`). Dev mode also prints one `hood camera probe:` line per candidate bone, which is how a model with unusual bone names is identified without rebuilding.
 
 The same overlay places every readout the picture styles draw for you: the **TC**
 and **SC** warning lights (M5 dial, BMW M5 cluster, M5 twin, AMG cluster), the
