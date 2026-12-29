@@ -1,0 +1,213 @@
+#pragma once
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+namespace drivingoverhaul {
+
+// Which camera a saved placement belongs to. The value is part of the ini key
+// (cam_hood_..., cam_seat_...), so the names never change even if more are added
+// on the end.
+enum CameraKind { kCameraHood = 0, kCameraSeat = 1 };
+inline constexpr int kCameraKindCount = 2;
+
+// A placement in the vehicle's own frame: forward along the nose, side to its
+// right, up in the world. Metres.
+struct CameraOffsets {
+    float forward = 0.0f;
+    float side = 0.0f;
+    float up = 0.0f;
+};
+
+// What the hood camera uses for a model nobody has tuned (the two global
+// hood_offset_* settings mirror this), and where the seat view starts before the
+// driver nudges it: a hand's width right of centre, a quarter metre forward of
+// the middle, a metre up.
+inline constexpr CameraOffsets kHoodDefaults{0.05f, 0.00f, 0.15f};
+inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
+
+// A placement beyond this is not inside any car, so the value is a typo rather
+// than an intent; the seat anchor in particular must never leave the bodywork.
+inline constexpr float kCameraForwardLimit = 3.0f;
+inline constexpr float kCameraSideLimit = 3.0f;
+inline constexpr float kCameraUpLow = -1.0f;
+inline constexpr float kCameraUpHigh = 3.0f;
+
+inline CameraOffsets clampCameraOffsets(CameraOffsets value) {
+    if (!(value.forward > -kCameraForwardLimit))
+        value.forward = -kCameraForwardLimit;
+    if (value.forward > kCameraForwardLimit)
+        value.forward = kCameraForwardLimit;
+    if (!(value.side > -kCameraSideLimit))
+        value.side = -kCameraSideLimit;
+    if (value.side > kCameraSideLimit)
+        value.side = kCameraSideLimit;
+    if (!(value.up > kCameraUpLow))
+        value.up = kCameraUpLow;
+    if (value.up > kCameraUpHigh)
+        value.up = kCameraUpHigh;
+    return value;
+}
+
+// "0.05,-0.35,1.10" -> offsets, clamped. False when the text is not three
+// numbers; the caller then keeps whatever it had.
+inline bool parseCameraOffsets(const char* text, CameraOffsets& out) {
+    if (text == nullptr)
+        return false;
+    float values[3] = {0.0f, 0.0f, 0.0f};
+    const char* cursor = text;
+    for (int i = 0; i < 3; ++i) {
+        char* end = nullptr;
+        const float parsed = std::strtof(cursor, &end);
+        if (end == cursor)
+            return false;
+        values[i] = parsed;
+        cursor = end;
+        if (i < 2) {
+            while (*cursor == ' ' || *cursor == '\t')
+                ++cursor;
+            if (*cursor != ',')
+                return false;
+            ++cursor;
+        }
+    }
+    out = clampCameraOffsets(CameraOffsets{values[0], values[1], values[2]});
+    return true;
+}
+
+// Writes "0.05,-0.35,1.10" and returns what the whole line needs, like snprintf.
+inline int formatCameraOffsets(char* out, int capacity, CameraOffsets value) {
+    return std::snprintf(out, capacity > 0 ? static_cast<std::size_t>(capacity)
+                                           : 0,
+                         "%.3f,%.3f,%.3f", value.forward, value.side, value.up);
+}
+
+// "cam_hood_0x1A2B3C4D" -> kind and model. False for any other key, including a
+// key whose model part is not a number, so a typo in the ini is ignored rather
+// than stored under model 0.
+inline bool parseCameraKey(const char* key, CameraKind& kind,
+                           std::uint32_t& model) {
+    if (key == nullptr || std::strncmp(key, "cam_", 4) != 0)
+        return false;
+    const char* rest = key + 4;
+    if (std::strncmp(rest, "hood_", 5) == 0) {
+        kind = kCameraHood;
+        rest += 5;
+    } else if (std::strncmp(rest, "seat_", 5) == 0) {
+        kind = kCameraSeat;
+        rest += 5;
+    } else {
+        return false;
+    }
+
+    const char* digits = rest;
+    if (digits[0] == '0' && (digits[1] == 'x' || digits[1] == 'X'))
+        digits += 2;
+    if (*digits == '\0')
+        return false;
+    char* end = nullptr;
+    const unsigned long parsed = std::strtoul(digits, &end, 16);
+    if (end == digits || *end != '\0' || parsed == 0)
+        return false;
+    model = static_cast<std::uint32_t>(parsed);
+    return true;
+}
+
+// One model's saved placements. A camera the driver never moved keeps
+// hasX = false, so the default stays in charge and a fresh install writes
+// nothing at all.
+struct CameraProfile {
+    std::uint32_t model = 0;
+    bool has[kCameraKindCount] = {false, false};
+    CameraOffsets offsets[kCameraKindCount] = {};
+};
+
+// A car park, not a city: the models a player actually drives fit, and past this
+// the new one is refused with one log line instead of growing the ini forever.
+inline constexpr int kCameraProfileCapacity = 128;
+
+struct CameraBook {
+    CameraProfile items[kCameraProfileCapacity] = {};
+    int count = 0;
+};
+
+inline int findCameraProfile(const CameraBook& book, std::uint32_t model) {
+    if (model == 0)
+        return -1;
+    for (int i = 0; i < book.count; ++i) {
+        if (book.items[i].model == model)
+            return i;
+    }
+    return -1;
+}
+
+// The profile for this model, made when there is room. Null when the book is
+// full and this model is a stranger.
+inline CameraProfile* cameraProfile(CameraBook& book, std::uint32_t model) {
+    const int index = findCameraProfile(book, model);
+    if (index >= 0)
+        return &book.items[index];
+    if (model == 0 || book.count >= kCameraProfileCapacity)
+        return nullptr;
+    CameraProfile& added = book.items[book.count++];
+    added = CameraProfile{};
+    added.model = model;
+    return &added;
+}
+
+inline const CameraProfile* cameraProfile(const CameraBook& book,
+                                          std::uint32_t model) {
+    const int index = findCameraProfile(book, model);
+    return index >= 0 ? &book.items[index] : nullptr;
+}
+
+// The placement to use for this model and camera: the saved one when there is
+// one, the fallback (a global setting, or the seat default) otherwise.
+inline CameraOffsets cameraOffsetsFor(const CameraBook& book,
+                                      std::uint32_t model, CameraKind kind,
+                                      CameraOffsets fallback) {
+    const CameraProfile* profile = cameraProfile(book, model);
+    if (profile == nullptr || kind < 0 || kind >= kCameraKindCount ||
+        !profile->has[kind])
+        return clampCameraOffsets(fallback);
+    return clampCameraOffsets(profile->offsets[kind]);
+}
+
+// Stores a placement and reports whether it was the same one already, so the
+// caller can save the ini only when something actually moved.
+inline bool setCameraOffsets(CameraBook& book, std::uint32_t model,
+                             CameraKind kind, CameraOffsets offsets) {
+    if (kind < 0 || kind >= kCameraKindCount)
+        return true;
+    CameraProfile* profile = cameraProfile(book, model);
+    if (profile == nullptr)
+        return true;
+    const CameraOffsets clamped = clampCameraOffsets(offsets);
+    if (profile->has[kind]) {
+        const CameraOffsets& had = profile->offsets[kind];
+        if (had.forward == clamped.forward && had.side == clamped.side &&
+            had.up == clamped.up) {
+            return true;
+        }
+    }
+    profile->offsets[kind] = clamped;
+    profile->has[kind] = true;
+    return false;
+}
+
+// Forgets one model's placement for one camera. Returns true when there was
+// something to forget.
+inline bool clearCameraOffsets(CameraBook& book, std::uint32_t model,
+                               CameraKind kind) {
+    CameraProfile* profile = cameraProfile(book, model);
+    if (profile == nullptr || kind < 0 || kind >= kCameraKindCount ||
+        !profile->has[kind])
+        return false;
+    profile->has[kind] = false;
+    profile->offsets[kind] = CameraOffsets{};
+    return true;
+}
+
+}  // namespace drivingoverhaul

@@ -1,0 +1,150 @@
+#include "camera_profiles.h"
+
+#include <cstdio>
+
+static int failures = 0;
+
+#define CHECK(expr)                                                            \
+    do {                                                                       \
+        if (!(expr)) {                                                         \
+            std::printf("FAIL %s:%d: %s\n", __FILE__, __LINE__, #expr);        \
+            ++failures;                                                        \
+        }                                                                      \
+    } while (0)
+
+int main() {
+    using namespace drivingoverhaul;
+
+    // ---- Reading a saved placement ------------------------------------------
+    CameraOffsets parsed{};
+    CHECK(parseCameraOffsets("0.05,-0.35,1.10", parsed));
+    CHECK(parsed.forward > 0.049f && parsed.forward < 0.051f);
+    CHECK(parsed.side < -0.349f && parsed.side > -0.351f);
+    CHECK(parsed.up > 1.099f && parsed.up < 1.101f);
+
+    // Spaces around a number are how a hand edit looks, and still read.
+    CHECK(parseCameraOffsets(" 1 , 2 , 3 ", parsed));
+    CHECK(parsed.forward > 0.99f && parsed.forward < 1.01f);
+
+    // Two numbers, one number, junk, an empty value, a null: all refused, so the
+    // caller keeps what it had instead of getting zeroes.
+    CHECK(!parseCameraOffsets("0.05,-0.35", parsed));
+    CHECK(!parseCameraOffsets("0.05", parsed));
+    CHECK(!parseCameraOffsets("banana", parsed));
+    CHECK(!parseCameraOffsets("", parsed));
+    CHECK(!parseCameraOffsets(nullptr, parsed));
+
+    // A hand edit beyond what fits inside a car is clamped, not trusted.
+    CHECK(parseCameraOffsets("99,-99,99", parsed));
+    CHECK(parsed.forward == kCameraForwardLimit);
+    CHECK(parsed.side == -kCameraSideLimit);
+    CHECK(parsed.up == kCameraUpHigh);
+    CHECK(parseCameraOffsets("0,0,-99", parsed));
+    CHECK(parsed.up == kCameraUpLow);
+
+    // Writing it back gives exactly what reads in again.
+    char text[64] = {};
+    const int written = formatCameraOffsets(text, sizeof(text), CameraOffsets{0.05f, -0.35f, 1.1f});
+    CHECK(written > 0);
+    CameraOffsets again{};
+    CHECK(parseCameraOffsets(text, again));
+    CHECK(again.forward > 0.049f && again.forward < 0.051f);
+    CHECK(again.up > 1.099f && again.up < 1.101f);
+
+    // ---- Reading a key -------------------------------------------------------
+    CameraKind kind = kCameraHood;
+    std::uint32_t model = 0;
+    CHECK(parseCameraKey("cam_hood_0x1A2B3C4D", kind, model));
+    CHECK(kind == kCameraHood);
+    CHECK(model == 0x1A2B3C4Du);
+
+    CHECK(parseCameraKey("cam_seat_0x00ABCDEF", kind, model));
+    CHECK(kind == kCameraSeat);
+    CHECK(model == 0x00ABCDEFu);
+
+    // The 0x is optional, and lowercase hex reads the same.
+    CHECK(parseCameraKey("cam_hood_1a2b3c4d", kind, model));
+    CHECK(model == 0x1A2B3C4Du);
+
+    // Everything else is somebody else's key.
+    CHECK(!parseCameraKey("hood_offset_forward", kind, model));
+    CHECK(!parseCameraKey("cam_cabin_0x10", kind, model));
+    CHECK(!parseCameraKey("cam_hood_", kind, model));
+    CHECK(!parseCameraKey("cam_hood_0x", kind, model));
+    CHECK(!parseCameraKey("cam_hood_banana", kind, model));
+    CHECK(!parseCameraKey("cam_hood_0", kind, model));
+    CHECK(!parseCameraKey("cam_hood_0x10zz", kind, model));
+    CHECK(!parseCameraKey(nullptr, kind, model));
+
+    // ---- The book of saved profiles -----------------------------------------
+    CameraBook book{};
+    CHECK(book.count == 0);
+    CHECK(cameraProfile(book, 0x100u) != nullptr);
+    CHECK(book.count == 1);
+    // Asked for the same model twice, the same entry comes back.
+    CHECK(cameraProfile(book, 0x100u) == cameraProfile(book, 0x100u));
+    CHECK(book.count == 1);
+    // Model 0 is "no vehicle", never a profile.
+    CHECK(cameraProfile(book, 0u) == nullptr);
+    CHECK(book.count == 1);
+
+    // A model nobody has tuned keeps whatever the caller offers.
+    const CameraOffsets fallback = kHoodDefaults;
+    const CameraOffsets untouched = cameraOffsetsFor(book, 0x200u, kCameraHood, fallback);
+    CHECK(untouched.forward == kHoodDefaults.forward);
+    CHECK(untouched.side == kHoodDefaults.side);
+    CHECK(untouched.up == kHoodDefaults.up);
+
+    // Setting one stores it, clamped, and reports that it changed.
+    CHECK(!setCameraOffsets(book, 0x100u, kCameraHood, CameraOffsets{1.2f, -0.2f, 0.6f}));
+    const CameraOffsets hood = cameraOffsetsFor(book, 0x100u, kCameraHood, fallback);
+    CHECK(hood.forward > 1.19f && hood.forward < 1.21f);
+    CHECK(hood.side < -0.19f && hood.side > -0.21f);
+    CHECK(hood.up > 0.59f && hood.up < 0.61f);
+
+    // The same value again is not a change, so nothing is saved.
+    CHECK(setCameraOffsets(book, 0x100u, kCameraHood, CameraOffsets{1.2f, -0.2f, 0.6f}));
+
+    // The other camera on the same model is still unsaved.
+    const CameraOffsets seat = cameraOffsetsFor(book, 0x100u, kCameraSeat, kSeatDefaults);
+    CHECK(seat.forward == kSeatDefaults.forward);
+    CHECK(seat.side == kSeatDefaults.side);
+    CHECK(seat.up == kSeatDefaults.up);
+
+    // A value outside the car is clamped on the way in, not on the way out.
+    CHECK(!setCameraOffsets(book, 0x100u, kCameraSeat, CameraOffsets{9.0f, 9.0f, 9.0f}));
+    const CameraOffsets clampedSeat = cameraOffsetsFor(book, 0x100u, kCameraSeat, kSeatDefaults);
+    CHECK(clampedSeat.forward == kCameraForwardLimit);
+    CHECK(clampedSeat.side == kCameraSideLimit);
+    CHECK(clampedSeat.up == kCameraUpHigh);
+
+    // Forgetting one camera leaves the other, and forgetting nothing reports it.
+    CHECK(clearCameraOffsets(book, 0x100u, kCameraSeat));
+    CHECK(!clearCameraOffsets(book, 0x100u, kCameraSeat));
+    CHECK(cameraOffsetsFor(book, 0x100u, kCameraHood, fallback).forward > 1.19f);
+    CHECK(cameraOffsetsFor(book, 0x100u, kCameraSeat, kSeatDefaults).up == kSeatDefaults.up);
+
+    // Bad kind indices are refused rather than writing past the array.
+    CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(-1), CameraOffsets{}));
+    CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount), CameraOffsets{}));
+    CHECK(!clearCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount)));
+
+    // ---- Capacity ------------------------------------------------------------
+    CameraBook small{};
+    for (int i = 0; i < kCameraProfileCapacity; ++i) {
+        CHECK(cameraProfile(small, static_cast<std::uint32_t>(0x1000 + i)) != nullptr);
+    }
+    CHECK(small.count == kCameraProfileCapacity);
+    // The book is full: a stranger is refused, and one already in it still answers.
+    CHECK(cameraProfile(small, 0x9999u) == nullptr);
+    CHECK(small.count == kCameraProfileCapacity);
+    CHECK(cameraProfile(small, 0x1000u) != nullptr);
+    CHECK(findCameraProfile(small, 0x9999u) == -1);
+    CHECK(findCameraProfile(small, 0x1000u) == 0);
+
+    // A refused model still reports the fallback rather than a made-up zero.
+    CHECK(cameraOffsetsFor(small, 0x9999u, kCameraHood, kHoodDefaults).up ==
+          kHoodDefaults.up);
+
+    return failures == 0 ? 0 : 1;
+}

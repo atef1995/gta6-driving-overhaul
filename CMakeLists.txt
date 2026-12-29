@@ -59,6 +59,10 @@ add_executable(hood_camera_tests tests/hood_camera_test.cpp)
 target_include_directories(hood_camera_tests PRIVATE src SDK/inc)
 add_test(NAME hood_camera_tests COMMAND hood_camera_tests)
 
+add_executable(camera_profiles_tests tests/camera_profiles_test.cpp)
+target_include_directories(camera_profiles_tests PRIVATE src SDK/inc)
+add_test(NAME camera_profiles_tests COMMAND camera_profiles_tests)
+
 add_executable(update_tests tests/update_test.cpp src/update.cpp)
 target_include_directories(update_tests PRIVATE src)
 add_test(NAME update_tests COMMAND update_tests)
