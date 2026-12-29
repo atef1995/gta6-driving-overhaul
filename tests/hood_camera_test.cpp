@@ -54,6 +54,77 @@ int main() {
         CHECK(bone.mustBeForward == !isWindscreen);
     }
 
+    // A two-wheeler has no lid at all: its skeleton carries bars and forks, which
+    // the car table does not look for, so the camera falls through to the fixed
+    // offset. The marker bones are the evidence that it is a two-wheeler.
+    CHECK(drivingoverhaul::kBikeMarkerCount == 6);
+    {
+        const HoodBoneSample bikeBones[] = {
+            {"handlebars", true, at(0.0f, 0.35f)},
+            {"forks_front", true, at(0.0f, 0.62f)},
+        };
+        CHECK(drivingoverhaul::bikeSkeletonPresent(bikeBones, 2));
+    }
+    {
+        const HoodBoneSample carBones[] = {
+            {"bonnet", true, at(0.0f, 1.4f)},
+            {"boot", true, at(0.0f, -1.6f)},
+            {"windscreen", false, at(0.0f, 0.2f)},
+        };
+        CHECK(!drivingoverhaul::bikeSkeletonPresent(carBones, 3));
+        // A windscreen alone never classifies a vehicle: cars carry it too.
+        const HoodBoneSample screenOnly[] = {
+            {"windscreen", false, at(0.0f, 0.2f)}};
+        CHECK(!drivingoverhaul::bikeSkeletonPresent(screenOnly, 1));
+        CHECK(drivingoverhaul::bikeSkeletonPresent(carBones, 0) == false);
+    }
+
+    // The table the camera mounts on: cars keep the nine lid names, bikes get the
+    // screen/bars/forks names.
+    CHECK(drivingoverhaul::hoodBoneTable(false).bones ==
+          drivingoverhaul::kHoodBones);
+    CHECK(drivingoverhaul::hoodBoneTable(false).count ==
+          drivingoverhaul::kHoodBoneCount);
+    CHECK(drivingoverhaul::hoodBoneTable(true).bones ==
+          drivingoverhaul::kBikeBones);
+    CHECK(drivingoverhaul::hoodBoneTable(true).count ==
+          drivingoverhaul::kBikeBoneCount);
+    // The sample buffer the caller fills has to hold whichever table is used.
+    CHECK(drivingoverhaul::kBoneTableCapacity >=
+          drivingoverhaul::kHoodBoneCount);
+    CHECK(drivingoverhaul::kBoneTableCapacity >=
+          drivingoverhaul::kBikeBoneCount);
+
+    // On a bike the screen is the mount when the model has one, the bars next and
+    // the forks last, and every bike name has to sit ahead of the centre (a bike
+    // screen cannot be behind the rider).
+    {
+        CHECK(drivingoverhaul::kBikeBoneCount == 9);
+        const HoodBoneSample bikeWithScreen[] = {
+            {"windscreen", true, at(0.0f, 0.55f)},
+            {"handlebars", true, at(0.0f, 0.30f)},
+        };
+        CHECK(choose(bikeWithScreen, 2) == 0);
+
+        const HoodBoneSample bikeWithoutScreen[] = {
+            {"handlebars", true, at(0.0f, 0.30f)},
+            {"forks_front", true, at(0.0f, 0.62f)},
+        };
+        CHECK(choose(bikeWithoutScreen, 2) == 0);
+
+        const HoodBoneSample screenBehindCentre[] = {
+            {"windscreen", true, at(0.0f, -0.10f)},
+            {"handlebars", true, at(0.0f, 0.30f)},
+        };
+        CHECK(choose(screenBehindCentre, 2) == 1);
+
+        // A bike whose model carries none of the bike names samples nothing, so
+        // the caller's fixed-offset fallback runs.
+        const HoodBoneSample bikeWithoutScreen2[] = {
+            {"handlebars", true, at(0.0f, 0.30f)}};
+        CHECK(choose(bikeWithoutScreen2, 0) == -1);
+    }
+
     CHECK(drivingoverhaul::longitudinalOffset(at(0.0f, 1.2f), kCentre,
                                               kForward) == 1.2f);
     CHECK(drivingoverhaul::longitudinalOffset(at(0.0f, -0.8f), kCentre,
