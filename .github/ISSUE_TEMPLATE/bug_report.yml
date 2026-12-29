@@ -1,0 +1,100 @@
+name: Bug report
+description: The overlay, a setting, an assist or the camera does something wrong
+title: "[bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Fill this in, and paste the lines from `ViceHook.log`. It sits beside `ViceHook.dll`, in the
+        same folder as `DrivingOverhaul.asi`. Anything that only happens while driving cannot be
+        looked into without its lines: they say which decisions the plugin made and in what order.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: Plain words. What the game and the plugin do, and how often.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected instead
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      description: |
+        Numbered steps. If it only happens while driving, say what you drove, roughly how fast,
+        which drive mode (F12) and which traction and stability modes were on.
+      placeholder: |
+        1. Get into a bike (say which one)
+        2. Press F10
+        3. Drive over 100 km/h on the motorway
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: Which release
+      description: The zip name you installed.
+      placeholder: v0.6.1
+    validations:
+      required: true
+
+  - type: input
+    id: install
+    attributes:
+      label: Where you play
+      description: |
+        Voda, the larp runner, or another install. The plugin only supports game build
+        `1.0.2.1` (PE timestamp `1794606036`); anything else is refused on purpose.
+      placeholder: larp runner, game build 1.0.2.1
+    validations:
+      required: true
+
+  - type: dropdown
+    id: style
+    attributes:
+      label: Which overlay style
+      description: Only matters when the overlay is involved. The menu names them.
+      options:
+        - Not using the overlay
+        - Bar
+        - Gauge
+        - M5 dial
+        - BMW M5 cluster
+        - M5 twin
+        - AMG dial
+        - AMG cluster
+        - TT cluster
+
+  - type: textarea
+    id: log
+    attributes:
+      label: The lines from ViceHook.log
+      description: |
+        Every line that starts with `Driving Overhaul:` while the problem happened, plus the twenty
+        lines before them. If the game crashed there is no log line for it; say so and use the
+        crash checklist below.
+      render: shell
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before sending
+      options:
+        - label: I searched the open and closed issues for the same report.
+          required: true
+        - label: The game build is 1.0.2.1, as above.
+          required: true
+        - label: If the game crashed, I tried it with every other mod taken out of the mods folder.
+          required: false

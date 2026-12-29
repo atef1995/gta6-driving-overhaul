@@ -1,0 +1,44 @@
+name: Feature request
+description: Something the plugin should draw, change or measure that it does not
+title: "[idea] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Ideas are welcome. What makes one actionable is knowing where it lives: a setting in the
+        F11 menu, an overlay style, an assist, or a log line.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What it should do
+      description: The behaviour you want, in plain words. A number helps when the answer is a value.
+    validations:
+      required: true
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What the game does today, and what it costs you while driving.
+    validations:
+      required: true
+
+  - type: dropdown
+    id: touch
+    attributes:
+      label: What it touches
+      options:
+        - A new or changed setting
+        - The overlay
+        - An assist (traction, stability, brakes, launch)
+        - The hood camera
+        - The log or the timing readout
+        - Something else
+
+  - type: input
+    id: vehicle
+    attributes:
+      label: A vehicle it matters for
+      description: Optional. A car, bike or class the idea is aimed at, if it is not for everything.

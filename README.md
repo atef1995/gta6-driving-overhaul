@@ -443,6 +443,16 @@ frames to identify the player's gearbox after loading.
   build. While it is holding or launching it owns the torque, so traction and
   stability control do not intervene until the launch ends.
 
+## Bugs, ideas and contributions
+
+Bugs and feature requests go through the issue forms in
+[`.github/ISSUE_TEMPLATE`](.github/ISSUE_TEMPLATE); the bug form asks for the
+`Driving Overhaul:` lines from `ViceHook.log`, which is the only way a fault that
+only shows up while driving can be looked at. How to build the plugin, what a pull
+request has to come with and the two rules that bite are in
+[CONTRIBUTING.md](CONTRIBUTING.md), and participation is covered by the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Licence and credits
 
 GPL-3.0-or-later. The gearbox function RVA, struct offsets and player-gearbox

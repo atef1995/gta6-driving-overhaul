@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Read the log section of the README first
+    url: https://github.com/atef1995/gta6-driving-overhaul#log-and-troubleshooting
+    about: Which lines mean the hook did not install, and what to do about it.
+  - name: ViceHook's own troubleshooting (the loader, not this mod)
+    url: https://github.com/0x000NULL/vicehook/blob/master/docs/TROUBLESHOOTING.md
+    about: Crashing at boot, the game not starting, another mod's name in the log.
+  - name: Build it or change it yourself
+    url: https://github.com/atef1995/gta6-driving-overhaul/blob/master/CONTRIBUTING.md
+    about: The two clone commands, the build, the tests, and what a pull request needs.
