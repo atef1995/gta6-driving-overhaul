@@ -197,6 +197,12 @@ inline float hoodCamStickYaw(short stickX) {
 // not, or the view snaps back the moment the stick passes through the middle.
 inline constexpr float kHoodPanAttackSeconds = 0.05f;
 inline constexpr float kHoodPanReleaseSeconds = 0.35f;
+// How long the "the player got out" verdict has to hold before the hood camera is
+// torn down. The ped-state natives hand back a stray false/true frame under load,
+// and a camera that dies on one stray frame reads in game as the view breaking and
+// coming back. Long enough to outlast a stutter, short enough that walking away
+// hands the normal camera back at once.
+inline constexpr std::uint64_t kHoodCamLeaveGraceMs = 400;
 
 // One frame of the pan easing: exponential approach, quick when the stick asks
 // for more turn than the view has, slow when it is letting go. Snaps to the target

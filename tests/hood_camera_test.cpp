@@ -290,6 +290,11 @@ int main() {
         CHECK(near(wrapped.yaw, 6.0f + 0.5f - 6.2831855f, 0.001f));
     }
 
+    // The "player got out" verdict is debounced, so a stray frame at a low frame
+    // rate cannot tear the camera down; a real exit still ends it quickly.
+    CHECK(drivingoverhaul::kHoodCamLeaveGraceMs >= 250);
+    CHECK(drivingoverhaul::kHoodCamLeaveGraceMs <= 1000);
+
     // Easing the pan: the look follows the stick quickly, but letting go drifts
     // back to centre instead of snapping there.
     {

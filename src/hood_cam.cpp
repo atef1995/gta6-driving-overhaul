@@ -34,6 +34,9 @@ static unsigned g_hoodCamTicks = 0;
 static unsigned g_hoodCamSkips = 0;
 static unsigned g_hoodCamFallbacks = 0;
 static unsigned long long g_hoodCamLastReportMs = 0;
+// When the shell first reported the player out of the vehicle; 0 while still in
+// it. A stray frame at a low frame rate must not end the camera.
+static unsigned long long g_hoodCamLeftAtMs = 0;
 
 // The pan actually on screen: the stick sets a target every frame and this eases
 // toward it, so releasing the stick drifts the view back instead of snapping it.
@@ -51,6 +54,7 @@ void stopHoodCam() {
     g_hoodCamSkips = 0;
     g_hoodCamFallbacks = 0;
     g_hoodCamLastReportMs = 0;
+    g_hoodCamLeftAtMs = 0;
     panYaw = 0.0f;
     panLastMs = 0;
     if (g_hoodCam >= 0) {
@@ -297,6 +301,7 @@ bool startHoodCam(Entity vehicle) {
             g_hoodCamFallbacks = 0;
             g_hoodCamReasserts = 0;
             g_hoodCamLastReportMs = 0;
+            g_hoodCamLeftAtMs = 0;
             return true;
         }
 
@@ -313,9 +318,26 @@ bool startHoodCam(Entity vehicle) {
 void keepHoodCam(Entity vehicle, bool seated) {
     if (g_hoodCam < 0 && !g_hoodCamActive)
         return;
-    if (seated && vehicle.valid() && g_hoodCamVehicle == vehicle &&
-        ENTITY::DOES_ENTITY_EXIST(vehicle))
+
+    const bool stillIn =
+        seated && vehicle.valid() && g_hoodCamVehicle == vehicle &&
+        ENTITY::DOES_ENTITY_EXIST(vehicle);
+    if (stillIn) {
+        g_hoodCamLeftAtMs = 0;
         return;
+    }
+
+    // A low frame rate delivers a stray "not seated" frame now and then (the ped
+    // state natives flap under load), and one frame is not a player getting out.
+    // The camera only goes when the verdict has held for the grace period.
+    const unsigned long long now = GetTickCount64();
+    if (g_hoodCamLeftAtMs == 0) {
+        g_hoodCamLeftAtMs = now;
+        return;
+    }
+    if (now - g_hoodCamLeftAtMs < drivingoverhaul::kHoodCamLeaveGraceMs)
+        return;
+
     // Why the camera went away: a hood view that vanishes mid-drive is one of
     // these, and the numbers name it.
     char message[160];
@@ -334,11 +356,17 @@ void keepHoodCam(Entity vehicle, bool seated) {
 void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     if (g_hoodCam < 0 || !g_hoodCamActive)
         return;
-    if (!(g_hoodCamVehicle == vehicle) ||
-        !ENTITY::DOES_ENTITY_EXIST(vehicle)) {
+    // The camera follows the vehicle it was started on: a frame where the shell
+    // cannot name the player's vehicle is not a reason to leave the view behind.
+    Entity follow = vehicle;
+    if (!follow.valid() || !ENTITY::DOES_ENTITY_EXIST(follow))
+        follow = g_hoodCamVehicle;
+    if (!(g_hoodCamVehicle == follow) ||
+        !ENTITY::DOES_ENTITY_EXIST(follow)) {
         ++g_hoodCamSkips;
         return;
     }
+
     // A script camera does not survive a frame where the game hands the view back
     // (it happens under load and on some vehicle transitions): asking for it again
     // is one native call and stops the hood view dropping to the gameplay camera.
@@ -354,10 +382,10 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     panLastMs = now;
     panYaw = drivingoverhaul::hoodCamPanStep(panYaw, yawTarget, dt);
 
-    CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(vehicle, lookBack), FALSE);
+    CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(follow, lookBack), FALSE);
     const drivingoverhaul::HoodCamRotation rotation =
         drivingoverhaul::hoodCamRotation(
-            ENTITY::GET_ENTITY_ROTATION(vehicle, 2), lookBack, panYaw);
+            ENTITY::GET_ENTITY_ROTATION(follow, 2), lookBack, panYaw);
     CAM::SET_CAM_ROT(g_hoodCam,
                      Vector3{rotation.pitch, rotation.roll, rotation.yaw}, 2,
                      FALSE);
