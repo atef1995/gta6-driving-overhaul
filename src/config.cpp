@@ -174,6 +174,10 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
                                     0xFF),
     drivingoverhaul::integerSetting("seat_cam_key", &g_seatCamKey, VK_F8, 0,
                                     0xFF),
+    drivingoverhaul::integerSetting("interior_cam_key", &g_interiorCamKey,
+                                    VK_F5, 0, 0xFF),
+    drivingoverhaul::integerSetting("view_mode_key", &g_viewModeKey, VK_F6, 0,
+                                    0xFF),
     drivingoverhaul::integerSetting("hud_key", &g_hudKey, VK_F9, 0, 0xFF),
     drivingoverhaul::boolSetting("dev_mode", &g_devMode, false),
     drivingoverhaul::boolSetting("cluster_probe", &g_clusterProbe, false),
@@ -367,6 +371,8 @@ void validateLoadedSettings() {
     int hoodCamKey = g_hoodCamKey.load();
     int hudKey = g_hudKey.load();
     int seatCamKey = g_seatCamKey.load();
+    int interiorCamKey = g_interiorCamKey.load();
+    int viewModeKey = g_viewModeKey.load();
     if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey ||
         hoodCamKey == seatCamKey)
         hoodCamKey = VK_F10;
@@ -379,6 +385,19 @@ void validateLoadedSettings() {
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
     g_seatCamKey.store(seatCamKey);
+    // The two camera keys and the view-mode key must not collide with each other
+    // or with the HUD and bonnet keys, or one press does two things.
+    const auto clashes = [&](int key, int mine) {
+        return key == hudKey || key == hoodCamKey || key == seatCamKey ||
+               (mine != interiorCamKey && key == interiorCamKey) ||
+               (mine != viewModeKey && key == viewModeKey);
+    };
+    if (reservedActionKey(interiorCamKey) || clashes(interiorCamKey, interiorCamKey))
+        interiorCamKey = VK_F5;
+    if (reservedActionKey(viewModeKey) || clashes(viewModeKey, viewModeKey))
+        viewModeKey = VK_F6;
+    g_interiorCamKey.store(interiorCamKey);
+    g_viewModeKey.store(viewModeKey);
 
     if (!hudStyleExists(g_hudStyle.load()))
         g_hudStyle.store(0);

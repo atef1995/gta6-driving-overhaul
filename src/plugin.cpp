@@ -232,9 +232,17 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
             g_bindingItem.store(-1, std::memory_order_relaxed);
             return;
         }
-        if (reservedActionKey(static_cast<int>(key)) ||
-            (binding == 10 && key == static_cast<DWORD>(g_hudKey.load())) ||
-            (binding == 11 && key == static_cast<DWORD>(g_hoodCamKey.load()))) {
+        const int bound = static_cast<int>(key);
+        const bool usedByAnother =
+            (binding != 10 && binding != 47 &&
+             bound == g_hoodCamKey.load(std::memory_order_relaxed)) ||
+            (binding != 11 && bound == g_hudKey.load(std::memory_order_relaxed)) ||
+            (binding != 48 && bound == g_seatCamKey.load(std::memory_order_relaxed)) ||
+            (binding != 49 &&
+             bound == g_interiorCamKey.load(std::memory_order_relaxed)) ||
+            (binding != 50 &&
+             bound == g_viewModeKey.load(std::memory_order_relaxed));
+        if (reservedActionKey(bound) || usedByAnother) {
             notify("Driving Overhaul: that key is reserved");
             g_bindingItem.store(-1, std::memory_order_relaxed);
             return;
@@ -245,11 +253,20 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         else if (binding == 6)
             g_downshiftKey.store(static_cast<int>(key),
                                  std::memory_order_relaxed);
-        else if (binding == 10)
+        else if (binding == 10 || binding == 47)
             g_hoodCamKey.store(static_cast<int>(key),
                                std::memory_order_relaxed);
         else if (binding == 11)
             g_hudKey.store(static_cast<int>(key), std::memory_order_relaxed);
+        else if (binding == 48)
+            g_seatCamKey.store(static_cast<int>(key),
+                               std::memory_order_relaxed);
+        else if (binding == 49)
+            g_interiorCamKey.store(static_cast<int>(key),
+                                   std::memory_order_relaxed);
+        else if (binding == 50)
+            g_viewModeKey.store(static_cast<int>(key),
+                                std::memory_order_relaxed);
         g_bindingItem.store(-1, std::memory_order_relaxed);
         g_configDirty.store(true, std::memory_order_relaxed);
         return;
@@ -268,14 +285,16 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         }
 
         // F5 is the interior view: the GoPro the driver tunes by hand.
-        if (key == VK_F5) {
+        if (key ==
+            static_cast<DWORD>(g_interiorCamKey.load(std::memory_order_relaxed))) {
             g_interiorCamRequest.store(true, std::memory_order_relaxed);
             return;
         }
         // F6 flips the game's own first-person mode, whatever this plugin's
         // cameras are doing: the way out of a first-person car that something
         // else left on.
-        if (key == VK_F6) {
+        if (key ==
+            static_cast<DWORD>(g_viewModeKey.load(std::memory_order_relaxed))) {
             g_viewModeRequest.store(true, std::memory_order_relaxed);
             return;
         }

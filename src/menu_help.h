@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 47;
+inline constexpr int kMenuHelpCount = 51;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -150,6 +150,18 @@ inline const char* menuItemHelp(int item) {
         return "Pad button that shifts up in Manual.";
     case 30:
         return "Pad button that shifts down in Manual.";
+    case 47:
+        return "Key that shows the bonnet view. Place it in dev mode, one car at a "
+               "time.";
+    case 48:
+        return "Key that shows the seat view: the head is hidden and the hands "
+               "stay on the wheel.";
+    case 49:
+        return "Key that shows the interior view, the camera you place by hand "
+               "anywhere in the cabin.";
+    case 50:
+        return "Key that flips the game's own first-person mode, the way out of a "
+               "first-person car.";
     default:
         return "";
     }

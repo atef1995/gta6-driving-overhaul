@@ -43,7 +43,7 @@ constexpr int kPageItems[kPageCount][kMenuCapacity] = {
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {7,  10, 11, 18, 22, 31, 32, 12, 46, 13, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {25, 26, 27, 28, 29, 30, -1, -1, -1, -1, -1, -1,
+    {47, 48, 49, 50, 25, 26, 27, 28, 29, 30, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
     {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
      -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
@@ -532,6 +532,42 @@ void drawMenu() {
                                                             : "Bottom right")));
             break;
         }
+        case 47:
+            label = "Bonnet camera key";
+            if (binding == 47)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 48:
+            label = "Seat camera key";
+            if (binding == 48)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_seatCamKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 49:
+            label = "Interior camera key";
+            if (binding == 49)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_interiorCamKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
+        case 50:
+            label = "First-person view key";
+            if (binding == 50)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_viewModeKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
         case 25:
             label = "Lock TC/SC pad";
             std::snprintf(value, sizeof(value), "%s",
@@ -799,7 +835,8 @@ void activateMenuItem(int item, bool fromPad) {
         item == 22 || item == 23 || item == 24 || item == 26 || item == 27 ||
         item == 28 || item == 29 || item == 30 || (item >= 14 && item <= 18)) {
         adjustMenuItem(item, 1);
-    } else if (item == 5 || item == 6 || item == 10 || item == 11) {
+    } else if (item == 5 || item == 6 || item == 10 || item == 11 ||
+               item == 47 || item == 48 || item == 49 || item == 50) {
         g_bindingItem.store(item, std::memory_order_relaxed);
         // A pad cannot name a keyboard key, so say so instead of leaving the
         // row sitting on "Press..." until the player guesses.
