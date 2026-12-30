@@ -12,7 +12,9 @@ namespace drivingoverhaul {
 // (cam_hood_..., cam_seat_...), so the names never change even if more are added
 // on the end.
 // kCameraInterior is the GoPro view the driver tunes by hand: anywhere inside the
-// car, in its own saved placement, with nothing of the car hidden by default.
+// car, in its own saved placement. It switches the game's first-person mode on
+// like the seat view does - that is what makes the dashboard draw its dials -
+// and hides the driver's head, but it does not move the eye to the seat.
 enum CameraKind {
     kCameraHood = 0,
     kCameraSeat = 1,

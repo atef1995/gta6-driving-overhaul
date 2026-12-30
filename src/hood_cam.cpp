@@ -144,9 +144,9 @@ static unsigned long long panLastMs = 0;
 namespace drivingoverhaul {
 
 void stopHoodCam() {
-    // The game's first-person mode is ours to give back: leaving it on after the
-    // seat camera ends would hand the player a first-person car they did not ask
-    // for.
+    // The game's first-person mode is ours to give back: leaving it on after an
+    // inside camera ends would hand the player a first-person car they did not
+    // ask for.
     if (gameFirstPersonSet)
         setGameFirstPerson(false);
     hideHead(Entity{}, false);
@@ -596,17 +596,26 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         }
         logLine(message);
     }
-    if (kind == kCameraSeat) {
-        // Hides the head and draws the hands on the wheel. Logged either way,
-        // because "the view is blocked by my own head" and "the game is in its
-        // first-person mode" have to be tellable apart in the log.
+    if (kind == kCameraSeat || kind == kCameraInterior) {
+        // Both inside views need the game's own first-person mode: that is what
+        // draws the dashboard - the dials and the displays are interior parts the
+        // game only renders from inside - and what hides the head.
         setGameFirstPerson(true);
-        hideHead(PLAYER::PLAYER_PED_ID(), true);
-        logLine(gameFirstPersonSet
-                    ? "Driving Overhaul: seat camera: the game is in its own "
-                      "first-person mode, so the head is hidden"
-                    : "Driving Overhaul: seat camera: this loader has no "
-                      "first-person switch; the head will show");
+        // Only the seat view scales the head bone as well: its eye is where the
+        // head is, so the braking animation would bring it into the lens. The
+        // interior view sits across the cabin from it and leaves the head alone.
+        if (kind == kCameraSeat)
+            hideHead(PLAYER::PLAYER_PED_ID(), true);
+        const char* which = kind == kCameraSeat ? "seat" : "interior";
+        char message[176];
+        std::snprintf(message, sizeof(message),
+                      gameFirstPersonSet
+                          ? "Driving Overhaul: %s camera: first-person on, "
+                            "dials render, head left to the game"
+                          : "Driving Overhaul: %s camera: this loader has no "
+                            "first-person switch; the dials stay off",
+                      which);
+        logLine(message);
     } else if (gameFirstPersonSet) {
         setGameFirstPerson(false);
     }
