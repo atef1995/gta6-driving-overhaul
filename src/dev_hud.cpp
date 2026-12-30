@@ -1,10 +1,13 @@
 #include "dev_hud.h"
 
 #include "hud_draw.h"
+#include "camera_profiles.h"
 #include "natives.h"  // drawRect/drawText
 #include "hud_layout.h"
+#include "hood_cam.h"
 #include "plugin_state.h"
 
+#include <cstdint>
 #include <cstdio>
 
 // Placement editing exists because a picture style's readouts are tuned by eye,
@@ -85,21 +88,54 @@ void adjustManualGear(int direction) {
     g_manualRefused.store(false, std::memory_order_relaxed);
 }
 
+// In dev mode the nudging keys describe one car: with the camera live, they edit
+// that model's saved placement and write it to the ini, so tuning the car you are
+// sitting in tunes that car and nothing else. With no camera on they edit the
+// global default, which is what a model nobody has tuned uses.
 void adjustHoodOffset(int axis, float delta) {
-    if (axis == 0) {
-        const float value =
-            clampValue(g_hoodOffsetForward.load() + delta, -1.0f, 3.0f);
-        g_hoodOffsetForward.store(value);
-    } else if (axis == 1) {
-        const float value =
-            clampValue(g_hoodOffsetSide.load() + delta, -1.0f, 1.0f);
-        g_hoodOffsetSide.store(value);
-    } else {
-        const float value =
-            clampValue(g_hoodOffsetUp.load() + delta, -0.5f, 1.5f);
-        g_hoodOffsetUp.store(value);
+    drivingoverhaul::CameraOffsets offsets{
+        g_hoodOffsetForward.load(std::memory_order_relaxed),
+        g_hoodOffsetSide.load(std::memory_order_relaxed),
+        g_hoodOffsetUp.load(std::memory_order_relaxed)};
+
+    const std::uint32_t model = hoodCamModel();
+    if (g_hoodCamActive && model != 0) {
+        offsets = cameraOffsetsFor(g_cameraBook, model, kCameraHood, offsets);
+        if (axis == 0)
+            offsets.forward += delta;
+        else if (axis == 1)
+            offsets.side += delta;
+        else
+            offsets.up += delta;
+        const CameraOffsets clamped = clampCameraOffsets(offsets);
+        const bool unchanged = setCameraOffsets(g_cameraBook, model, kCameraHood,
+                                                clamped);
+        if (!unchanged) {
+            char message[160];
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: camera model 0x%08X now %.2f, %.2f, "
+                          "%.2f",
+                          model, clamped.forward, clamped.side, clamped.up);
+            logLine(message);
+            g_configDirty.store(true, std::memory_order_relaxed);
+        }
+        return;
     }
-    g_configDirty.store(true);
+
+    if (axis == 0) {
+        offsets.forward += delta;
+        g_hoodOffsetForward.store(clampValue(offsets.forward, -1.0f, 3.0f),
+                                  std::memory_order_relaxed);
+    } else if (axis == 1) {
+        offsets.side += delta;
+        g_hoodOffsetSide.store(clampValue(offsets.side, -1.0f, 1.0f),
+                               std::memory_order_relaxed);
+    } else {
+        offsets.up += delta;
+        g_hoodOffsetUp.store(clampValue(offsets.up, -0.5f, 1.5f),
+                             std::memory_order_relaxed);
+    }
+    g_configDirty.store(true, std::memory_order_relaxed);
 }
 
 void adjustDevOffset(float dx, float dy) {

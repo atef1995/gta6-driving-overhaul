@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "camera_profiles.h"
 #include "hud_layout.h"
 #include "run_log.h"
 #include "types.h"  // Entity
@@ -99,6 +100,10 @@ extern std::atomic<int> g_hudKey;
 extern std::atomic<float> g_hoodOffsetForward;
 extern std::atomic<float> g_hoodOffsetSide;
 extern std::atomic<float> g_hoodOffsetUp;
+// Saved camera placements, one entry per vehicle model, kept in the ini as
+// cam_hood_<model> and cam_seat_<model>. The global hood_offset_* settings are
+// what a model nobody has tuned uses.
+extern drivingoverhaul::CameraBook g_cameraBook;
 extern std::atomic<bool> g_launchEnabled;
 extern std::atomic<float> g_launchRpm;
 extern std::atomic<float> g_launchGrip;

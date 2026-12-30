@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <cstdint>
 
 #include "types.h"
 
@@ -21,6 +22,11 @@ void keepHoodCam(Entity vehicle, bool seated);
 // right stick asks for this frame, in radians, which the camera eases toward
 // instead of snapping to.
 void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget);
+
+// The vehicle model the live camera belongs to, or 0 when no camera is on. The
+// dev-mode nudging keys edit that model's saved placement rather than the global
+// one, so tuning a car tunes that car.
+std::uint32_t hoodCamModel();
 
 }  // namespace drivingoverhaul
 

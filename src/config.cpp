@@ -1,6 +1,7 @@
 #include "config.h"
 
 #include "assists.h"
+#include "camera_profiles.h"
 #include "hud_layout.h"
 #include "natives.h"  // logLine
 #include "pad_buttons.h"
@@ -263,6 +264,17 @@ void resolvePadBindingAtomics() {
 // readout per axis per style (dev_<slot>_<x|y|s|r>_<style>). They describe a
 // per-slot array rather than a single value, so they stay outside the schema.
 void onUnknownSettingKey(const char* key, const char* value) {
+    // cam_hood_<model> / cam_seat_<model>: the placement saved for one vehicle
+    // model. A malformed line is ignored, so a hand edit cannot invent a car.
+    drivingoverhaul::CameraKind kind = drivingoverhaul::kCameraHood;
+    std::uint32_t model = 0;
+    if (drivingoverhaul::parseCameraKey(key, kind, model)) {
+        drivingoverhaul::CameraOffsets offsets{};
+        if (drivingoverhaul::parseCameraOffsets(value, offsets))
+            drivingoverhaul::setCameraOffsets(g_cameraBook, model, kind, offsets);
+        return;
+    }
+
     const std::string name(key);
     if (name.compare(0, 4, "dev_") != 0)
         return;
@@ -400,10 +412,37 @@ void loadConfig() {
     g_manualGear.store(-1);
 }
 
+// The saved camera placements, one line per model and camera. Only models with
+// something saved are written, so a fresh install still writes none of these.
+std::string cameraProfileLines() {
+    std::string lines;
+    char line[96] = {};
+    for (int i = 0; i < g_cameraBook.count; ++i) {
+        const drivingoverhaul::CameraProfile& profile = g_cameraBook.items[i];
+        for (int kind = 0; kind < drivingoverhaul::kCameraKindCount; ++kind) {
+            if (!profile.has[kind])
+                continue;
+            char numbers[48] = {};
+            drivingoverhaul::formatCameraOffsets(numbers, sizeof(numbers),
+                                                 profile.offsets[kind]);
+            std::snprintf(line, sizeof(line), "cam_%s_0x%08X=%s\n",
+                          kind == drivingoverhaul::kCameraHood ? "hood" : "seat",
+                          profile.model, numbers);
+            lines += line;
+        }
+    }
+    return lines;
+}
+
+// Both families of keys the table does not own, in one file write.
+std::string extraConfigLines() {
+    return devPlacementLines() + cameraProfileLines();
+}
+
 void saveConfig() {
     if (g_iniPath[0] == '\0' || !g_configLoaded.load(std::memory_order_relaxed))
         return;
-    drivingoverhaul::saveSettings(kSettings, g_iniPath, devPlacementLines);
+    drivingoverhaul::saveSettings(kSettings, g_iniPath, extraConfigLines);
 }
 
 }  // namespace drivingoverhaul

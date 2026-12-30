@@ -22,6 +22,9 @@ static bool g_hoodCamBike = false;
 // the fixed offset. Re-resolving them every frame cost the plugin a table's
 // worth of native calls and dropped the view onto the fixed offset for a frame
 // whenever a lookup came back empty under load.
+// The model the camera was started on: its saved placement wins over the global
+// hood_offset_* settings, and it is what the nudging keys edit.
+static std::uint32_t g_hoodCamModel = 0;
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
 // How often the game handed the view back while the camera was on.
@@ -47,6 +50,7 @@ namespace drivingoverhaul {
 
 void stopHoodCam() {
     g_hoodCamBike = false;
+    g_hoodCamModel = 0;
     g_hoodCamFrontBone = -1;
     g_hoodCamRearBone = -1;
     g_hoodCamReasserts = 0;
@@ -212,9 +216,16 @@ static int resolveMount(Entity vehicle, bool rear) {
 Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
-    const float forwardOffset = g_hoodOffsetForward.load();
-    const float sideOffset = g_hoodOffsetSide.load();
-    const float upOffset = g_hoodOffsetUp.load();
+    // This car's saved placement when it has one, the global setting otherwise:
+    // a model nobody has tuned behaves exactly as it did before.
+    const drivingoverhaul::CameraOffsets placement = drivingoverhaul::cameraOffsetsFor(
+        g_cameraBook, g_hoodCamModel, drivingoverhaul::kCameraHood,
+        drivingoverhaul::CameraOffsets{g_hoodOffsetForward.load(),
+                                       g_hoodOffsetSide.load(),
+                                       g_hoodOffsetUp.load()});
+    const float forwardOffset = placement.forward;
+    const float sideOffset = placement.side;
+    const float upOffset = placement.up;
 
     // The offsets push the mount away from the centre, so the forward key moves
     // the hood camera onwards and the rear camera further back.
@@ -247,6 +258,10 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
                    centre.z + setup.offset.z + upOffset};
 }
 
+std::uint32_t hoodCamModel() {
+    return g_hoodCamModel;
+}
+
 bool cameraNativesAvailable() {
     static const bool available = nativeExists(0x15B993B9A8320786ull) != 0 &&
                                   nativeExists(0x9EC7FF3778D6A435ull) != 0 &&
@@ -267,6 +282,26 @@ bool startHoodCam(Entity vehicle) {
         return false;
 
     g_hoodCamBike = twoWheelerSkeleton(vehicle);
+    g_hoodCamModel = ENTITY::GET_ENTITY_MODEL(vehicle);
+    {
+        const drivingoverhaul::CameraProfile* profile =
+            drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
+        char message[160];
+        if (profile != nullptr && profile->has[drivingoverhaul::kCameraHood]) {
+            const drivingoverhaul::CameraOffsets& saved =
+                profile->offsets[drivingoverhaul::kCameraHood];
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: hood camera: saved placement for "
+                          "model 0x%08X (%.2f, %.2f, %.2f)",
+                          g_hoodCamModel, saved.forward, saved.side, saved.up);
+        } else {
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: hood camera: global placement for "
+                          "model 0x%08X",
+                          g_hoodCamModel);
+        }
+        logLine(message);
+    }
     logHoodBoneProbe(vehicle);
     g_hoodCamFrontBone = resolveMount(vehicle, false);
     g_hoodCamRearBone = resolveMount(vehicle, true);
