@@ -15,6 +15,7 @@
 // Camera state, at global scope to match hood_cam.h; the shell only polls it.
 std::atomic<bool> g_hoodCamRequest{false};
 std::atomic<bool> g_seatCamRequest{false};
+std::atomic<bool> g_interiorCamRequest{false};
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 // Mount table in use: set when the camera starts on a two-wheeler.
@@ -313,12 +314,13 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 right{forward.y, -forward.x, 0.0f};
     // This car's saved placement when it has one, the built-in or global one
     // otherwise: a model nobody has tuned behaves as it always did.
-    const drivingoverhaul::CameraOffsets fallback =
-        g_hoodCamKind == drivingoverhaul::kCameraSeat
-            ? drivingoverhaul::kSeatDefaults
-            : drivingoverhaul::CameraOffsets{g_hoodOffsetForward.load(),
-                                             g_hoodOffsetSide.load(),
-                                             g_hoodOffsetUp.load()};
+    drivingoverhaul::CameraOffsets fallback{
+        g_hoodOffsetForward.load(), g_hoodOffsetSide.load(),
+        g_hoodOffsetUp.load()};
+    if (g_hoodCamKind == drivingoverhaul::kCameraSeat)
+        fallback = drivingoverhaul::kSeatDefaults;
+    else if (g_hoodCamKind == drivingoverhaul::kCameraInterior)
+        fallback = drivingoverhaul::kInteriorDefaults;
     const drivingoverhaul::CameraOffsets placement =
         drivingoverhaul::cameraOffsetsFor(g_cameraBook, g_hoodCamModel,
                                           g_hoodCamKind, fallback);
@@ -330,13 +332,18 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // the hood camera onwards and the rear camera further back.
     const float alongCentre = rear ? -forwardOffset : forwardOffset;
 
-    // The seat view sits at the offset from the vehicle centre and nothing else:
-    // there is no bonnet to hang from, and looking back only turns the view.
-    if (g_hoodCamKind == drivingoverhaul::kCameraSeat) {
+    // The seat and interior views sit at their offset from the vehicle centre, and
+    // that offset rides the body: the suspension's pitch and the car's roll move
+    // the eye with the chassis instead of leaving it on the road's plane.
+    if (g_hoodCamKind != drivingoverhaul::kCameraHood) {
+        const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
+        const drivingoverhaul::CameraOffsets riding =
+            drivingoverhaul::followBody(placement, rotation.x, rotation.y);
         const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
-        return Vector3{centre.x + forward.x * forwardOffset + right.x * sideOffset,
-                       centre.y + forward.y * forwardOffset + right.y * sideOffset,
-                       centre.z + upOffset};
+        return Vector3{
+            centre.x + forward.x * riding.forward + right.x * riding.side,
+            centre.y + forward.y * riding.forward + right.y * riding.side,
+            centre.z + riding.up};
     }
 
     const int bone = rear ? g_hoodCamRearBone : g_hoodCamFrontBone;
@@ -417,7 +424,9 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     {
         const drivingoverhaul::CameraProfile* profile =
             drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
-        const char* which = kind == kCameraSeat ? "seat" : "hood";
+        const char* which = kind == kCameraSeat       ? "seat"
+                            : kind == kCameraInterior ? "interior"
+                                                      : "hood";
         char message[160];
         if (profile != nullptr && profile->has[kind]) {
             const drivingoverhaul::CameraOffsets& saved = profile->offsets[kind];

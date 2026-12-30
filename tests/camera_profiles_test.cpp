@@ -118,6 +118,32 @@ int main() {
     CHECK(clampedSeat.side == kCameraSideLimit);
     CHECK(clampedSeat.up == kCameraUpHigh);
 
+    // A placement rides the body: with no pitch or roll it is unchanged, and a
+    // quarter turn of pitch trades forward for up instead of losing the distance.
+    {
+        const CameraOffsets still = followBody(CameraOffsets{1.0f, 0.5f, 2.0f}, 0.0f, 0.0f);
+        CHECK(still.forward > 0.99f && still.side > 0.49f && still.up > 1.99f);
+
+        const CameraOffsets pitched = followBody(CameraOffsets{1.0f, 0.0f, 0.0f}, 90.0f, 0.0f);
+        CHECK(pitched.forward < 0.01f && pitched.forward > -0.01f);
+        CHECK(pitched.up > 0.99f && pitched.up < 1.01f);
+
+        const CameraOffsets rolled = followBody(CameraOffsets{0.0f, 1.0f, 0.0f}, 0.0f, 90.0f);
+        CHECK(rolled.side < 0.01f && rolled.side > -0.01f);
+        CHECK(rolled.up > 0.99f && rolled.up < 1.01f);
+
+        // Smaller angles keep the distance and only tilt it.
+        const CameraOffsets bump = followBody(CameraOffsets{1.0f, 0.0f, 0.0f}, 5.0f, 0.0f);
+        const float length = bump.forward * bump.forward + bump.up * bump.up;
+        CHECK(length > 0.99f && length < 1.01f);
+    }
+
+    // The key carries the third view under its own name.
+    CHECK(parseCameraKey("cam_interior_0x1A2B3C4D", kind, model));
+    CHECK(kind == kCameraInterior);
+    CHECK(model == 0x1A2B3C4Du);
+    CHECK(kCameraKindCount == 3);
+
     // The seat view stops at the seat's back: a placement that would sit inside
     // the player's chest is pulled forward to the floor instead, on the way in
     // and on the way out, so a hand-edited ini cannot do it either.

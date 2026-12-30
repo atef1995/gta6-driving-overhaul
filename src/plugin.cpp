@@ -224,6 +224,11 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
             return;
         }
 
+        // F5 is the interior view: the GoPro the driver tunes by hand.
+        if (key == VK_F5) {
+            g_interiorCamRequest.store(true, std::memory_order_relaxed);
+            return;
+        }
         // F6 flips the game's own first-person mode, whatever this plugin's
         // cameras are doing: the way out of a first-person car that something
         // else left on.
@@ -721,27 +726,35 @@ void scriptMain() {
             g_hoodCamRequest.exchange(false, std::memory_order_relaxed);
         const bool seatRequested =
             g_seatCamRequest.exchange(false, std::memory_order_relaxed);
+        const bool interiorRequested =
+            g_interiorCamRequest.exchange(false, std::memory_order_relaxed);
 
         keepHoodCam(vehicle, seated);
 
-        if (hoodRequested || seatRequested) {
+        if (hoodRequested || seatRequested || interiorRequested) {
             const drivingoverhaul::CameraKind wanted =
-                seatRequested ? drivingoverhaul::kCameraSeat
-                              : drivingoverhaul::kCameraHood;
-            const char* offText = seatRequested
-                                      ? "Driving Overhaul: seat camera off"
-                                      : "Driving Overhaul: hood camera off";
-            const char* onText = seatRequested
-                                     ? "Driving Overhaul: seat camera on"
-                                     : "Driving Overhaul: hood camera on";
+                interiorRequested ? drivingoverhaul::kCameraInterior
+                : seatRequested   ? drivingoverhaul::kCameraSeat
+                                  : drivingoverhaul::kCameraHood;
+            const char* which = wanted == drivingoverhaul::kCameraInterior
+                                    ? "interior"
+                                : wanted == drivingoverhaul::kCameraSeat ? "seat"
+                                                                         : "hood";
+            char onText[64] = {};
+            char offText[64] = {};
+            std::snprintf(onText, sizeof(onText),
+                          "Driving Overhaul: %s camera on", which);
+            std::snprintf(offText, sizeof(offText),
+                          "Driving Overhaul: %s camera off", which);
             if (!seated || !vehicle.valid()) {
                 notify("Driving Overhaul: the camera needs a vehicle");
-            } else if (g_hoodCamActive && drivingoverhaul::hoodCamKind() == wanted) {
+            } else if (g_hoodCamActive &&
+                       drivingoverhaul::hoodCamKind() == wanted) {
                 stopHoodCam();
                 notify(offText);
             } else {
-                // The other view's key switches straight to it rather than
-                // leaving two script cameras fighting over the frame.
+                // Another view's key switches straight to it rather than leaving
+                // two script cameras fighting over the frame.
                 if (g_hoodCamActive)
                     stopHoodCam();
                 if (startHoodCam(vehicle, wanted))

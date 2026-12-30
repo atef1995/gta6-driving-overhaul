@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -10,8 +11,14 @@ namespace drivingoverhaul {
 // Which camera a saved placement belongs to. The value is part of the ini key
 // (cam_hood_..., cam_seat_...), so the names never change even if more are added
 // on the end.
-enum CameraKind { kCameraHood = 0, kCameraSeat = 1 };
-inline constexpr int kCameraKindCount = 2;
+// kCameraInterior is the GoPro view the driver tunes by hand: anywhere inside the
+// car, in its own saved placement, with nothing of the car hidden by default.
+enum CameraKind {
+    kCameraHood = 0,
+    kCameraSeat = 1,
+    kCameraInterior = 2
+};
+inline constexpr int kCameraKindCount = 3;
 
 // A placement in the vehicle's own frame: forward along the nose, side to its
 // right, up in the world. Metres.
@@ -27,6 +34,9 @@ struct CameraOffsets {
 // the middle, a metre up.
 inline constexpr CameraOffsets kHoodDefaults{0.05f, 0.00f, 0.15f};
 inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
+// Middle of the cabin, a hand under head height: where a GoPro stuck to the
+// centre console ends up.
+inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.55f};
 
 // A placement beyond this is not inside any car, so the value is a typo rather
 // than an intent; the seat anchor in particular must never leave the bodywork.
@@ -103,6 +113,9 @@ inline bool parseCameraKey(const char* key, CameraKind& kind,
     } else if (std::strncmp(rest, "seat_", 5) == 0) {
         kind = kCameraSeat;
         rest += 5;
+    } else if (std::strncmp(rest, "interior_", 9) == 0) {
+        kind = kCameraInterior;
+        rest += 9;
     } else {
         return false;
     }
@@ -118,6 +131,31 @@ inline bool parseCameraKey(const char* key, CameraKind& kind,
         return false;
     model = static_cast<std::uint32_t>(parsed);
     return true;
+}
+
+// A placement is in the car's own frame, so the eye has to ride the body: with
+// the suspension the nose dips and the roof leans, and a camera bolted to the car
+// goes with it while one placed from the flat heading stays behind and reads as
+// floating. PITCH and ROLL are the vehicle's own, in degrees.
+inline CameraOffsets followBody(CameraOffsets value, float pitchDegrees,
+                                float rollDegrees) {
+    constexpr float kDeg = 3.14159265358979f / 180.0f;
+    const float pitch = pitchDegrees * kDeg;
+    const float roll = rollDegrees * kDeg;
+
+    // Pitch tips the placement about the car's right axis: forward and up trade.
+    const float forward =
+        value.forward * std::cos(pitch) - value.up * std::sin(pitch);
+    const float upAfterPitch =
+        value.forward * std::sin(pitch) + value.up * std::cos(pitch);
+
+    // Roll tips it about the car's forward axis: side and up trade.
+    const float side =
+        value.side * std::cos(roll) - upAfterPitch * std::sin(roll);
+    const float up =
+        value.side * std::sin(roll) + upAfterPitch * std::cos(roll);
+
+    return CameraOffsets{forward, side, up};
 }
 
 // The same clamp, with the one rule that belongs to a single view: the seat camera
