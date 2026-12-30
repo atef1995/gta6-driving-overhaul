@@ -175,6 +175,9 @@ void onUnload() {
 // -/+ steps the selected readout's text size (a multiplier, not pixels).
 // T steps through the readouts the active style actually has; a style with a
 // single editable item simply stays on it.
+// Set by F6, handled on the script thread because the switch is a game call.
+std::atomic<bool> g_viewModeRequest{false};
+
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
            BOOL isUpNow) {
     if (isUpNow || wasDownBefore)
@@ -218,6 +221,14 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         if (key ==
             static_cast<DWORD>(g_seatCamKey.load(std::memory_order_relaxed))) {
             g_seatCamRequest.store(true, std::memory_order_relaxed);
+            return;
+        }
+
+        // F6 flips the game's own first-person mode, whatever this plugin's
+        // cameras are doing: the way out of a first-person car that something
+        // else left on.
+        if (key == VK_F6) {
+            g_viewModeRequest.store(true, std::memory_order_relaxed);
             return;
         }
         if (g_devMode.load(std::memory_order_relaxed)) {
@@ -756,6 +767,13 @@ void scriptMain() {
         const float hoodYaw = drivingoverhaul::hoodCamStickYaw(pad.thumbRX);
 
         updateHoodCam(vehicle, hoodLookBack, hoodYaw);
+
+        if (g_viewModeRequest.exchange(false, std::memory_order_relaxed)) {
+            const bool turnOn = !drivingoverhaul::gameFirstPersonMode();
+            drivingoverhaul::setGameFirstPersonMode(turnOn);
+            notify(turnOn ? "Driving Overhaul: view: game first person"
+                          : "Driving Overhaul: view: game third person");
+        }
 
         const drivingoverhaul::AssistMode tcMode =
             drivingoverhaul::assistModeFromInt(

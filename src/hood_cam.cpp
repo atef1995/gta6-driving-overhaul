@@ -43,53 +43,65 @@ void setGameFirstPerson(bool on) {
 }
 
 // A head that leans into the lens when the car brakes is the last of the seat
-// view's problems: the game's first-person mode hides the head at rest, but the
-// braking animation brings it forward. Scaling that one bone to the smallest
-// scale ViceHook allows keeps the hands and shrinks the head out of the way.
+// view's problems: the game's own first-person mode hides the head at rest, but
+// the braking animation brings it forward. Scaling that one bone keeps the hands
+// and shrinks the head out of the way.
 //
-// Which bone is the head is not published for this build, so each candidate is
-// logged with the index the game answers, and the first one that answers is the
-// one scaled. One drive names it; after that only the winner is tried.
-const char* const kHeadBoneNames[] = {"head", "SKEL_Head", "head_000_r",
-                                      "B_head", "HEAD"};
-constexpr int kHeadBoneNameCount =
-    static_cast<int>(sizeof(kHeadBoneNames) / sizeof(kHeadBoneNames[0]));
+// Two different numbers name a bone. GET_PED_BONE_INDEX takes a TAG and answers
+// an INDEX (this build answers 218 for "SKEL_Head"), while pedBoneTransformSet
+// takes the TAG and refuses anything else: handing it the index 218 gets
+// "the ped has no such bone". So the tag is found by asking GET_PED_BONE_INDEX
+// for each candidate tag and keeping the one that answers the head's index.
+constexpr int kHeadCandidateTags[] = {31086, 12844, 39317, 23553, 57597, 21030};
+constexpr int kHeadCandidateTagCount =
+    static_cast<int>(sizeof(kHeadCandidateTags) /
+                     sizeof(kHeadCandidateTags[0]));
 int headBoneTag = -1;
 Entity headBonePed{};
 
 void hideHead(Entity ped, bool hide) {
-    if (hide) {
-        ped = PLAYER::PLAYER_PED_ID();
-        if (!ped.valid())
-            return;
-        char message[160];
-        for (int i = 0; i < kHeadBoneNameCount; ++i) {
-            const int bone = PED::GET_PED_BONE_INDEX(
-                ped, static_cast<int>(drivingoverhaul::joaat(kHeadBoneNames[i])));
-            std::snprintf(message, sizeof(message),
-                          "Driving Overhaul: seat camera: bone %s -> %d",
-                          kHeadBoneNames[i], bone);
-            logLine(message);
-            if (bone <= 0 || headBoneTag > 0)
-                continue;
-            const BOOL scaled = pedBoneTransformSet(ped, bone, 0.0f, 0.0f, 0.0f,
-                                                    0.1f, 0.1f, 0.1f);
-            std::snprintf(message, sizeof(message),
-                          "Driving Overhaul: seat camera: scaled bone %s (%d) to "
-                          "0.1 -> %s",
-                          kHeadBoneNames[i], bone, scaled ? "done" : "refused");
-            logLine(message);
-            if (scaled) {
-                headBoneTag = bone;
-                headBonePed = ped;
-            }
+    if (!hide) {
+        if (headBoneTag > 0) {
+            pedBoneTransformClear(headBonePed, headBoneTag);
+            headBoneTag = -1;
+            headBonePed = Entity{};
         }
         return;
     }
-    if (headBoneTag > 0) {
-        pedBoneTransformClear(headBonePed, headBoneTag);
-        headBoneTag = -1;
-        headBonePed = Entity{};
+
+    ped = PLAYER::PLAYER_PED_ID();
+    if (!ped.valid())
+        return;
+    const int headIndex =
+        PED::GET_PED_BONE_INDEX(ped, static_cast<int>(drivingoverhaul::joaat("SKEL_Head")));
+    if (headIndex <= 0)
+        return;
+
+    char message[160];
+    for (int i = 0; i < kHeadCandidateTagCount && headBoneTag <= 0; ++i) {
+        const int tag = kHeadCandidateTags[i];
+        const int index = PED::GET_PED_BONE_INDEX(ped, tag);
+        std::snprintf(message, sizeof(message),
+                      "Driving Overhaul: seat camera: tag %d -> index %d (head is "
+                      "%d)",
+                      tag, index, headIndex);
+        logLine(message);
+        if (index != headIndex)
+            continue;
+        // 0.2, not 0.1: the loader's floor is 0.1 and a value on the floor is
+        // the one thing that might be refused. Small enough to leave the lens
+        // clear.
+        const BOOL scaled =
+            pedBoneTransformSet(ped, tag, 0.0f, 0.0f, 0.0f, 0.2f, 0.2f, 0.2f);
+        std::snprintf(message, sizeof(message),
+                      "Driving Overhaul: seat camera: head tag %d scaled to 0.2 -> "
+                      "%s",
+                      tag, scaled ? "done" : "refused");
+        logLine(message);
+        if (scaled) {
+            headBoneTag = tag;
+            headBonePed = ped;
+        }
     }
 }
 
@@ -353,6 +365,14 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
 
 CameraKind hoodCamKind() {
     return g_hoodCamKind;
+}
+
+void setGameFirstPersonMode(bool on) {
+    setGameFirstPerson(on);
+}
+
+bool gameFirstPersonMode() {
+    return gameFirstPersonSet;
 }
 
 std::uint32_t hoodCamModel() {

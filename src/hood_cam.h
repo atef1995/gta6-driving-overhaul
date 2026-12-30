@@ -18,6 +18,11 @@ bool startHoodCam(Entity vehicle, CameraKind kind);
 
 // Which view the live camera shows. Only meaningful while one is on.
 CameraKind hoodCamKind();
+
+// The game's own first-person switch, exposed so F6 can give the player back a
+// normal view when something left it on. Script thread only.
+void setGameFirstPersonMode(bool on);
+bool gameFirstPersonMode();
 void stopHoodCam();
 
 // Stops the camera when the player got out, changed car or the vehicle is gone.
