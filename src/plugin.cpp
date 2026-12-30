@@ -224,30 +224,6 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
             g_fpsCamRequest.store(true, std::memory_order_relaxed);
             return;
         }
-        // While the first-person experiment is on, the four nudging keys feed its
-        // two undocumented numbers instead of the hood-camera offsets: walking
-        // them and watching the logged camera position is how we learn whether
-        // the game's own view can be moved at all.
-        if (drivingoverhaul::fpsCamOn()) {
-            const float step = 0.1f;
-            if (key == 'H') {
-                drivingoverhaul::nudgeFpsParam(0, -step);
-                return;
-            }
-            if (key == 'K') {
-                drivingoverhaul::nudgeFpsParam(0, step);
-                return;
-            }
-            if (key == 'I') {
-                drivingoverhaul::nudgeFpsParam(1, step);
-                return;
-            }
-            if (key == 'M') {
-                drivingoverhaul::nudgeFpsParam(1, -step);
-                return;
-            }
-        }
-
         if (g_devMode.load(std::memory_order_relaxed)) {
             if (key == 'U') {
                 adjustHoodOffset(0, 0.01f);
