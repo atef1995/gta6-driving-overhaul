@@ -128,3 +128,30 @@ target_include_directories(settings_tests PRIVATE src)
 target_compile_options(settings_tests PRIVATE /W4 /WX /utf-8)
 target_compile_definitions(settings_tests PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN _CRT_SECURE_NO_WARNINGS)
 add_test(NAME settings_tests COMMAND settings_tests)
+
+# Development deploy. A normal build never writes outside this tree; this target
+# copies the plugin into a runner's mods folder so a test build is one command
+# away. The folder is a cache variable, so another runner needs no edit here:
+#   cmake -S . -B build -DDRIVINGOVERHAUL_MODS_DIR="B:/LarpRunners/vodka/mods"
+#   cmake --build build --config Release --target deploy
+# copy_if_different keeps the file's timestamp when nothing changed. The game
+# loads the plugin from a copy under %TEMP%, so the copy itself succeeds while
+# the game is running, but the new build only takes effect on the next launch.
+set(DRIVINGOVERHAUL_MODS_DIR "B:/LarpRunners/larp-more-better/mods"
+    CACHE PATH "Runner mods folder the deploy target copies DrivingOverhaul.asi into")
+
+add_custom_target(deploy
+    # A Debug build is never what the game should load, and this target defaults
+    # to the Debug config when --config is left out: say so before anything lands.
+    COMMAND ${CMAKE_COMMAND} -E echo
+            "$<IF:$<CONFIG:Debug>,refusing to deploy a Debug build - rerun with --config Release,deploying $<TARGET_FILE:DrivingOverhaul>>"
+    COMMAND ${CMAKE_COMMAND} -E $<IF:$<CONFIG:Debug>,false,true>
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${DRIVINGOVERHAUL_MODS_DIR}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:DrivingOverhaul>"
+            "${DRIVINGOVERHAUL_MODS_DIR}/DrivingOverhaul.asi"
+    COMMAND ${CMAKE_COMMAND} -E echo
+            "deployed $<TARGET_FILE:DrivingOverhaul> -> ${DRIVINGOVERHAUL_MODS_DIR}/DrivingOverhaul.asi"
+    DEPENDS DrivingOverhaul
+    VERBATIM
+    COMMENT "Deploying DrivingOverhaul.asi to ${DRIVINGOVERHAUL_MODS_DIR}")
