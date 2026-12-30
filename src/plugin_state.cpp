@@ -252,20 +252,24 @@ std::atomic<bool> g_configLoaded{false};
 std::atomic<unsigned> g_telemetryModel{0};
 
 
-void cycleTcMode() {
-    g_tcMode.store((g_tcMode.load() + 1) % 4);
+void cycleTcMode(int direction) {
+    // Four states (Default, Normal, Sport, Off); left steps back instead of
+    // stepping forward like right does.
+    g_tcMode.store((g_tcMode.load() + (direction >= 0 ? 1 : 3)) % 4);
     g_configDirty.store(true);
 }
 
 
-void cycleScMode() {
-    g_scMode.store((g_scMode.load() + 1) % 4);
+void cycleScMode(int direction) {
+    g_scMode.store((g_scMode.load() + (direction >= 0 ? 1 : 3)) % 4);
     g_configDirty.store(true);
 }
 
 
-void cycleMode() {
-    const int next = (g_mode.load(std::memory_order_relaxed) + 1) % 3;
+void cycleMode(int direction) {
+    // Three modes (Normal, Sport, Manual).
+    const int next =
+        (g_mode.load(std::memory_order_relaxed) + (direction >= 0 ? 1 : 2)) % 3;
     g_mode.store(next, std::memory_order_relaxed);
     g_manualGear.store(-1, std::memory_order_relaxed);
     g_manualRefused.store(false, std::memory_order_relaxed);

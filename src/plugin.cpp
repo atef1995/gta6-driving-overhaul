@@ -197,7 +197,7 @@ struct NudgeKey {
 };
 constexpr NudgeKey kNudgeKeys[] = {
     {'U', 0, 0.01f},  {'J', 0, -0.01f}, {'H', 1, -0.01f},
-    {'K', 1, 0.01f},  {'I', 2, 0.01f},  {'M', 2, -0.01f},
+    {'K', 1, 0.01f},  {'I', 2, 0.01f},  {'N', 2, -0.01f},
 };
 constexpr int kNudgeKeyCount =
     static_cast<int>(sizeof(kNudgeKeys) / sizeof(kNudgeKeys[0]));
@@ -234,7 +234,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         }
         const int bound = static_cast<int>(key);
         const bool usedByAnother =
-            (binding != 10 && binding != 47 &&
+            (binding != 47 &&
              bound == g_hoodCamKey.load(std::memory_order_relaxed)) ||
             (binding != 11 && bound == g_hudKey.load(std::memory_order_relaxed)) ||
             (binding != 48 && bound == g_seatCamKey.load(std::memory_order_relaxed)) ||
@@ -253,7 +253,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         else if (binding == 6)
             g_downshiftKey.store(static_cast<int>(key),
                                  std::memory_order_relaxed);
-        else if (binding == 10 || binding == 47)
+        else if (binding == 47)
             g_hoodCamKey.store(static_cast<int>(key),
                                std::memory_order_relaxed);
         else if (binding == 11)
@@ -370,7 +370,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
 
     if (!g_menuOpen.load(std::memory_order_relaxed)) {
         if (key == VK_F12)
-            cycleMode();
+            cycleMode(1);
         return;
     }
 
@@ -401,7 +401,7 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
         g_menuOpen.store(false, std::memory_order_relaxed);
         break;
     case VK_F12:
-        cycleMode();
+        cycleMode(1);
         break;
     default:
         break;
@@ -778,6 +778,10 @@ void scriptMain() {
 
         keepHoodCam(vehicle, seated);
 
+
+
+
+
         if (hoodRequested || seatRequested || interiorRequested) {
             const drivingoverhaul::CameraKind wanted =
                 interiorRequested ? drivingoverhaul::kCameraInterior
@@ -1027,11 +1031,11 @@ void scriptMain() {
                         if (now - lastToggle[i] >= 250) {
                             lastToggle[i] = now;
                             if (i == 0)
-                                cycleMode();
+                                cycleMode(1);
                             else if (i == 1)
-                                cycleTcMode();
+                                cycleTcMode(1);
                             else
-                                cycleScMode();
+                                cycleScMode(1);
                         }
                     }
                 }

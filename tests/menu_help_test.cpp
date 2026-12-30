@@ -1,4 +1,5 @@
 #include "menu_help.h"
+#include "menu_items.h"
 
 #include <cstdio>
 #include <cstring>
@@ -15,15 +16,74 @@ static int failures = 0;
     } while (0)
 
 int main() {
+    using drivingoverhaul::isSectionHeader;
+    using drivingoverhaul::isSettingRow;
+    using drivingoverhaul::kItemCount;
     using drivingoverhaul::kMenuHelpCount;
     using drivingoverhaul::kMenuHelpMaxChars;
+    using drivingoverhaul::kPageCount;
+    using drivingoverhaul::kPageLayouts;
+    using drivingoverhaul::kPageNames;
+    using drivingoverhaul::kSectionCount;
     using drivingoverhaul::menuItemHelp;
+    using drivingoverhaul::sectionTitleText;
     using drivingoverhaul::wrapHelp;
 
-    // Every row the F11 menu can show must have a tooltip. The ids are now
-    // contiguous (25 is the TC/SC shortcut lock), so there is no gap to skip.
-    for (int i = 0; i < kMenuHelpCount; ++i)
-        CHECK(std::strlen(menuItemHelp(i)) > 10);
+    // The menu tables are the only list of rows, so walk them: every row needs a
+    // tooltip, no row may sit on two tabs (Display used to carry a second "Hood
+    // camera key" row editing the same value as Controls), every setting must be
+    // reachable - a row dropped from a table is a setting the player can no
+    // longer change - and a tag must group rows instead of hanging over nothing.
+    {
+        bool seen[kItemCount] = {};
+        int rows = 0;
+        for (int page = 0; page < kPageCount; ++page) {
+            CHECK(kPageNames[page] != nullptr && kPageNames[page][0] != '\0');
+            const int count = kPageLayouts[page].count;
+            // A tab with no lines would draw an empty panel and swallow the
+            // selection keys.
+            CHECK(kPageLayouts[page].lines != nullptr && count > 0);
+
+            bool previousWasTitle = false;
+            for (int i = 0; i < count; ++i) {
+                const int line = kPageLayouts[page].lines[i];
+                // A title opens its section: never two in a row, never one at
+                // the bottom of the tab with no rows under it.
+                if (isSectionHeader(line)) {
+                    CHECK(!previousWasTitle);
+                    CHECK(i + 1 < count);
+                    CHECK(std::strlen(sectionTitleText(line)) > 0);
+                    previousWasTitle = true;
+                    continue;
+                }
+                previousWasTitle = false;
+                ++rows;
+                CHECK(isSettingRow(line));
+                if (!isSettingRow(line))
+                    continue;
+                CHECK(line < kItemCount);
+                CHECK(line < kMenuHelpCount);
+                if (line >= kItemCount)
+                    continue;
+                CHECK(!seen[line]);
+                seen[line] = true;
+                CHECK(std::strlen(menuItemHelp(line)) > 10);
+            }
+            // A title that trails the tab, or a tab of titles only, is a table
+            // that lost a row.
+            CHECK(!previousWasTitle);
+        }
+        // Id 10 is retired (the duplicate bonnet-camera row); every other id is
+        // on exactly one tab.
+        for (int item = 0; item < kItemCount; ++item)
+            CHECK(item == 10 ? !seen[item] : seen[item]);
+        CHECK(rows == kItemCount - 1);
+        // Every title names something, and none is unreachable.
+        for (int title = 0; title < kSectionCount; ++title)
+            CHECK(std::strlen(sectionTitleText(-10 - title)) > 0);
+        CHECK(std::strcmp(sectionTitleText(-10 - kSectionCount), "") == 0);
+    }
+
     CHECK(std::strlen(menuItemHelp(-1)) == 0);
     CHECK(std::strlen(menuItemHelp(99)) == 0);
 

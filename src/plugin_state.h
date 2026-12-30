@@ -174,9 +174,9 @@ extern std::atomic<bool> g_configLoaded;
 
 // Actions the menu rows and the pad hotkeys share, so the two paths cannot
 // disagree about what a press does.
-void cycleMode();
-void cycleTcMode();
-void cycleScMode();
+void cycleMode(int direction);
+void cycleTcMode(int direction);
+void cycleScMode(int direction);
 void toggleHud();
 void toggleTelemetryLog();
 

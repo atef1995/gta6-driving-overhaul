@@ -1,9 +1,9 @@
 #pragma once
 
 // One line of help per settings row, shown as a tooltip under the F11 panel for
-// whatever row is selected. Ids match the item numbers used by kPageItems in
-// plugin.cpp; adding a row there without adding it here leaves the player with a
-// blank tooltip, which menu_help_tests catches.
+// whatever row is selected. Ids match the item numbers in menu_items.h; adding a
+// row there without adding it here leaves the player with a blank tooltip, which
+// menu_help_tests catches.
 
 #include <cstring>
 
@@ -46,17 +46,14 @@ inline const char* menuItemHelp(int item) {
         return "Trims engine power when the car slides. Normal is stricter "
                "than "
                "Sport; Off disables it.";
-    case 10:
-        return "Key for the hood camera. It only works while seated in a car.";
     case 11:
         return "Key that shows and hides the HUD.";
     case 12:
         return "Write a 10 Hz CSV next to the INI, for tuning the assists with "
                "real numbers.";
     case 13:
-        return "Show the dev overlay: hood-camera offsets and the current "
-               "model "
-               "id.";
+        return "Show the dev overlay: model id, camera offsets and the readout "
+               "placement guide. U/J, H/K, I/N move the camera.";
     case 14:
         return "Power multiplier traction control applies in Normal. Lower "
                "cuts "

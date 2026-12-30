@@ -5,6 +5,7 @@
 #include "hud_layout.h"
 #include "hud_text.h"
 #include "menu_help.h"
+#include "menu_items.h"
 #include "pad_buttons.h"
 #include "plugin_state.h"
 
@@ -15,61 +16,40 @@
 // The settings panel. Every row is a stable item id in a tab table; the label,
 // the value, the adjustment and the action are looked up by that id, which is
 // what keeps "Press..." bindings and Reset defaults from hitting the wrong row
-// when a row is inserted.
+// when a row is inserted. The ids and the tab table live in menu_items.h, so a
+// test can walk them.
 namespace drivingoverhaul {
-
-enum MenuPage {
-    kPageDrive = 0,
-    kPageAssists = 1,
-    kPageBrakes = 2,
-    kPageDisplay = 3,
-    kPageControls = 4,
-    kPageSystem = 5,
-    kPageLog = 6,
-    kPageCount = 7
-};
-
-// Seven tabs: gearbox, assists, brakes, HUD, bindings, the install itself and
-// the session's timed runs. A tab with more than eight rows scrolls; the window
-// code is what keeps a growing tab inside the panel instead of growing it.
-constexpr int kMenuCapacity = 24;
-constexpr int kMenuVisibleRows = 8;
-constexpr int kPageItems[kPageCount][kMenuCapacity] = {
-    {0,  1,  2,  3,  4,  5,  6,  -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {8,  44, 9,  20, 21, 33, 14, 15, 16, 17, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {23, 24, 45, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {7,  10, 11, 18, 22, 31, 32, 12, 46, 13, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {47, 48, 49, 50, 25, 26, 27, 28, 29, 30, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {19, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1},
-    {34, 35, 36, 37, 38, 39, 40, 41, 42, 43, -1, -1,
-     -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1}};
-constexpr const char* kPageNames[kPageCount] = {
-    "Drive", "Assists", "Brakes", "Display", "Controls", "System", "Log"};
 
 int pageItemCount(int page) {
     if (page < 0 || page >= kPageCount)
         return 0;
-    int count = 0;
-    while (count < kMenuCapacity && kPageItems[page][count] >= 0)
-        ++count;
-    return count;
+    return kPageLayouts[page].count;
 }
 
 int pageItemAt(int page, int index) {
     if (page < 0 || page >= kPageCount || index < 0)
         return -1;
-    return index < pageItemCount(page) ? kPageItems[page][index] : -1;
+    return index < kPageLayouts[page].count ? kPageLayouts[page].lines[index]
+                                            : -1;
 }
 
+// The first selectable row at or after `index`, wrapping once. Titles are lines
+// but not rows, so the cursor is never left sitting on one.
+int nextSettingRow(int page, int index, int step) {
+    const int count = pageItemCount(page);
+    if (count <= 0 || step == 0)
+        return 0;
+    for (int i = 0; i < count; ++i) {
+        index = ((index + step) % count + count) % count;
+        if (isSettingRow(pageItemAt(page, index)))
+            return index;
+    }
+    return index;
+}
 
 void scrollToSelection() {
-    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
+    const int page = g_menuPage.load(std::memory_order_relaxed);
+    const int count = pageItemCount(page);
     if (count <= 0) {
         g_menuIndex.store(0, std::memory_order_relaxed);
         g_menuScroll.store(0, std::memory_order_relaxed);
@@ -81,6 +61,8 @@ void scrollToSelection() {
         selected = 0;
     if (selected > count - 1)
         selected = count - 1;
+    if (!isSettingRow(pageItemAt(page, selected)))
+        selected = nextSettingRow(page, selected, 1);
 
     int offset = g_menuScroll.load(std::memory_order_relaxed);
     if (selected < offset)
@@ -100,14 +82,14 @@ void scrollToSelection() {
 }
 
 void moveMenuSelection(int delta) {
-    const int count = pageItemCount(g_menuPage.load(std::memory_order_relaxed));
-    if (count <= 0)
+    const int page = g_menuPage.load(std::memory_order_relaxed);
+    const int count = pageItemCount(page);
+    if (count <= 0 || delta == 0)
         return;
-    const int selected = g_menuIndex.load(std::memory_order_relaxed);
-    int next = (selected + delta) % count;
-    if (next < 0)
-        next += count;
-    g_menuIndex.store(next, std::memory_order_relaxed);
+    g_menuIndex.store(
+        nextSettingRow(page, g_menuIndex.load(std::memory_order_relaxed),
+                       delta > 0 ? 1 : -1),
+        std::memory_order_relaxed);
     scrollToSelection();
 }
 
@@ -119,6 +101,9 @@ void changeMenuTab(int delta) {
     g_menuPage.store(next, std::memory_order_relaxed);
     g_menuIndex.store(0, std::memory_order_relaxed);
     g_menuScroll.store(0, std::memory_order_relaxed);
+    // Every tab opens on a title line, so put the cursor on the first row under
+    // it instead of leaving it on the title.
+    scrollToSelection();
 }
 
 int currentMenuItem() {
@@ -240,6 +225,15 @@ void drawMenu() {
         const int item = pageItemAt(page, i);
         const float lineY =
             y + 0.078f + static_cast<float>(i - scroll) * 0.030f;
+        // A section title: a label over the rows it groups, never selectable, so
+        // no highlight and no value column.
+        if (isSectionHeader(item)) {
+            drawText(sectionTitleText(item), x + 0.020f, lineY + 0.002f, 0.010f,
+                     0xE8C56AFF, 0);
+            drawRect(x + 0.020f, lineY + 0.021f, w - 0.040f, 0.001f,
+                     0x2B2E33FF);
+            continue;
+        }
         if (i == selected)
             drawRect(x + 0.008f, lineY - 0.003f, w - 0.016f, 0.026f,
                      0x1C222BFF);
@@ -316,16 +310,6 @@ void drawMenu() {
                 value, sizeof(value), "%s",
                 drivingoverhaul::assistModeName(
                     drivingoverhaul::assistModeFromInt(g_scMode.load())));
-            break;
-        case 10:
-            label = "Hood camera key";
-            if (binding == 10)
-                std::snprintf(value, sizeof(value), "Press...");
-            else
-                std::snprintf(
-                    value, sizeof(value), "%s",
-                    keyLabel(g_hoodCamKey.load(std::memory_order_relaxed),
-                             labelBuffer, sizeof(labelBuffer)));
             break;
         case 11:
             label = "HUD key";
@@ -626,10 +610,21 @@ void drawMenu() {
         drawText("In a car to change settings  keyboard works  B+A close",
                  x + 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF, 0);
     // Long tabs scroll instead of growing past the panel; the counter is the
-    // only cue that there are more rows in the direction you are not seeing.
+    // only cue that there are more lines in the direction you are not seeing.
+    // It counts rows, not lines, because a title is not something the player can
+    // be "on": 4/13 rather than 5/15.
     if (count > kMenuVisibleRows) {
+        int ordinal = 0;
+        int rows = 0;
+        for (int i = 0; i < count; ++i) {
+            if (!isSettingRow(pageItemAt(page, i)))
+                continue;
+            ++rows;
+            if (i <= selected)
+                ordinal = rows;
+        }
         char counter[16];
-        std::snprintf(counter, sizeof(counter), "%d/%d", selected + 1, count);
+        std::snprintf(counter, sizeof(counter), "%d/%d", ordinal, rows);
         drawText(counter, x + w - 0.014f, y + h - 0.024f, 0.011f, 0x7A8494FF,
                  2);
     }
@@ -657,10 +652,17 @@ void drawMenu() {
     }
 }
 
+// Steps a pad binding one button forward or back, wrapping at both ends, so
+// left and right are not the same press.
+int stepPadButton(int current, int direction) {
+    const int count = drivingoverhaul::kPadButtonCount;
+    return (current + (direction >= 0 ? 1 : count - 1)) % count;
+}
+
 void adjustMenuItem(int item, int direction) {
     switch (item) {
     case 0:
-        cycleMode();
+        cycleMode(direction);
         break;
     case 1: {
         const float maxRpm = g_maxRpm.load();
@@ -689,16 +691,16 @@ void adjustMenuItem(int item, int direction) {
     case 6:
         break;
     case 7:
-        g_showHud.store(!g_showHud.load());
-        g_configDirty.store(true);
+        // The same call the F9 hotkey makes, so the row and the key both raise
+        // the HUD's own on-screen notice.
+        toggleHud();
         break;
     case 8:
-        cycleTcMode();
+        cycleTcMode(direction);
         break;
     case 9:
-        cycleScMode();
+        cycleScMode(direction);
         break;
-    case 10:
     case 11:
         break;
     case 12:
@@ -734,8 +736,8 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 19:
-        if (direction != 0)
-            resetConfig();
+        // Reset defaults is an action, not a value: left/right must not wipe
+        // every setting, so only Enter and the pad's A reach resetConfig().
         break;
     case 20:
         g_launchEnabled.store(!g_launchEnabled.load());
@@ -765,7 +767,9 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 22:
-        g_speedUnit.store((g_speedUnit.load() + 1) % 3);
+        // Left steps back through Auto, KM/H, MPH instead of stepping forward
+        // whichever way the player pressed.
+        g_speedUnit.store((g_speedUnit.load() + (direction >= 0 ? 1 : 2)) % 3);
         g_configDirty.store(true);
         break;
     case 23:
@@ -793,32 +797,27 @@ void adjustMenuItem(int item, int direction) {
         g_configDirty.store(true);
         break;
     case 26:
-        g_modeButton.store((g_modeButton.load() + 1) %
-                           drivingoverhaul::kPadButtonCount);
+        g_modeButton.store(stepPadButton(g_modeButton.load(), direction));
         g_configDirty.store(true);
         resolvePadBindingAtomics();
         break;
     case 27:
-        g_tcButton.store((g_tcButton.load() + 1) %
-                         drivingoverhaul::kPadButtonCount);
+        g_tcButton.store(stepPadButton(g_tcButton.load(), direction));
         g_configDirty.store(true);
         resolvePadBindingAtomics();
         break;
     case 28:
-        g_scButton.store((g_scButton.load() + 1) %
-                         drivingoverhaul::kPadButtonCount);
+        g_scButton.store(stepPadButton(g_scButton.load(), direction));
         g_configDirty.store(true);
         resolvePadBindingAtomics();
         break;
     case 29:
-        g_upshiftPad.store((g_upshiftPad.load() + 1) %
-                           drivingoverhaul::kPadButtonCount);
+        g_upshiftPad.store(stepPadButton(g_upshiftPad.load(), direction));
         g_configDirty.store(true);
         resolvePadBindingAtomics();
         break;
     case 30:
-        g_downshiftPad.store((g_downshiftPad.load() + 1) %
-                             drivingoverhaul::kPadButtonCount);
+        g_downshiftPad.store(stepPadButton(g_downshiftPad.load(), direction));
         g_configDirty.store(true);
         resolvePadBindingAtomics();
         break;
@@ -830,28 +829,53 @@ void adjustMenuItem(int item, int direction) {
 void activateMenuItem(int item, bool fromPad) {
     if (item < 0)
         return;
-    if (item == 0 || item == 1 || item == 2 || item == 3 || item == 4 ||
-        item == 8 || item == 9 || item == 13 || item == 20 || item == 21 ||
-        item == 22 || item == 23 || item == 24 || item == 26 || item == 27 ||
-        item == 28 || item == 29 || item == 30 || (item >= 14 && item <= 18)) {
-        adjustMenuItem(item, 1);
-    } else if (item == 5 || item == 6 || item == 10 || item == 11 ||
-               item == 47 || item == 48 || item == 49 || item == 50) {
+    switch (item) {
+    // Rows that bind a key: Enter arms the binding and the next key press is
+    // the value. A pad cannot name a key, so say so instead of leaving the row
+    // on "Press..." until the player guesses.
+    case 5:
+    case 6:
+    case 11:
+    case 47:
+    case 48:
+    case 49:
+    case 50:
         g_bindingItem.store(item, std::memory_order_relaxed);
-        // A pad cannot name a keyboard key, so say so instead of leaving the
-        // row sitting on "Press..." until the player guesses.
         if (fromPad)
             notify("Driving Overhaul: press the key on the keyboard to bind");
-    } else if (item == 7) {
+        return;
+    case 7:
         toggleHud();
-    } else if (item == 12) {
+        return;
+    case 12:
         toggleTelemetryLog();
-    } else if (item == 19) {
+        return;
+    case 19:
         resetConfig();
-    } else if (item == 41) {
+        return;
+    case 41:
         drivingoverhaul::clearRunLog(g_runLog);
         notify("Driving Overhaul: run log cleared");
+        return;
+    // The Log tab's readouts have nothing to activate.
+    case 34:
+    case 35:
+    case 36:
+    case 37:
+    case 38:
+    case 39:
+    case 40:
+    case 42:
+    case 43:
+        return;
+    default:
+        break;
     }
+    // Everything else is a value, so Enter and the pad's A do what right does.
+    // This used to be a hand-written list of ids, which silently left the rows
+    // added later (dial size, dial corner, launch grip, TC slip trigger, brake
+    // boost, timing log, the pad lock) doing nothing on Enter.
+    adjustMenuItem(item, 1);
 }
 
 }  // namespace drivingoverhaul
