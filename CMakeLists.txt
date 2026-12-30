@@ -25,7 +25,6 @@ add_library(DrivingOverhaul SHARED
     src/dev_hud.cpp
     src/engine_hook.cpp
     src/hood_cam.cpp
-    src/fps_cam.cpp
     src/hud_draw.cpp
     src/plugin_state.cpp
     src/hud_styles.cpp
@@ -63,10 +62,6 @@ add_test(NAME hood_camera_tests COMMAND hood_camera_tests)
 add_executable(camera_profiles_tests tests/camera_profiles_test.cpp)
 target_include_directories(camera_profiles_tests PRIVATE src SDK/inc)
 add_test(NAME camera_profiles_tests COMMAND camera_profiles_tests)
-
-add_executable(fps_probe_tests tests/fps_probe_test.cpp)
-target_include_directories(fps_probe_tests PRIVATE src SDK/inc)
-add_test(NAME fps_probe_tests COMMAND fps_probe_tests)
 
 add_executable(update_tests tests/update_test.cpp src/update.cpp)
 target_include_directories(update_tests PRIVATE src)

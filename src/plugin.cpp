@@ -24,7 +24,6 @@
 #include "config.h"
 #include "dev_hud.h"
 #include "engine_hook.h"
-#include "fps_cam.h"
 #include "hood_cam.h"
 #include "menu.h"
 #include "telemetry_log.h"
@@ -117,7 +116,6 @@ using drivingoverhaul::speedVector;
 using drivingoverhaul::startHoodCam;
 using drivingoverhaul::stopHoodCam;
 using drivingoverhaul::updateHoodCam;
-using drivingoverhaul::updateFpsCam;
 using drivingoverhaul::vehicleBrake;
 using drivingoverhaul::vehicleControl;
 using drivingoverhaul::vehicleHandbrake;
@@ -217,11 +215,9 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
             g_hoodCamRequest.store(true, std::memory_order_relaxed);
             return;
         }
-        // F8: the first-person experiment. Fixed for now, while the question
-        // is which of the two game calls works; it becomes a binding once one
-        // of them does.
-        if (key == VK_F8) {
-            g_fpsCamRequest.store(true, std::memory_order_relaxed);
+        if (key ==
+            static_cast<DWORD>(g_seatCamKey.load(std::memory_order_relaxed))) {
+            g_seatCamRequest.store(true, std::memory_order_relaxed);
             return;
         }
         if (g_devMode.load(std::memory_order_relaxed)) {
@@ -712,19 +708,35 @@ void scriptMain() {
 
         const bool hoodRequested =
             g_hoodCamRequest.exchange(false, std::memory_order_relaxed);
+        const bool seatRequested =
+            g_seatCamRequest.exchange(false, std::memory_order_relaxed);
 
         keepHoodCam(vehicle, seated);
 
-        if (hoodRequested) {
+        if (hoodRequested || seatRequested) {
+            const drivingoverhaul::CameraKind wanted =
+                seatRequested ? drivingoverhaul::kCameraSeat
+                              : drivingoverhaul::kCameraHood;
+            const char* offText = seatRequested
+                                      ? "Driving Overhaul: seat camera off"
+                                      : "Driving Overhaul: hood camera off";
+            const char* onText = seatRequested
+                                     ? "Driving Overhaul: seat camera on"
+                                     : "Driving Overhaul: hood camera on";
             if (!seated || !vehicle.valid()) {
-                notify("Driving Overhaul: hood camera needs a vehicle");
-            } else if (g_hoodCamActive) {
+                notify("Driving Overhaul: the camera needs a vehicle");
+            } else if (g_hoodCamActive && drivingoverhaul::hoodCamKind() == wanted) {
                 stopHoodCam();
-                notify("Driving Overhaul: hood camera off");
-            } else if (startHoodCam(vehicle)) {
-                notify("Driving Overhaul: hood camera on");
+                notify(offText);
             } else {
-                notify("Driving Overhaul: hood camera unavailable");
+                // The other view's key switches straight to it rather than
+                // leaving two script cameras fighting over the frame.
+                if (g_hoodCamActive)
+                    stopHoodCam();
+                if (startHoodCam(vehicle, wanted))
+                    notify(onText);
+                else
+                    notify("Driving Overhaul: camera unavailable");
             }
         }
 
@@ -744,8 +756,6 @@ void scriptMain() {
         const float hoodYaw = drivingoverhaul::hoodCamStickYaw(pad.thumbRX);
 
         updateHoodCam(vehicle, hoodLookBack, hoodYaw);
-
-        updateFpsCam(seated);
 
         const drivingoverhaul::AssistMode tcMode =
             drivingoverhaul::assistModeFromInt(

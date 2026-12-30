@@ -172,6 +172,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
     drivingoverhaul::integerSetting("twin_corner", &g_twinCorner, 0, 0, 3),
     drivingoverhaul::integerSetting("hood_cam_key", &g_hoodCamKey, VK_F10, 0,
                                     0xFF),
+    drivingoverhaul::integerSetting("seat_cam_key", &g_seatCamKey, VK_F8, 0,
+                                    0xFF),
     drivingoverhaul::integerSetting("hud_key", &g_hudKey, VK_F9, 0, 0xFF),
     drivingoverhaul::boolSetting("dev_mode", &g_devMode, false),
     drivingoverhaul::boolSetting("cluster_probe", &g_clusterProbe, false),
@@ -364,12 +366,19 @@ void validateLoadedSettings() {
 
     int hoodCamKey = g_hoodCamKey.load();
     int hudKey = g_hudKey.load();
-    if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey)
+    int seatCamKey = g_seatCamKey.load();
+    if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey ||
+        hoodCamKey == seatCamKey)
         hoodCamKey = VK_F10;
-    if (reservedActionKey(hudKey) || hoodCamKey == hudKey)
+    if (reservedActionKey(seatCamKey) || seatCamKey == hudKey ||
+        seatCamKey == hoodCamKey)
+        seatCamKey = VK_F8;
+    if (reservedActionKey(hudKey) || hoodCamKey == hudKey ||
+        hudKey == seatCamKey)
         hudKey = VK_F9;
     g_hoodCamKey.store(hoodCamKey);
     g_hudKey.store(hudKey);
+    g_seatCamKey.store(seatCamKey);
 
     if (!hudStyleExists(g_hudStyle.load()))
         g_hudStyle.store(0);

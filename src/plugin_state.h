@@ -96,6 +96,8 @@ extern std::atomic<float> g_tcCutSport;
 extern std::atomic<float> g_scSlipNormal;
 extern std::atomic<float> g_scSlipSport;
 extern std::atomic<int> g_hoodCamKey;
+// The seat view key; F8 by default, the first free function key.
+extern std::atomic<int> g_seatCamKey;
 extern std::atomic<int> g_hudKey;
 extern std::atomic<float> g_hoodOffsetForward;
 extern std::atomic<float> g_hoodOffsetSide;

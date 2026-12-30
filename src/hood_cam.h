@@ -3,6 +3,7 @@
 #include <atomic>
 #include <cstdint>
 
+#include "camera_profiles.h"
 #include "types.h"
 
 namespace drivingoverhaul {
@@ -10,7 +11,13 @@ namespace drivingoverhaul {
 // The scripted hood camera: a real camera object placed from a vehicle bone, so
 // it follows the car's heading and roll. The plugin shell owns the toggle and the
 // lifecycle calls.
-bool startHoodCam(Entity vehicle);
+// Starts one of the two views: the bonnet (kCameraHood) or the seat
+// (kCameraSeat). Both are the same script camera and the same aiming; only the
+// placement differs, and the seat view has no bone to hang from.
+bool startHoodCam(Entity vehicle, CameraKind kind);
+
+// Which view the live camera shows. Only meaningful while one is on.
+CameraKind hoodCamKind();
 void stopHoodCam();
 
 // Stops the camera when the player got out, changed car or the vehicle is gone.
@@ -32,5 +39,7 @@ std::uint32_t hoodCamModel();
 
 // Set by the key handler, consumed by the fiber.
 extern std::atomic<bool> g_hoodCamRequest;
+// The seat view has its own key.
+extern std::atomic<bool> g_seatCamRequest;
 // Set while the script camera is rendering; the log records it per row.
 extern int g_hoodCam;

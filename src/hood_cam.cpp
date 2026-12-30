@@ -14,6 +14,7 @@
 // does not render.
 // Camera state, at global scope to match hood_cam.h; the shell only polls it.
 std::atomic<bool> g_hoodCamRequest{false};
+std::atomic<bool> g_seatCamRequest{false};
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 // Mount table in use: set when the camera starts on a two-wheeler.
@@ -24,7 +25,11 @@ static bool g_hoodCamBike = false;
 // whenever a lookup came back empty under load.
 // The model the camera was started on: its saved placement wins over the global
 // hood_offset_* settings, and it is what the nudging keys edit.
-static std::uint32_t g_hoodCamModel = 0;
+static std::uint32_t g_hoodCamModel = 0;
+// Which camera this is: the bonnet view or the seat view. Both are the same
+// script camera; only where it sits differs.
+static drivingoverhaul::CameraKind g_hoodCamKind =
+    drivingoverhaul::kCameraHood;
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
 // How often the game handed the view back while the camera was on.
@@ -51,6 +56,7 @@ namespace drivingoverhaul {
 void stopHoodCam() {
     g_hoodCamBike = false;
     g_hoodCamModel = 0;
+    g_hoodCamKind = drivingoverhaul::kCameraHood;
     g_hoodCamFrontBone = -1;
     g_hoodCamRearBone = -1;
     g_hoodCamReasserts = 0;
@@ -216,13 +222,17 @@ static int resolveMount(Entity vehicle, bool rear) {
 Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
-    // This car's saved placement when it has one, the global setting otherwise:
-    // a model nobody has tuned behaves exactly as it did before.
-    const drivingoverhaul::CameraOffsets placement = drivingoverhaul::cameraOffsetsFor(
-        g_cameraBook, g_hoodCamModel, drivingoverhaul::kCameraHood,
-        drivingoverhaul::CameraOffsets{g_hoodOffsetForward.load(),
-                                       g_hoodOffsetSide.load(),
-                                       g_hoodOffsetUp.load()});
+    // This car's saved placement when it has one, the built-in or global one
+    // otherwise: a model nobody has tuned behaves as it always did.
+    const drivingoverhaul::CameraOffsets fallback =
+        g_hoodCamKind == drivingoverhaul::kCameraSeat
+            ? drivingoverhaul::kSeatDefaults
+            : drivingoverhaul::CameraOffsets{g_hoodOffsetForward.load(),
+                                             g_hoodOffsetSide.load(),
+                                             g_hoodOffsetUp.load()};
+    const drivingoverhaul::CameraOffsets placement =
+        drivingoverhaul::cameraOffsetsFor(g_cameraBook, g_hoodCamModel,
+                                          g_hoodCamKind, fallback);
     const float forwardOffset = placement.forward;
     const float sideOffset = placement.side;
     const float upOffset = placement.up;
@@ -230,6 +240,15 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // The offsets push the mount away from the centre, so the forward key moves
     // the hood camera onwards and the rear camera further back.
     const float alongCentre = rear ? -forwardOffset : forwardOffset;
+
+    // The seat view sits at the offset from the vehicle centre and nothing else:
+    // there is no bonnet to hang from, and looking back only turns the view.
+    if (g_hoodCamKind == drivingoverhaul::kCameraSeat) {
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+        return Vector3{centre.x + forward.x * forwardOffset + right.x * sideOffset,
+                       centre.y + forward.y * forwardOffset + right.y * sideOffset,
+                       centre.z + upOffset};
+    }
 
     const int bone = rear ? g_hoodCamRearBone : g_hoodCamFrontBone;
     if (bone >= 0) {
@@ -258,6 +277,10 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
                    centre.z + setup.offset.z + upOffset};
 }
 
+CameraKind hoodCamKind() {
+    return g_hoodCamKind;
+}
+
 std::uint32_t hoodCamModel() {
     return g_hoodCamModel;
 }
@@ -272,7 +295,7 @@ bool cameraNativesAvailable() {
     return available;
 }
 
-bool startHoodCam(Entity vehicle) {
+bool startHoodCam(Entity vehicle, CameraKind kind) {
     if (!cameraNativesAvailable()) {
         logLine("Driving Overhaul: camera natives unavailable; hood camera "
                 "disabled");
@@ -281,30 +304,42 @@ bool startHoodCam(Entity vehicle) {
     if (!vehicle.valid() || !ENTITY::DOES_ENTITY_EXIST(vehicle))
         return false;
 
-    g_hoodCamBike = twoWheelerSkeleton(vehicle);
+    g_hoodCamKind = kind;
+
+    // The seat view has no bone to hang from: it is the vehicle centre plus the
+    // model's saved seat placement, which is the one thing every model shares.
+    // A hood view keeps the bone hunt, the bike table and the probe.
     g_hoodCamModel = ENTITY::GET_ENTITY_MODEL(vehicle);
+    if (kind == kCameraHood) {
+        g_hoodCamBike = twoWheelerSkeleton(vehicle);
+        logHoodBoneProbe(vehicle);
+    } else {
+        g_hoodCamBike = false;
+    }
+
     {
         const drivingoverhaul::CameraProfile* profile =
             drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
+        const char* which = kind == kCameraSeat ? "seat" : "hood";
         char message[160];
-        if (profile != nullptr && profile->has[drivingoverhaul::kCameraHood]) {
-            const drivingoverhaul::CameraOffsets& saved =
-                profile->offsets[drivingoverhaul::kCameraHood];
+        if (profile != nullptr && profile->has[kind]) {
+            const drivingoverhaul::CameraOffsets& saved = profile->offsets[kind];
             std::snprintf(message, sizeof(message),
-                          "Driving Overhaul: hood camera: saved placement for "
+                          "Driving Overhaul: %s camera: saved placement for "
                           "model 0x%08X (%.2f, %.2f, %.2f)",
-                          g_hoodCamModel, saved.forward, saved.side, saved.up);
+                          which, g_hoodCamModel, saved.forward, saved.side,
+                          saved.up);
         } else {
             std::snprintf(message, sizeof(message),
-                          "Driving Overhaul: hood camera: global placement for "
+                          "Driving Overhaul: %s camera: default placement for "
                           "model 0x%08X",
-                          g_hoodCamModel);
+                          which, g_hoodCamModel);
         }
         logLine(message);
     }
-    logHoodBoneProbe(vehicle);
-    g_hoodCamFrontBone = resolveMount(vehicle, false);
-    g_hoodCamRearBone = resolveMount(vehicle, true);
+
+    g_hoodCamFrontBone = kind == kCameraHood ? resolveMount(vehicle, false) : -1;
+    g_hoodCamRearBone = kind == kCameraHood ? resolveMount(vehicle, true) : -1;
 
     const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
                                 "DEFAULT_SCRIPTED_FLY_CAMERA"};

@@ -196,6 +196,7 @@ std::atomic<bool> g_devMode{false};
 std::atomic<bool> g_clusterProbe{false};
 
 drivingoverhaul::CameraBook g_cameraBook;
+std::atomic<int> g_seatCamKey{VK_F8};
 std::atomic<float> g_hoodOffsetForward{0.05f};
 
 std::atomic<float> g_hoodOffsetSide{0.0f};

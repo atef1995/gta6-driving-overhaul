@@ -100,7 +100,8 @@ void adjustHoodOffset(int axis, float delta) {
 
     const std::uint32_t model = hoodCamModel();
     if (g_hoodCamActive && model != 0) {
-        offsets = cameraOffsetsFor(g_cameraBook, model, kCameraHood, offsets);
+        const CameraKind kind = hoodCamKind();
+        offsets = cameraOffsetsFor(g_cameraBook, model, kind, offsets);
         if (axis == 0)
             offsets.forward += delta;
         else if (axis == 1)
@@ -108,8 +109,8 @@ void adjustHoodOffset(int axis, float delta) {
         else
             offsets.up += delta;
         const CameraOffsets clamped = clampCameraOffsets(offsets);
-        const bool unchanged = setCameraOffsets(g_cameraBook, model, kCameraHood,
-                                                clamped);
+        const bool unchanged =
+            setCameraOffsets(g_cameraBook, model, kind, clamped);
         if (!unchanged) {
             char message[160];
             std::snprintf(message, sizeof(message),
