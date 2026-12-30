@@ -11,7 +11,7 @@ Use the bug form (Issues → New issue). It asks for the one thing that cannot b
 
 - The log sits beside `ViceHook.dll`, in the same folder as `DrivingOverhaul.asi`.
 - The plugin only works on game build `1.0.2.1` (PE timestamp `1794606036`). Say which install you
-  play: Voda, the larp runner, or another one.
+  play: Vodka, the larp runner, or another one.
 - If the problem is the overlay, say which style and whether it happens with the plain Bar style
   too.
 - If the problem is the assists or the camera, say what you were driving, roughly how fast, and
@@ -73,9 +73,10 @@ The last command must end `100% tests passed, 0 tests failed out of 18`. The plu
 - The game is only called from that loop. The MinHook detour and the key handler read and write
   plain fields; a game call from either of them returns zeros and prints
   `called outside a script fiber: refused`.
-- Menu rows are item ids in `kPageItems`. Adding, moving or renaming a row means changing the
-  table, the label switch, `adjustMenuItem`, `activateMenuItem` and `menuItemHelp` together, or
-  `menu_help_tests` fails.
+- Menu rows are item ids in the per-tab line arrays in `src/menu_items.h`; the title above a group
+  is a `sectionHeader(kSectionX)` line, drawn but never selectable. Adding, moving or renaming a
+  row means changing the line array, the label switch, `adjustMenuItem`, `activateMenuItem` and
+  `menuItemHelp` together, or `menu_help_tests` fails.
 - Settings are rows in `kSettingsTable` in `src/config.cpp`. One row is enough to make a setting
   load, save, reset and clamp.
 

@@ -69,6 +69,14 @@ Press **F11** for the settings menu:
 Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera. While the hood view is on, hold **RS** (right stick click) to switch to a rear view mounted on the car's trunk, and release it to return to the hood. In the hood or rear view, push the right stick **left or right** to pan the view either side of centre.
 On a motorbike the camera mounts on the bike's own screen, handlebars or fork tops instead of a car's lid, because a two-wheeler has none of those bones.
 
+Two more cameras sit inside the car, each on its own key (default **F8** for the seat view, **F5**
+for the interior view). Neither hangs off a vehicle bone: they are the car's centre plus a placement
+in the car's own frame, riding the suspension. The first time you use one in a car that has no saved
+placement, it is anchored on your own head instead of on a default picked in a different car, so a
+right-hand-drive car, a truck's high cab or a body the mod has never seen still starts at the seat
+rather than in the door. The placement it chose is written to `DrivingOverhaul.ini`
+(`cam_seat_0x<model>` / `cam_interior_0x<model>`), and dev mode moves it from there.
+
 The HUD works in
 Normal, Sport and Manual, showing the current mode, gear, speed, RPM segments
 and throttle; it only appears while seated in a vehicle. Compact **TC** and
@@ -282,7 +290,7 @@ camera on):
 
 - `U` / `J` — forward / back
 - `H` / `K` — left / right
-- `I` / `M` — up / down
+- `I` / `N` — up / down
 
 Each key changes the offset by 0.01 m and saves immediately to
 `DrivingOverhaul.ini` as `hood_offset_forward`, `hood_offset_side` and
@@ -376,6 +384,20 @@ so a lost build machine cannot show you which SDK it had.
 The plugin is `build/Release/DrivingOverhaul.asi`. The test targets cover the
 gear-hold policy and the pure traction/stability rules; they cannot prove the
 game hook or the assists work in-game.
+
+For the development loop, `deploy` copies the built plugin into a runner's mods
+folder. It points at larp-more-better by default; pass another folder once and
+the cache keeps it:
+
+```bash
+cmake --build build --config Release --target deploy
+cmake -S . -B build -DDRIVINGOVERHAUL_MODS_DIR="B:/LarpRunners/vodka/mods"
+```
+
+It uses `copy_if_different`, so an unchanged build touches nothing, and a plain
+`cmake --build` never writes outside the build tree. The game loads the plugin
+from its own copy, so the new `.asi` takes effect on the next launch, not the
+running session.
 
 ### Formatting and static analysis
 
