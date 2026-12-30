@@ -218,6 +218,24 @@ inline bool anchorIsPlausible(CameraAnchor anchor) {
            anchor.up < 2.50f;
 }
 
+// Where the first-person look-back sits: behind the car's rear window, inside the
+// cabin, rather than at the seat looking over a shoulder. Derived from the body's
+// own length so a coupe, a van and a truck each land behind their own glass: a
+// share of the length back, on the centreline, a little above the eye.
+inline constexpr float kRearWindowShare = 0.30f;
+inline constexpr float kRearWindowSideShare = 0.33f;
+inline constexpr float kRearWindowRise = 0.04f;
+
+inline CameraOffsets rearWindowPlacement(CameraOffsets eye, float bodyLength) {
+    CameraOffsets value = eye;
+    value.forward = -bodyLength * kRearWindowShare;
+    value.side = eye.side * kRearWindowSideShare;
+    value.up = eye.up + kRearWindowRise;
+    // The plain clamp, not the seat one: that floors forward at 0, and the whole
+    // point of this placement is that it is behind the seat.
+    return clampCameraOffsets(value);
+}
+
 // One model's saved placements. A camera the driver never moved keeps
 // hasX = false, so the default stays in charge and a fresh install writes
 // nothing at all.

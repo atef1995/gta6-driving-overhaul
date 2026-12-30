@@ -167,7 +167,27 @@ int main() {
     CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount), CameraOffsets{}));
     CHECK(!clearCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount)));
 
-    // ---- Saving a kind's name ------------------------------------------------
+    // ---- The first-person look-back -----------------------------------------
+    // Behind the rear window, not over the driver's shoulder: a share of the body's
+    // length back, on the centreline, just above the eye. The seat clamp must not
+    // apply here - it floors forward at 0, which would put the eye back in the seat.
+    {
+        const CameraOffsets eye = CameraOffsets{0.00f, -0.38f, 0.87f};
+        const CameraOffsets back = rearWindowPlacement(eye, 4.4f);
+        CHECK(back.forward < -1.31f && back.forward > -1.33f);
+        CHECK(back.side > -0.13f && back.side < -0.12f);
+        CHECK(back.up > 0.909f && back.up < 0.911f);
+
+        // A long body puts the glass further back; a short one closer.
+        CHECK(rearWindowPlacement(eye, 6.0f).forward < back.forward);
+        CHECK(rearWindowPlacement(eye, 3.2f).forward > back.forward);
+
+        // The plain clamp still catches nonsense, but never floors it at zero.
+        CHECK(rearWindowPlacement(eye, 100.0f).forward >= -kCameraForwardLimit);
+        CHECK(rearWindowPlacement(eye, 4.4f).side >= -kCameraSideLimit);
+    }
+
+    // ---- Saving a kind's name ------------------------------------------------
     // The writer used to name only two kinds, so the interior view was saved as
     // "seat" and overwrote the seat placement on every unload. Name and parser
     // must agree for all three, or the file cannot be read back as it was written.

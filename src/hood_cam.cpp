@@ -27,6 +27,8 @@ static bool g_hoodCamBike = false;
 // The model the camera was started on: its saved placement wins over the global
 // hood_offset_* settings, and it is what the nudging keys edit.
 static std::uint32_t g_hoodCamModel = 0;
+// The current body's length, for the first-person look-back's rear window.
+static float g_hoodCamBodyLength = 4.4f;
 
 // The game's own first-person flag. It is what hides the player's head and what
 // draws the hands on the wheel: a script camera placed in the seat sits in front
@@ -147,6 +149,7 @@ void stopHoodCam() {
     g_hoodCamBike = false;
     g_hoodCamModel = 0;
     g_hoodCamKind = drivingoverhaul::kCameraHood;
+    g_hoodCamBodyLength = 4.4f;
     g_hoodCamFrontBone = -1;
     g_hoodCamRearBone = -1;
     g_hoodCamReasserts = 0;
@@ -306,6 +309,27 @@ static int resolveMount(Entity vehicle, bool rear) {
         static_cast<int>(drivingoverhaul::joaat(samples[chosen].name)));
 }
 
+// The car's own size, measured once when a first-person view starts: the longest
+// side of the model's box is its length, whichever axis this build calls forward.
+// Used only by the look-back, to put the eye behind the rear window of whatever
+// body this is instead of at one distance that only suits a saloon.
+static float measureBodyLength(Entity vehicle) {
+    alignas(16) float low[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    alignas(16) float high[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    const std::uint32_t model = ENTITY::GET_ENTITY_MODEL(vehicle);
+    if (model == 0)
+        return 4.4f;
+    MISC::GET_MODEL_DIMENSIONS(model, reinterpret_cast<Any>(&low[0]),
+                               reinterpret_cast<Any>(&high[0]));
+    const float x = std::fabs(high[0] - low[0]);
+    const float y = std::fabs(high[1] - low[1]);
+    const float z = std::fabs(high[2] - low[2]);
+    const float longest = x > y ? (x > z ? x : z) : (y > z ? y : z);
+    // A car is between 2 m and 12 m long: anything else is the native not
+    // answering, and a guessed 4.4 m beats a camera thrown across the map.
+    return longest > 2.0f && longest < 12.0f ? longest : 4.4f;
+}
+
 // Per-frame placement from the bone resolved at activation. Two natives per tick
 // (forward vector and the bone's world position) instead of a whole table's worth
 // of name lookups, which is what the plugin's frame budget affords at 20 fps.
@@ -336,9 +360,16 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // that offset rides the body: the suspension's pitch and the car's roll move
     // the eye with the chassis instead of leaving it on the road's plane.
     if (g_hoodCamKind != drivingoverhaul::kCameraHood) {
+        // Looking back from a first-person view means turning round behind the
+        // rear window, not pivoting in the seat: the eye moves to the glass and
+        // the half turn in hoodCamRotation does the rest.
+        const drivingoverhaul::CameraOffsets view =
+            rear ? drivingoverhaul::rearWindowPlacement(placement,
+                                                        g_hoodCamBodyLength)
+                 : placement;
         const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
         const drivingoverhaul::CameraOffsets riding =
-            drivingoverhaul::followBody(placement, rotation.x, rotation.y);
+            drivingoverhaul::followBody(view, rotation.x, rotation.y);
         const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         return Vector3{
             centre.x + forward.x * riding.forward + right.x * riding.side,
@@ -465,6 +496,17 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     // model's saved seat placement, which is the one thing every model shares.
     // A hood view keeps the bone hunt, the bike table and the probe.
     g_hoodCamModel = ENTITY::GET_ENTITY_MODEL(vehicle);
+    // The look-back's rear-window distance is a share of this body's length, so
+    // measure it once here rather than every frame the stick is held.
+    if (kind != kCameraHood) {
+        g_hoodCamBodyLength = measureBodyLength(vehicle);
+        char look[128];
+        std::snprintf(look, sizeof(look),
+                      "Driving Overhaul: look-back rides the rear window "
+                      "(body %.1f m)",
+                      g_hoodCamBodyLength);
+        logLine(look);
+    }
     if (kind == kCameraHood) {
         g_hoodCamBike = twoWheelerSkeleton(vehicle);
         logHoodBoneProbe(vehicle);
