@@ -25,11 +25,28 @@ static bool g_hoodCamBike = false;
 // whenever a lookup came back empty under load.
 // The model the camera was started on: its saved placement wins over the global
 // hood_offset_* settings, and it is what the nudging keys edit.
-static std::uint32_t g_hoodCamModel = 0;
+static std::uint32_t g_hoodCamModel = 0;
+
+// The game's own first-person flag. It is what hides the player's head and what
+// draws the hands on the wheel: a script camera placed in the seat sits in front
+// of the head otherwise, which reads as the player model blocking the view.
+// Turning it on is harmless while our camera renders, because ours is the one on
+// screen.
+constexpr unsigned long long kGameFirstPersonHash = 0xF800DCFF50A3EC2Bull;
+bool gameFirstPersonSet = false;
+
+void setGameFirstPerson(bool on) {
+    if (nativeExists(kGameFirstPersonHash) == 0)
+        return;
+    _UNNAMED::VI_SET_GAMEPLAY_CAM_FIRST_PERSON(on ? TRUE : FALSE);
+    gameFirstPersonSet = on;
+}
+
 // Which camera this is: the bonnet view or the seat view. Both are the same
 // script camera; only where it sits differs.
 static drivingoverhaul::CameraKind g_hoodCamKind =
-    drivingoverhaul::kCameraHood;
+    drivingoverhaul::kCameraHood;
+
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
 // How often the game handed the view back while the camera was on.
@@ -54,6 +71,11 @@ static unsigned long long panLastMs = 0;
 namespace drivingoverhaul {
 
 void stopHoodCam() {
+    // The game's first-person mode is ours to give back: leaving it on after the
+    // seat camera ends would hand the player a first-person car they did not ask
+    // for.
+    if (gameFirstPersonSet)
+        setGameFirstPerson(false);
     g_hoodCamBike = false;
     g_hoodCamModel = 0;
     g_hoodCamKind = drivingoverhaul::kCameraHood;
@@ -336,6 +358,19 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
                           which, g_hoodCamModel);
         }
         logLine(message);
+    }
+    if (kind == kCameraSeat) {
+        // Hides the head and draws the hands on the wheel. Logged either way,
+        // because "the view is blocked by my own head" and "the game is in its
+        // first-person mode" have to be tellable apart in the log.
+        setGameFirstPerson(true);
+        logLine(gameFirstPersonSet
+                    ? "Driving Overhaul: seat camera: the game is in its own "
+                      "first-person mode, so the head is hidden"
+                    : "Driving Overhaul: seat camera: this loader has no "
+                      "first-person switch; the head will show");
+    } else if (gameFirstPersonSet) {
+        setGameFirstPerson(false);
     }
 
     g_hoodCamFrontBone = kind == kCameraHood ? resolveMount(vehicle, false) : -1;
