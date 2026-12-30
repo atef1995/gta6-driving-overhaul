@@ -167,6 +167,42 @@ inline CameraOffsets clampCameraOffsets(CameraKind kind, CameraOffsets value) {
     return value;
 }
 
+// Where the seated driver's head actually is, in the vehicle's own frame. The
+// seat and interior views are anchored on that point rather than on a fixed
+// guess at the middle of a generic car: the head is exact for a right-hand-drive
+// car, a truck, a bike or a body this mod has never seen, where one constant is
+// right for none of them but the car it was tuned in.
+struct CameraAnchor {
+    float forward = 0.0f;
+    float side = 0.0f;
+    float up = 0.0f;
+};
+
+// The anchor turned into a placement. The nudges keep the relationship the
+// built-in defaults were picked for - a little ahead of the head bone, the GoPro
+// a hand lower on the cabin's centreline - instead of hanging the lens off the
+// bone itself.
+inline CameraOffsets anchorPlacement(CameraKind kind, CameraAnchor anchor) {
+    CameraOffsets value{anchor.forward, anchor.side, anchor.up};
+    if (kind == kCameraSeat) {
+        value.forward += 0.06f;
+    } else if (kind == kCameraInterior) {
+        value.forward -= 0.10f;
+        value.side = 0.0f;
+        value.up -= 0.45f;
+    }
+    return clampCameraOffsets(kind, value);
+}
+
+// A bone the game has not placed yet reads as the origin, and a ped somewhere
+// else on the map must never become a placement, so only a head at seat height
+// and close to the car counts as the driver's.
+inline bool anchorIsPlausible(CameraAnchor anchor) {
+    return std::fabs(anchor.forward) <= 2.0f &&
+           std::fabs(anchor.side) <= 2.0f && anchor.up > 0.20f &&
+           anchor.up < 2.50f;
+}
+
 // One model's saved placements. A camera the driver never moved keeps
 // hasX = false, so the default stays in charge and a fresh install writes
 // nothing at all.

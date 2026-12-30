@@ -7,7 +7,7 @@ namespace drivingoverhaul {
 // drawn while dev mode is on.
 void drawDevHud();
 
-// Nudges for the keys the dev mode binds (U/J forward, H/K side, I/M up for the
+// Nudges for the keys the dev mode binds (U/J forward, H/K side, I/N up for the
 // hood offsets; arrows and -/+ for the picture placements).
 void adjustManualGear(int direction);
 void adjustHoodOffset(int axis, float delta);

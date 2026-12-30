@@ -399,6 +399,57 @@ bool cameraNativesAvailable() {
     return available;
 }
 
+// The seat and interior views start from the driver rather than from a number
+// picked on one car: the seated ped's head, expressed in the vehicle's own frame,
+// is the one anchor every model has - right-hand drive, a truck's high cab, a
+// bike, a body this mod has never seen. Runs once per activation, while the head
+// is still at full size (the seat view scales it out of the way afterwards), and
+// only for a model with nothing saved: a placement the driver tuned always wins.
+// The result is written to the camera book, so dev-mode nudges start from it and
+// the ini remembers it.
+static bool autoPlaceCamera(Entity vehicle, CameraKind kind,
+                            drivingoverhaul::CameraOffsets* placed) {
+    const drivingoverhaul::CameraProfile* profile =
+        drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
+    if (profile != nullptr && profile->has[kind])
+        return false;
+
+    const Entity ped = PLAYER::PLAYER_PED_ID();
+    if (!ped.valid())
+        return false;
+    // The index, not the tag: the world-position native takes what
+    // GET_PED_BONE_INDEX answers, which is what the bone table resolution above
+    // also hands it.
+    const int headIndex = PED::GET_PED_BONE_INDEX(
+        ped, static_cast<int>(drivingoverhaul::joaat("SKEL_Head")));
+    if (headIndex <= 0)
+        return false;
+
+    const Vector3 eye = ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(ped, headIndex);
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+    const Vector3 right{forward.y, -forward.x, 0.0f};
+    const Vector3 delta{eye.x - centre.x, eye.y - centre.y, eye.z - centre.z};
+
+    const drivingoverhaul::CameraAnchor anchor{
+        delta.x * forward.x + delta.y * forward.y,
+        delta.x * right.x + delta.y * right.y, delta.z};
+    if (!drivingoverhaul::anchorIsPlausible(anchor)) {
+        logLine("Driving Overhaul: camera: the ped's head is not in this car; "
+                "keeping the default placement");
+        return false;
+    }
+
+    const drivingoverhaul::CameraOffsets value =
+        drivingoverhaul::anchorPlacement(kind, anchor);
+    if (drivingoverhaul::setCameraOffsets(g_cameraBook, g_hoodCamModel, kind,
+                                          value))
+        return false;
+    g_configDirty.store(true);
+    *placed = value;
+    return true;
+}
+
 bool startHoodCam(Entity vehicle, CameraKind kind) {
     if (!cameraNativesAvailable()) {
         logLine("Driving Overhaul: camera natives unavailable; hood camera "
@@ -422,13 +473,28 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     }
 
     {
+        // The seat and interior views anchor on the driver before anything is
+        // hidden or logged, so a model nobody has tuned opens near its own seat
+        // instead of at the default for a different car.
+        bool autoPlaced = false;
+        drivingoverhaul::CameraOffsets anchored{};
+        if (kind != kCameraHood)
+            autoPlaced = autoPlaceCamera(vehicle, kind, &anchored);
+
         const drivingoverhaul::CameraProfile* profile =
             drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
         const char* which = kind == kCameraSeat       ? "seat"
                             : kind == kCameraInterior ? "interior"
                                                       : "hood";
-        char message[160];
-        if (profile != nullptr && profile->has[kind]) {
+        char message[192];
+        if (autoPlaced) {
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: %s camera: auto placement for "
+                          "model 0x%08X, anchored on the driver (%.2f, %.2f, "
+                          "%.2f)",
+                          which, g_hoodCamModel, anchored.forward,
+                          anchored.side, anchored.up);
+        } else if (profile != nullptr && profile->has[kind]) {
             const drivingoverhaul::CameraOffsets& saved = profile->offsets[kind];
             std::snprintf(message, sizeof(message),
                           "Driving Overhaul: %s camera: saved placement for "

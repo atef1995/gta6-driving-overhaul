@@ -167,6 +167,41 @@ int main() {
     CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount), CameraOffsets{}));
     CHECK(!clearCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount)));
 
+    // ---- Anchoring on the driver ---------------------------------------------
+    // The seat view is the driver's head plus a nudge, not a fixed placement: a
+    // right-hand-drive car or a truck's high cab then starts at its own seat.
+    {
+        const CameraOffsets seat =
+            anchorPlacement(kCameraSeat, CameraAnchor{0.30f, -0.35f, 1.00f});
+        CHECK(seat.side < -0.349f && seat.side > -0.351f);
+        CHECK(seat.up > 0.999f && seat.up < 1.001f);
+        CHECK(seat.forward > 0.359f && seat.forward < 0.361f);
+
+        // The GoPro sits on the cabin centreline a hand under the head, whatever
+        // seat the driver is in.
+        const CameraOffsets interior = anchorPlacement(
+            kCameraInterior, CameraAnchor{0.30f, -0.35f, 1.00f});
+        CHECK(interior.side == 0.0f);
+        CHECK(interior.forward > 0.199f && interior.forward < 0.201f);
+        CHECK(interior.up > 0.549f && interior.up < 0.551f);
+
+        // The seat's forward floor still applies to an anchor behind the centre.
+        CHECK(anchorPlacement(kCameraSeat, CameraAnchor{-0.50f, 0.0f, 1.0f})
+                  .forward == kSeatForwardMin);
+        // The bonnet view is placed from bones, so the anchor passes through.
+        const CameraOffsets hood =
+            anchorPlacement(kCameraHood, CameraAnchor{0.05f, 0.0f, 0.15f});
+        CHECK(hood.forward > 0.049f && hood.up > 0.149f);
+
+        // A head the game has not placed yet, and one elsewhere on the map, are
+        // not placements.
+        CHECK(anchorIsPlausible(CameraAnchor{0.30f, -0.35f, 1.00f}));
+        CHECK(!anchorIsPlausible(CameraAnchor{}));
+        CHECK(!anchorIsPlausible(CameraAnchor{3.0f, 0.0f, 1.0f}));
+        CHECK(!anchorIsPlausible(CameraAnchor{0.3f, -2.5f, 1.0f}));
+        CHECK(!anchorIsPlausible(CameraAnchor{0.3f, 0.0f, 3.0f}));
+    }
+
     // ---- Capacity ------------------------------------------------------------
     CameraBook small{};
     for (int i = 0; i < kCameraProfileCapacity; ++i) {

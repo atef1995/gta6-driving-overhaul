@@ -39,7 +39,7 @@ void drawDevHud() {
                   g_hoodOffsetSide.load(std::memory_order_relaxed),
                   g_hoodOffsetUp.load(std::memory_order_relaxed));
     drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
-    drawText("U/J fwd/back  H/K left/right  I/M up/down", 0.032f, 0.070f,
+    drawText("U/J fwd/back  H/K left/right  I/N up/down", 0.032f, 0.070f,
              0.011f, 0x93A1B2FF, 0);
 
     const int style = g_hudStyle.load(std::memory_order_relaxed);
