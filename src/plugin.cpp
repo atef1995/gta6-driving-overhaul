@@ -25,6 +25,7 @@
 #include "dev_hud.h"
 #include "engine_hook.h"
 #include "hood_cam.h"
+#include "hold_repeat.h"
 #include "menu.h"
 #include "telemetry_log.h"
 #include "vehicle_probe.h"
@@ -178,9 +179,51 @@ void onUnload() {
 // Set by F6, handled on the script thread because the switch is a game call.
 std::atomic<bool> g_viewModeRequest{false};
 
+// Which placement key is being held, and how long for. A tap moves the placement
+// once; holding one past a second keeps it moving, so a big move is a slide
+// instead of forty presses.
+std::atomic<int> g_nudgeAxis{-1};
+std::atomic<float> g_nudgeDelta{0.0f};
+std::atomic<int> g_nudgeKey{0};
+std::atomic<unsigned long long> g_nudgeHeldSince{0};
+std::atomic<unsigned long long> g_nudgeLastMove{0};
+
+// The six placement keys, as (key, axis, delta). One table so the key handler and
+// the release tracking cannot disagree.
+struct NudgeKey {
+    int key;
+    int axis;
+    float delta;
+};
+constexpr NudgeKey kNudgeKeys[] = {
+    {'U', 0, 0.01f},  {'J', 0, -0.01f}, {'H', 1, -0.01f},
+    {'K', 1, 0.01f},  {'I', 2, 0.01f},  {'M', 2, -0.01f},
+};
+constexpr int kNudgeKeyCount =
+    static_cast<int>(sizeof(kNudgeKeys) / sizeof(kNudgeKeys[0]));
+
+void beginNudge(const NudgeKey& entry, unsigned long long now) {
+    g_nudgeAxis.store(entry.axis, std::memory_order_relaxed);
+    g_nudgeDelta.store(entry.delta, std::memory_order_relaxed);
+    g_nudgeKey.store(entry.key, std::memory_order_relaxed);
+    g_nudgeHeldSince.store(now, std::memory_order_relaxed);
+    g_nudgeLastMove.store(now, std::memory_order_relaxed);
+}
+
+void endNudge(int key) {
+    if (g_nudgeKey.load(std::memory_order_relaxed) == key) {
+        g_nudgeAxis.store(-1, std::memory_order_relaxed);
+        g_nudgeKey.store(0, std::memory_order_relaxed);
+    }
+}
+
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
            BOOL isUpNow) {
-    if (isUpNow || wasDownBefore)
+    if (isUpNow) {
+        endNudge(static_cast<int>(key));
+        return;
+    }
+    if (wasDownBefore)
         return;
 
     const int binding = g_bindingItem.load(std::memory_order_relaxed);
@@ -237,29 +280,14 @@ void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL wasDownBefore,
             return;
         }
         if (g_devMode.load(std::memory_order_relaxed)) {
-            if (key == 'U') {
-                adjustHoodOffset(0, 0.01f);
-                return;
-            }
-            if (key == 'J') {
-                adjustHoodOffset(0, -0.01f);
-                return;
-            }
-            if (key == 'H') {
-                adjustHoodOffset(1, -0.01f);
-                return;
-            }
-            if (key == 'K') {
-                adjustHoodOffset(1, 0.01f);
-                return;
-            }
-            if (key == 'I') {
-                adjustHoodOffset(2, 0.01f);
-                return;
-            }
-            if (key == 'M') {
-                adjustHoodOffset(2, -0.01f);
-                return;
+            // One table for the six placement keys, so the press, the hold and
+            // the release all read the same axes.
+            for (int i = 0; i < kNudgeKeyCount; ++i) {
+                if (key == static_cast<DWORD>(kNudgeKeys[i].key)) {
+                    adjustHoodOffset(kNudgeKeys[i].axis, kNudgeKeys[i].delta);
+                    beginNudge(kNudgeKeys[i], GetTickCount64());
+                    return;
+                }
             }
             if (key == 'T') {
                 cycleDevEditTarget();
@@ -780,6 +808,24 @@ void scriptMain() {
         const float hoodYaw = drivingoverhaul::hoodCamStickYaw(pad.thumbRX);
 
         updateHoodCam(vehicle, hoodLookBack, hoodYaw);
+
+        // A held placement key keeps moving after a second, so a big move is one
+        // hold rather than a stream of taps.
+        {
+            const int axis = g_nudgeAxis.load(std::memory_order_relaxed);
+            if (axis >= 0) {
+                const unsigned long long now = GetTickCount64();
+                const unsigned long long held =
+                    now - g_nudgeHeldSince.load(std::memory_order_relaxed);
+                const unsigned long long since =
+                    now - g_nudgeLastMove.load(std::memory_order_relaxed);
+                if (drivingoverhaul::holdRepeatDue(held, since)) {
+                    g_nudgeLastMove.store(now, std::memory_order_relaxed);
+                    adjustHoodOffset(
+                        axis, g_nudgeDelta.load(std::memory_order_relaxed));
+                }
+            }
+        }
 
         if (g_viewModeRequest.exchange(false, std::memory_order_relaxed)) {
             const bool turnOn = !drivingoverhaul::gameFirstPersonMode();

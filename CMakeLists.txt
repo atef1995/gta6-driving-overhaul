@@ -63,6 +63,10 @@ add_executable(camera_profiles_tests tests/camera_profiles_test.cpp)
 target_include_directories(camera_profiles_tests PRIVATE src SDK/inc)
 add_test(NAME camera_profiles_tests COMMAND camera_profiles_tests)
 
+add_executable(hold_repeat_tests tests/hold_repeat_test.cpp)
+target_include_directories(hold_repeat_tests PRIVATE src SDK/inc)
+add_test(NAME hold_repeat_tests COMMAND hold_repeat_tests)
+
 add_executable(update_tests tests/update_test.cpp src/update.cpp)
 target_include_directories(update_tests PRIVATE src)
 add_test(NAME update_tests COMMAND update_tests)
