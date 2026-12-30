@@ -29,6 +29,14 @@ bool forceAvailable = false;
 bool modeAvailable = false;
 bool interiorAvailable = false;
 
+// The two numbers FORCE_FIRST_PERSON_VIEW takes. Nothing explains them, so they
+// are walked in game with the camera position logged either side: a number that
+// moves the camera is the seat adjustment, a number that does nothing is dead.
+float probeA = 0.0f;
+float probeB = 0.0f;
+bool probePending = false;
+unsigned long long probeChangedAt = 0;
+
 bool modeIsFirstPerson() {
     return modeAvailable && CAM::VI_IS_FIRST_PERSON_VIEW_MODE() != 0;
 }
@@ -42,7 +50,7 @@ void applySet(bool on) {
 // a zero cannot be a bad height on its own.
 void applyForce(bool on) {
     if (forceAvailable)
-        _UNNAMED::VI_FORCE_FIRST_PERSON_VIEW(on ? TRUE : FALSE, 0.0f, 0.0f);
+        _UNNAMED::VI_FORCE_FIRST_PERSON_VIEW(on ? TRUE : FALSE, probeA, probeB);
 }
 
 bool interiorRendering() {
@@ -69,6 +77,32 @@ void logState(const char* what) {
 
 namespace drivingoverhaul {
 
+bool fpsCamOn() {
+    return state != drivingoverhaul::kFpsOff;
+}
+
+void nudgeFpsParam(int index, float delta) {
+    if (index == 0)
+        probeA += delta;
+    else
+        probeB += delta;
+    // A whole-metre view change is not what this is for; keep the walk small so
+    // an effect stays visible against the game's own smoothing.
+    if (probeA > 2.0f)
+        probeA = 2.0f;
+    if (probeA < -2.0f)
+        probeA = -2.0f;
+    if (probeB > 2.0f)
+        probeB = 2.0f;
+    if (probeB < -2.0f)
+        probeB = -2.0f;
+    probePending = true;
+}
+
+void fpsParamText(char* out, int capacity) {
+    std::snprintf(out, capacity, "a=%.2f b=%.2f", probeA, probeB);
+}
+
 void updateFpsCam(bool seated) {
     if (!availabilityLogged) {
         availabilityLogged = true;
@@ -86,6 +120,17 @@ void updateFpsCam(bool seated) {
     }
 
     const bool request = g_fpsCamRequest.exchange(false, std::memory_order_relaxed);
+    if (probePending && state != kFpsOff) {
+        probePending = false;
+        char numbers[48];
+        fpsParamText(numbers, sizeof(numbers));
+        logState("before the numbers");
+        applyForce(true);
+        char what[96];
+        std::snprintf(what, sizeof(what), "after the numbers %s", numbers);
+        logState(what);
+        return;
+    }
     const unsigned long long now = GetTickCount64();
 
     if (request && !seated) {
@@ -104,10 +149,12 @@ void updateFpsCam(bool seated) {
         fpsProbeStep(state, request, modeIsFirstPerson(), elapsed);
 
     if (step.callSetOn) {
+        logState("before the plain switch");
         applySet(true);
         logState("asked for the plain switch");
     }
     if (step.callForceOn) {
+        logState("before the forced call");
         applyForce(true);
         logState("asked for the forced call");
     }
