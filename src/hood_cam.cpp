@@ -42,6 +42,57 @@ void setGameFirstPerson(bool on) {
     gameFirstPersonSet = on;
 }
 
+// A head that leans into the lens when the car brakes is the last of the seat
+// view's problems: the game's first-person mode hides the head at rest, but the
+// braking animation brings it forward. Scaling that one bone to the smallest
+// scale ViceHook allows keeps the hands and shrinks the head out of the way.
+//
+// Which bone is the head is not published for this build, so each candidate is
+// logged with the index the game answers, and the first one that answers is the
+// one scaled. One drive names it; after that only the winner is tried.
+const char* const kHeadBoneNames[] = {"head", "SKEL_Head", "head_000_r",
+                                      "B_head", "HEAD"};
+constexpr int kHeadBoneNameCount =
+    static_cast<int>(sizeof(kHeadBoneNames) / sizeof(kHeadBoneNames[0]));
+int headBoneTag = -1;
+Entity headBonePed{};
+
+void hideHead(Entity ped, bool hide) {
+    if (hide) {
+        ped = PLAYER::PLAYER_PED_ID();
+        if (!ped.valid())
+            return;
+        char message[160];
+        for (int i = 0; i < kHeadBoneNameCount; ++i) {
+            const int bone = PED::GET_PED_BONE_INDEX(
+                ped, static_cast<int>(drivingoverhaul::joaat(kHeadBoneNames[i])));
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: seat camera: bone %s -> %d",
+                          kHeadBoneNames[i], bone);
+            logLine(message);
+            if (bone <= 0 || headBoneTag > 0)
+                continue;
+            const BOOL scaled = pedBoneTransformSet(ped, bone, 0.0f, 0.0f, 0.0f,
+                                                    0.1f, 0.1f, 0.1f);
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: seat camera: scaled bone %s (%d) to "
+                          "0.1 -> %s",
+                          kHeadBoneNames[i], bone, scaled ? "done" : "refused");
+            logLine(message);
+            if (scaled) {
+                headBoneTag = bone;
+                headBonePed = ped;
+            }
+        }
+        return;
+    }
+    if (headBoneTag > 0) {
+        pedBoneTransformClear(headBonePed, headBoneTag);
+        headBoneTag = -1;
+        headBonePed = Entity{};
+    }
+}
+
 // Which camera this is: the bonnet view or the seat view. Both are the same
 // script camera; only where it sits differs.
 static drivingoverhaul::CameraKind g_hoodCamKind =
@@ -76,6 +127,7 @@ void stopHoodCam() {
     // for.
     if (gameFirstPersonSet)
         setGameFirstPerson(false);
+    hideHead(Entity{}, false);
     g_hoodCamBike = false;
     g_hoodCamModel = 0;
     g_hoodCamKind = drivingoverhaul::kCameraHood;
@@ -364,6 +416,7 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         // because "the view is blocked by my own head" and "the game is in its
         // first-person mode" have to be tellable apart in the log.
         setGameFirstPerson(true);
+        hideHead(PLAYER::PLAYER_PED_ID(), true);
         logLine(gameFirstPersonSet
                     ? "Driving Overhaul: seat camera: the game is in its own "
                       "first-person mode, so the head is hidden"
