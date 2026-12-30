@@ -167,7 +167,35 @@ int main() {
     CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount), CameraOffsets{}));
     CHECK(!clearCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount)));
 
-    // ---- Anchoring on the driver ---------------------------------------------
+    // ---- Saving a kind's name ------------------------------------------------
+    // The writer used to name only two kinds, so the interior view was saved as
+    // "seat" and overwrote the seat placement on every unload. Name and parser
+    // must agree for all three, or the file cannot be read back as it was written.
+    {
+        const CameraKind kinds[] = {kCameraHood, kCameraSeat, kCameraInterior};
+        bool seen[3] = {false, false, false};
+        for (CameraKind kind : kinds) {
+            const char* name = cameraKindName(kind);
+            CHECK(name != nullptr && name[0] != '\0');
+            CHECK(!seen[kind]);
+            seen[kind] = true;
+
+            char key[64];
+            std::snprintf(key, sizeof(key), "cam_%s_0x%08X", name, 0x1234u);
+            CameraKind parsedKind = kCameraHood;
+            std::uint32_t parsedModel = 0;
+            CHECK(parseCameraKey(key, parsedKind, parsedModel));
+            CHECK(parsedKind == kind);
+            CHECK(parsedModel == 0x1234u);
+        }
+        // Every kind has its own name: two kinds sharing one is the bug above.
+        CHECK(std::strcmp(cameraKindName(kCameraSeat), "seat") == 0);
+        CHECK(std::strcmp(cameraKindName(kCameraInterior), "interior") == 0);
+        CHECK(std::strcmp(cameraKindName(kCameraHood),
+                          cameraKindName(kCameraInterior)) != 0);
+    }
+
+    // ---- Anchoring on the driver ---------------------------------------------
     // The seat view is the driver's head plus a nudge, not a fixed placement: a
     // right-hand-drive car or a truck's high cab then starts at its own seat.
     {

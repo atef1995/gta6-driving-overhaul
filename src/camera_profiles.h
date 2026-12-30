@@ -99,6 +99,21 @@ inline int formatCameraOffsets(char* out, int capacity, CameraOffsets value) {
                          "%.3f,%.3f,%.3f", value.forward, value.side, value.up);
 }
 
+// The name a kind is saved under. The parser below reads the same three, so the two
+// cannot drift apart - they did once, and the interior view was written as "seat",
+// which overwrote the seat placement every time the plugin unloaded.
+inline const char* cameraKindName(CameraKind kind) {
+    switch (kind) {
+    case kCameraSeat:
+        return "seat";
+    case kCameraInterior:
+        return "interior";
+    case kCameraHood:
+    default:
+        return "hood";
+    }
+}
+
 // "cam_hood_0x1A2B3C4D" -> kind and model. False for any other key, including a
 // key whose model part is not a number, so a typo in the ini is ignored rather
 // than stored under model 0.

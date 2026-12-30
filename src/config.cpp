@@ -463,7 +463,8 @@ std::string cameraProfileLines() {
             drivingoverhaul::formatCameraOffsets(numbers, sizeof(numbers),
                                                  profile.offsets[kind]);
             std::snprintf(line, sizeof(line), "cam_%s_0x%08X=%s\n",
-                          kind == drivingoverhaul::kCameraHood ? "hood" : "seat",
+                          drivingoverhaul::cameraKindName(
+                              static_cast<drivingoverhaul::CameraKind>(kind)),
                           profile.model, numbers);
             lines += line;
         }
