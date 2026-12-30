@@ -35,6 +35,11 @@ inline constexpr float kCameraSideLimit = 3.0f;
 inline constexpr float kCameraUpLow = -1.0f;
 inline constexpr float kCameraUpHigh = 3.0f;
 
+// The seat view cannot go behind the seat's back: the player's chest is there and
+// the lens would sit inside it, which no bone scaling fixes without also shrinking
+// the arms. So a seat placement has a forward floor, and moving back stops at it.
+inline constexpr float kSeatForwardMin = 0.0f;
+
 inline CameraOffsets clampCameraOffsets(CameraOffsets value) {
     if (!(value.forward > -kCameraForwardLimit))
         value.forward = -kCameraForwardLimit;
@@ -115,6 +120,15 @@ inline bool parseCameraKey(const char* key, CameraKind& kind,
     return true;
 }
 
+// The same clamp, with the one rule that belongs to a single view: the seat camera
+// stops where the seat's back is.
+inline CameraOffsets clampCameraOffsets(CameraKind kind, CameraOffsets value) {
+    value = clampCameraOffsets(value);
+    if (kind == kCameraSeat && value.forward < kSeatForwardMin)
+        value.forward = kSeatForwardMin;
+    return value;
+}
+
 // One model's saved placements. A camera the driver never moved keeps
 // hasX = false, so the default stays in charge and a fresh install writes
 // nothing at all.
@@ -169,10 +183,11 @@ inline CameraOffsets cameraOffsetsFor(const CameraBook& book,
                                       std::uint32_t model, CameraKind kind,
                                       CameraOffsets fallback) {
     const CameraProfile* profile = cameraProfile(book, model);
-    if (profile == nullptr || kind < 0 || kind >= kCameraKindCount ||
-        !profile->has[kind])
+    if (kind < 0 || kind >= kCameraKindCount)
         return clampCameraOffsets(fallback);
-    return clampCameraOffsets(profile->offsets[kind]);
+    if (profile == nullptr || !profile->has[kind])
+        return clampCameraOffsets(kind, fallback);
+    return clampCameraOffsets(kind, profile->offsets[kind]);
 }
 
 // Stores a placement and reports whether it was the same one already, so the
@@ -184,7 +199,7 @@ inline bool setCameraOffsets(CameraBook& book, std::uint32_t model,
     CameraProfile* profile = cameraProfile(book, model);
     if (profile == nullptr)
         return true;
-    const CameraOffsets clamped = clampCameraOffsets(offsets);
+    const CameraOffsets clamped = clampCameraOffsets(kind, offsets);
     if (profile->has[kind]) {
         const CameraOffsets& had = profile->offsets[kind];
         if (had.forward == clamped.forward && had.side == clamped.side &&

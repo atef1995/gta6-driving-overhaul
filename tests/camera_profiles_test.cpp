@@ -118,6 +118,18 @@ int main() {
     CHECK(clampedSeat.side == kCameraSideLimit);
     CHECK(clampedSeat.up == kCameraUpHigh);
 
+    // The seat view stops at the seat's back: a placement that would sit inside
+    // the player's chest is pulled forward to the floor instead, on the way in
+    // and on the way out, so a hand-edited ini cannot do it either.
+    CHECK(!setCameraOffsets(book, 0x300u, kCameraSeat, CameraOffsets{-0.80f, 0.0f, 0.9f}));
+    CHECK(cameraOffsetsFor(book, 0x300u, kCameraSeat, kSeatDefaults).forward ==
+          kSeatForwardMin);
+    CHECK(cameraOffsetsFor(book, 0x300u, kCameraSeat, CameraOffsets{-1.0f, 0.0f, 1.0f})
+              .forward == kSeatForwardMin);
+    // The bonnet view has no such floor: its offsets are in front of the car.
+    CHECK(!setCameraOffsets(book, 0x300u, kCameraHood, CameraOffsets{-0.80f, 0.0f, 0.5f}));
+    CHECK(cameraOffsetsFor(book, 0x300u, kCameraHood, kHoodDefaults).forward < -0.79f);
+
     // Forgetting one camera leaves the other, and forgetting nothing reports it.
     CHECK(clearCameraOffsets(book, 0x100u, kCameraSeat));
     CHECK(!clearCameraOffsets(book, 0x100u, kCameraSeat));
