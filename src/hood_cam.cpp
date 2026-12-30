@@ -52,7 +52,10 @@ void setGameFirstPerson(bool on) {
 // takes the TAG and refuses anything else: handing it the index 218 gets
 // "the ped has no such bone". So the tag is found by asking GET_PED_BONE_INDEX
 // for each candidate tag and keeping the one that answers the head's index.
-constexpr int kHeadCandidateTags[] = {31086, 12844, 39317, 23553, 57597, 21030};
+// The head's tag on this build, found by asking the game which tag answers the
+// index "SKEL_Head" gives (218): every GTA-era tag answered -1 and 21030 answered
+// 218. One tag only, so the log says one line per activation instead of seven.
+constexpr int kHeadCandidateTags[] = {21030};
 constexpr int kHeadCandidateTagCount =
     static_cast<int>(sizeof(kHeadCandidateTags) /
                      sizeof(kHeadCandidateTags[0]));
