@@ -29,6 +29,10 @@ static bool g_hoodCamBike = false;
 static std::uint32_t g_hoodCamModel = 0;
 // The current body's length, for the first-person look-back's rear window.
 static float g_hoodCamBodyLength = 4.4f;
+// What the camera is bolted to. Decided once at activation: a plane's outside
+// view is a nose, a boat's a bow, and neither has a bonnet bone to find.
+static drivingoverhaul::VehicleKind g_vehicleKind =
+    drivingoverhaul::kVehicleKindCar;
 
 // The game's own first-person flag. It is what hides the player's head and what
 // draws the hands on the wheel: a script camera placed in the seat sits in front
@@ -364,12 +368,38 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         // rear window, not pivoting in the seat: the eye moves to the glass and
         // the half turn in hoodCamRotation does the rest.
         const drivingoverhaul::CameraOffsets view =
-            rear ? drivingoverhaul::rearWindowPlacement(placement,
-                                                        g_hoodCamBodyLength)
-                 : placement;
+            rear && drivingoverhaul::lookBackMovesEye(g_vehicleKind)
+                ? drivingoverhaul::rearWindowPlacement(placement,
+                                                       g_hoodCamBodyLength)
+                : placement;
         const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
         const drivingoverhaul::CameraOffsets riding =
             drivingoverhaul::followBody(view, rotation.x, rotation.y);
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+        return Vector3{
+            centre.x + forward.x * riding.forward + right.x * riding.side,
+            centre.y + forward.y * riding.forward + right.y * riding.side,
+            centre.z + riding.up};
+    }
+
+    // A plane, a helicopter and a boat have no bonnet or boot bone, so the mount
+    // is "ahead of the driver's own seat": the nose or the bow, lower than the eye
+    // and on the centreline. The seat placement is used as the anchor because it
+    // is the one point every one of them has.
+    if (g_vehicleKind == drivingoverhaul::kVehicleKindPlane ||
+        g_vehicleKind == drivingoverhaul::kVehicleKindHeli ||
+        g_vehicleKind == drivingoverhaul::kVehicleKindBoat) {
+        const drivingoverhaul::CameraOffsets eye =
+            drivingoverhaul::cameraOffsetsFor(
+                g_cameraBook, g_hoodCamModel,
+                drivingoverhaul::kCameraSeat,
+                drivingoverhaul::kSeatDefaults);
+        const drivingoverhaul::CameraOffsets mount =
+            drivingoverhaul::noseMountPlacement(eye, g_vehicleKind,
+                                                g_hoodCamBodyLength);
+        const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
+        const drivingoverhaul::CameraOffsets riding =
+            drivingoverhaul::followBody(mount, rotation.x, rotation.y);
         const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         return Vector3{
             centre.x + forward.x * riding.forward + right.x * riding.side,
@@ -496,19 +526,34 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     // model's saved seat placement, which is the one thing every model shares.
     // A hood view keeps the bone hunt, the bike table and the probe.
     g_hoodCamModel = ENTITY::GET_ENTITY_MODEL(vehicle);
-    // The look-back's rear-window distance is a share of this body's length, so
-    // measure it once here rather than every frame the stick is held.
+    // What this is: a car or bike have bone tables, a plane, helicopter or boat
+    // have neither and are placed from the driver's seat instead.
+    g_vehicleKind = drivingoverhaul::vehicleKindFrom(
+        VEHICLE::IS_THIS_MODEL_A_BOAT(g_hoodCamModel) != 0,
+        VEHICLE::IS_THIS_MODEL_A_PLANE(g_hoodCamModel) != 0,
+        VEHICLE::IS_THIS_MODEL_A_HELI(g_hoodCamModel) != 0,
+        static_cast<int>(VEHICLE::GET_VEHICLE_CLASS(vehicle)));
+
+    // The look-back and the nose mount are both shares of this body's length,
+    // so measure it once here rather than every frame the stick is held.
+    g_hoodCamBodyLength = measureBodyLength(vehicle);
+    {
+        char body[160];
+        std::snprintf(body, sizeof(body),
+                      "Driving Overhaul: %s (body %.1f m): %s",
+                      drivingoverhaul::vehicleKindName(g_vehicleKind),
+                      g_hoodCamBodyLength,
+                      g_vehicleKind == drivingoverhaul::kVehicleKindCar ||
+                              g_vehicleKind == drivingoverhaul::kVehicleKindBike
+                          ? "bone mounts"
+                          : "outside view on the nose");
+        logLine(body);
+    }
     if (kind != kCameraHood) {
-        g_hoodCamBodyLength = measureBodyLength(vehicle);
-        char look[128];
-        std::snprintf(look, sizeof(look),
-                      "Driving Overhaul: look-back rides the rear window "
-                      "(body %.1f m)",
-                      g_hoodCamBodyLength);
-        logLine(look);
     }
     if (kind == kCameraHood) {
-        g_hoodCamBike = twoWheelerSkeleton(vehicle);
+        g_hoodCamBike = g_vehicleKind == drivingoverhaul::kVehicleKindBike &&
+                        twoWheelerSkeleton(vehicle);
         logHoodBoneProbe(vehicle);
     } else {
         g_hoodCamBike = false;

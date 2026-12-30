@@ -167,7 +167,58 @@ int main() {
     CHECK(setCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount), CameraOffsets{}));
     CHECK(!clearCameraOffsets(book, 0x100u, static_cast<CameraKind>(kCameraKindCount)));
 
-    // ---- The first-person look-back -----------------------------------------
+    // ---- What the camera is bolted to --------------------------------------
+    // A car and a bike have bone tables; a plane, helicopter and boat do not, so
+    // the class decides which mount the outside view uses.
+    {
+        CHECK(vehicleKindFrom(true, false, false, 0) == kVehicleKindBoat);
+        CHECK(vehicleKindFrom(false, true, false, 0) == kVehicleKindPlane);
+        CHECK(vehicleKindFrom(false, false, true, 0) == kVehicleKindHeli);
+        CHECK(vehicleKindFrom(false, false, false, 8) == kVehicleKindBike);
+        CHECK(vehicleKindFrom(false, false, false, 13) == kVehicleKindBike);
+        CHECK(vehicleKindFrom(false, false, false, 6) == kVehicleKindCar);
+        // A model the game marks as a boat wins over its class: classes do not
+        // separate these reliably on this build.
+        CHECK(vehicleKindFrom(true, false, false, 6) == kVehicleKindBoat);
+
+        CHECK(std::strcmp(vehicleKindName(kVehicleKindBoat), "boat") == 0);
+        CHECK(std::strcmp(vehicleKindName(kVehicleKindPlane), "plane") == 0);
+        CHECK(std::strcmp(vehicleKindName(kVehicleKindHeli), "helicopter") ==
+              0);
+        CHECK(std::strcmp(vehicleKindName(kVehicleKindBike), "bike") == 0);
+        CHECK(std::strcmp(vehicleKindName(kVehicleKindCar), "car") == 0);
+    }
+
+    // ---- The outside view on a plane or a boat ------------------------------
+    // Ahead of the driver's seat, on the centreline, lower than the eye - and the
+    // reach is capped, because a plane's longest side is its wingspan.
+    {
+        const CameraOffsets eye = CameraOffsets{0.30f, -0.35f, 1.00f};
+        const CameraOffsets plane =
+            noseMountPlacement(eye, kVehicleKindPlane, 12.0f);
+        CHECK(plane.forward > 2.79f && plane.forward < 2.81f);  // capped at 2.5
+        CHECK(plane.side == 0.0f);
+        CHECK(plane.up > 0.649f && plane.up < 0.651f);
+
+        // A boat's hull is its length, so the bow mount may reach further.
+        const CameraOffsets boat =
+            noseMountPlacement(eye, kVehicleKindBoat, 11.0f);
+        CHECK(boat.forward > 3.37f && boat.forward < 3.39f);
+
+        // Even a tiny model gets a mount in front of the seat, not on it.
+        CHECK(noseReachFor(kVehicleKindPlane, 1.0f) >= kNoseReachMin);
+        CHECK(noseReachFor(kVehicleKindPlane, 100.0f) <= kNoseReachCapPlane);
+        CHECK(noseReachFor(kVehicleKindBoat, 100.0f) <= kNoseReachCapBoat);
+
+        // Looking back only moves the eye where there is something behind the seat
+        // to look through: a rear window, or a boat's aft deck.
+        CHECK(lookBackMovesEye(kVehicleKindCar));
+        CHECK(lookBackMovesEye(kVehicleKindBoat));
+        CHECK(!lookBackMovesEye(kVehicleKindPlane));
+        CHECK(!lookBackMovesEye(kVehicleKindHeli));
+    }
+
+    // ---- The first-person look-back -----------------------------------------
     // Behind the rear window, not over the driver's shoulder: a share of the body's
     // length back, on the centreline, just above the eye. The seat clamp must not
     // apply here - it floors forward at 0, which would put the eye back in the seat.

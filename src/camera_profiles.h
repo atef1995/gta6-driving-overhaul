@@ -229,6 +229,100 @@ inline constexpr float kRearWindowShare = 0.30f;
 inline constexpr float kRearWindowSideShare = 0.33f;
 inline constexpr float kRearWindowRise = 0.04f;
 
+// What the camera is bolted to. A car and a bike have bone tables; a plane, a
+// helicopter and a boat have neither, so they get a mount derived from the
+// driver's own seat instead of a name lookup that can only miss.
+enum VehicleKind {
+    kVehicleKindCar = 0,
+    kVehicleKindBike = 1,
+    kVehicleKindBoat = 2,
+    kVehicleKindPlane = 3,
+    kVehicleKindHeli = 4
+};
+
+// CLASS is the game's own vehicle class (8 motorcycles, 13 cycles); the model
+// flags are the ones a class cannot tell apart, since a boat and a plane can both
+// be in a catch-all class on this build.
+inline VehicleKind vehicleKindFrom(bool isBoat, bool isPlane, bool isHeli,
+                                   int gameClass) {
+    if (isBoat)
+        return kVehicleKindBoat;
+    if (isPlane)
+        return kVehicleKindPlane;
+    if (isHeli)
+        return kVehicleKindHeli;
+    if (gameClass == 8 || gameClass == 13)
+        return kVehicleKindBike;
+    return kVehicleKindCar;
+}
+
+// A name for the log line, so a placement on a boat can be told from one on a
+// plane without guessing from the offsets.
+inline const char* vehicleKindName(VehicleKind kind) {
+    switch (kind) {
+    case kVehicleKindBike:
+        return "bike";
+    case kVehicleKindBoat:
+        return "boat";
+    case kVehicleKindPlane:
+        return "plane";
+    case kVehicleKindHeli:
+        return "helicopter";
+    case kVehicleKindCar:
+    default:
+        return "car";
+    }
+}
+
+// How far ahead of the seat the outside view reaches, and how low it sits: enough
+// of a plane's nose or a boat's bow to look like a mount, not enough to float off
+// the model. A body's longest side is the hull for a boat and the wingspan for a
+// plane, so the cap matters more there than the share.
+inline constexpr float kNoseReachShare = 0.28f;
+inline constexpr float kNoseReachMin = 1.0f;
+inline constexpr float kNoseReachCapBoat = 6.0f;
+inline constexpr float kNoseReachCapPlane = 2.5f;
+
+inline float noseReachFor(VehicleKind kind, float bodyLength) {
+    const float cap =
+        kind == kVehicleKindBoat ? kNoseReachCapBoat : kNoseReachCapPlane;
+    const float reach = bodyLength * kNoseReachShare;
+    if (reach < kNoseReachMin)
+        return kNoseReachMin;
+    return reach > cap ? cap : reach;
+}
+
+// The outside view for something with no bonnet: ahead of the driver, on the
+// centreline, lower than the eye - the nose of a plane, the bow of a boat.
+// A bow sits further from the helm than any car's bonnet does from its driver,
+// and the generic +-3 m clamp is there to refuse hand-typed nonsense in a
+// saved placement. This mount is derived, so it gets its own, wider limits.
+inline constexpr float kNoseMountForwardMax = 8.0f;
+inline constexpr float kNoseMountUpLow = -1.0f;
+inline constexpr float kNoseMountUpHigh = 4.0f;
+
+inline CameraOffsets noseMountPlacement(CameraOffsets eye, VehicleKind kind,
+                                        float bodyLength) {
+    CameraOffsets value = eye;
+    value.forward = eye.forward + noseReachFor(kind, bodyLength);
+    value.side = 0.0f;
+    value.up = eye.up * 0.65f;
+    if (value.forward > kNoseMountForwardMax)
+        value.forward = kNoseMountForwardMax;
+    if (value.up < kNoseMountUpLow)
+        value.up = kNoseMountUpLow;
+    if (value.up > kNoseMountUpHigh)
+        value.up = kNoseMountUpHigh;
+    return value;
+}
+
+// Looking back means different things by kind: through a car's rear window, along
+// a boat's aft deck, and from a plane or helicopter - where there is no glass
+// behind the seat - the eye stays where it is and only the aim turns.
+inline bool lookBackMovesEye(VehicleKind kind) {
+    return kind == kVehicleKindCar || kind == kVehicleKindBoat;
+}
+
 inline CameraOffsets rearWindowPlacement(CameraOffsets eye, float bodyLength) {
     CameraOffsets value = eye;
     value.forward = -bodyLength * kRearWindowShare;
