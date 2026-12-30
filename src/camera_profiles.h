@@ -34,10 +34,10 @@ struct CameraOffsets {
 // the middle, a metre up.
 inline constexpr CameraOffsets kHoodDefaults{0.05f, 0.00f, 0.15f};
 inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
-// Middle of the cabin, just under eye height: a dashcam tucked under the rear-view
-// mirror rather than a GoPro on the console. Higher on purpose - from console
-// height the view was mostly dashboard.
-inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.75f};
+// Middle of the cabin at head height - the same eye line as the seat view, a
+// shoulder's width across and a little further back. Lower placements put most of
+// the frame on the dashboard.
+inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.95f};
 
 // A placement beyond this is not inside any car, so the value is a typo rather
 // than an intent; the seat anchor in particular must never leave the bodywork.
@@ -205,9 +205,9 @@ inline CameraOffsets anchorPlacement(CameraKind kind, CameraAnchor anchor) {
     } else if (kind == kCameraInterior) {
         value.forward -= 0.10f;
         value.side = 0.0f;
-        // A quarter below the head, where a dashcam sits under the mirror:
-        // the console height this used to use (0.45) was mostly dashboard.
-        value.up -= 0.25f;
+        // Head level, a hair below the seat view's eye: the interior camera is
+        // the same eye line, moved to the middle of the cabin.
+        value.up -= 0.05f;
     }
     return clampCameraOffsets(kind, value);
 }

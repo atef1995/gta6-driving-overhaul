@@ -233,7 +233,7 @@ int main() {
         CHECK(interior.forward > 0.199f && interior.forward < 0.201f);
         // Under the rear-view mirror, not on the console: the interior view was
         // raised after driving it, and the default has to match the anchor.
-        CHECK(interior.up > 0.749f && interior.up < 0.751f);
+        CHECK(interior.up > 0.949f && interior.up < 0.951f);
         CHECK(std::fabs(kInteriorDefaults.up - interior.up) < 0.001f);
 
         // The seat's forward floor still applies to an anchor behind the centre.
