@@ -18,6 +18,10 @@ bool startHoodCam(Entity vehicle, CameraKind kind);
 
 // Which view the live camera shows. Only meaningful while one is on.
 CameraKind hoodCamKind();
+// Counts camera starts and stops. Starting one waits 400 ms for the game to
+// prove the camera renders, so the frame that carries the switch is not a
+// frame's worth of work and must not land in the cost readout.
+unsigned long long hoodCamSwitches();
 
 // The game's own first-person switch, exposed so F6 can give the player back a
 // normal view when something left it on. Script thread only.
@@ -48,9 +52,5 @@ extern std::atomic<bool> g_hoodCamRequest;
 extern std::atomic<bool> g_seatCamRequest;
 // The GoPro-inside-the-car view has its own key too.
 extern std::atomic<bool> g_interiorCamRequest;
-// Counts camera starts and stops. Starting one waits 400 ms for the game to
-// prove the camera renders, so the frame that carries the switch is not a
-// frame's worth of work and must not land in the cost readout.
-unsigned long long hoodCamSwitches();
 // Set while the script camera is rendering; the log records it per row.
 extern int g_hoodCam;
