@@ -14,17 +14,6 @@ target = 0.32 + (0.85 - 0.32) * throttle
 At 80% throttle that is about 74% of the tachometer. Coasting, reverse,
 downshifts and full throttle keep stock behaviour.
 
-## Screenshots
-
-The seat camera at the driver's eye line, with the dial drawing because the
-cabin is really being rendered:
-
-![The seat camera in a car](screenshots/driving-overhaul-listing-1920x1080.png)
-
-`screenshots/` also holds the uncropped frame with the HUD - the shot to use when
-the dial is the point - and 4:3 and 1:1 crops of the same car for a store
-listing or a square tile.
-
 ## Requirements
 
 - GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp
@@ -51,7 +40,8 @@ set).
 The picture styles read their artwork from that same folder. The release archive
 ships it, so copy these beside the `.asi` too: `dial_m5.png` (M5 dial),
 `dial_cluster.png` (BMW M5 cluster), `dial_tacho.png` (M5 twin's tacho),
-`dial_amg.png` (AMG dial), `dial_amg2.png` (AMG cluster), `engine_light.png` (the
+`dial_amg.png` (AMG dial), `dial_amg2.png` (AMG cluster), `dial_audi.png` (Audi
+dial), `engine_light.png` (the
 lit check-engine icon), `engine_light_off.png` (the same icon unlit, which the
 printed clusters show while the engine is healthy) and `handbrake_light.png` (the
 (P) brake lamp). A missing dial file logs one line and leaves that style blank; a
