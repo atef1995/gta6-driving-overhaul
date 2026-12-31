@@ -105,6 +105,11 @@ extern std::atomic<int> g_hudKey;
 extern std::atomic<float> g_hoodOffsetForward;
 extern std::atomic<float> g_hoodOffsetSide;
 extern std::atomic<float> g_hoodOffsetUp;
+// What this plugin's own code costs per frame, measured around the script tick
+// and published every two seconds: the dev overlay prints it, so nothing has to
+// be typed into the console while driving.
+extern std::atomic<float> g_pluginMsAvg;
+extern std::atomic<float> g_pluginMsWorst;
 // Saved camera placements, one entry per vehicle model, kept in the ini as
 // cam_hood_<model> and cam_seat_<model>. The global hood_offset_* settings are
 // what a model nobody has tuned uses.

@@ -199,6 +199,8 @@ drivingoverhaul::CameraBook g_cameraBook;
 std::atomic<int> g_seatCamKey{VK_F8};
 std::atomic<int> g_interiorCamKey{VK_F5};
 std::atomic<int> g_viewModeKey{VK_F6};
+std::atomic<float> g_pluginMsAvg{0.0f};
+std::atomic<float> g_pluginMsWorst{0.0f};
 std::atomic<float> g_hoodOffsetForward{0.05f};
 
 std::atomic<float> g_hoodOffsetSide{0.0f};

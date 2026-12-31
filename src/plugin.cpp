@@ -595,7 +595,19 @@ bool applyBrakeHandling(Entity vehicle, bool braking, float strength,
 void scriptMain() {
     uint64_t noGameBaseSince = 0;
     bool loggedBridge = false;
+    // The plugin's own cost per frame, measured with the high-resolution counter
+    // because a tenth of a millisecond matters here and GetTickCount64 is coarser
+    // than that. Published every two seconds for the dev overlay.
+    LARGE_INTEGER clockFrequency = {};
+    QueryPerformanceFrequency(&clockFrequency);
+    LARGE_INTEGER tickStart = {};
+    float windowSumMs = 0.0f;
+    float windowWorstMs = 0.0f;
+    int windowFrames = 0;
+    uint64_t windowSince = 0;
+
     for (;;) {
+        QueryPerformanceCounter(&tickStart);
         static uint64_t lastFrameMs = 0;
         const uint64_t frameNow = GetTickCount64();
         const float dtSec =
@@ -1660,6 +1672,34 @@ void scriptMain() {
         if (!hideHud)
             drawHud();
         drawDevHud();
+
+        {
+            LARGE_INTEGER tickEnd = {};
+            QueryPerformanceCounter(&tickEnd);
+            if (clockFrequency.QuadPart > 0) {
+                const float ms = static_cast<float>(
+                                     (tickEnd.QuadPart - tickStart.QuadPart) *
+                                     1000) /
+                                 static_cast<float>(clockFrequency.QuadPart);
+                windowSumMs += ms;
+                if (ms > windowWorstMs)
+                    windowWorstMs = ms;
+                ++windowFrames;
+                const uint64_t now = GetTickCount64();
+                if (windowSince == 0)
+                    windowSince = now;
+                if (now - windowSince >= 2000 && windowFrames > 0) {
+                    g_pluginMsAvg.store(windowSumMs / static_cast<float>(windowFrames),
+                                        std::memory_order_relaxed);
+                    g_pluginMsWorst.store(windowWorstMs,
+                                          std::memory_order_relaxed);
+                    windowSumMs = 0.0f;
+                    windowWorstMs = 0.0f;
+                    windowFrames = 0;
+                    windowSince = now;
+                }
+            }
+        }
 
         WAIT(0);
     }

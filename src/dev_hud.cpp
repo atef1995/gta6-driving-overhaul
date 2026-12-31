@@ -41,6 +41,16 @@ void drawDevHud() {
     drawText(line, 0.032f, 0.050f, 0.012f, 0xFFFFFFFF, 0);
     drawText("U/J fwd/back  H/K left/right  I/N up/down", 0.032f, 0.070f,
              0.011f, 0x93A1B2FF, 0);
+    // The plugin's own cost, averaged over the last two seconds, with the worst
+    // single frame in that window beside it: the same two numbers the console's
+    // perf prints, without typing anything while driving.
+    std::snprintf(line, sizeof(line), "plugin %.2f ms  worst %.2f",
+                  g_pluginMsAvg.load(std::memory_order_relaxed),
+                  g_pluginMsWorst.load(std::memory_order_relaxed));
+    drawText(line, 0.032f, 0.086f, 0.011f,
+             g_pluginMsWorst.load(std::memory_order_relaxed) > 5.0f ? 0xFF6B6BFF
+                                                                    : 0x9BE8B0FF,
+             0);
 
     const int style = g_hudStyle.load(std::memory_order_relaxed);
     int target = g_lampEditTarget.load(std::memory_order_relaxed);
