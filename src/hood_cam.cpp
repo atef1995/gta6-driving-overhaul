@@ -16,6 +16,7 @@
 std::atomic<bool> g_hoodCamRequest{false};
 std::atomic<bool> g_seatCamRequest{false};
 std::atomic<bool> g_interiorCamRequest{false};
+static unsigned long long g_hoodCamSwitches = 0;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
 // Mount table in use: set when the camera starts on a two-wheeler.
@@ -144,6 +145,7 @@ static unsigned long long panLastMs = 0;
 namespace drivingoverhaul {
 
 void stopHoodCam() {
+    ++g_hoodCamSwitches;
     // The game's first-person mode is ours to give back: leaving it on after an
     // inside camera ends would hand the player a first-person car they did not
     // ask for.
@@ -438,6 +440,10 @@ CameraKind hoodCamKind() {
     return g_hoodCamKind;
 }
 
+unsigned long long hoodCamSwitches() {
+    return g_hoodCamSwitches;
+}
+
 void setGameFirstPersonMode(bool on) {
     setGameFirstPerson(on);
 }
@@ -521,6 +527,7 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         return false;
 
     g_hoodCamKind = kind;
+    ++g_hoodCamSwitches;
 
     // The seat view has no bone to hang from: it is the vehicle centre plus the
     // model's saved seat placement, which is the one thing every model shares.

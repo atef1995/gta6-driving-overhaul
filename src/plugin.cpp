@@ -601,6 +601,7 @@ void scriptMain() {
     LARGE_INTEGER clockFrequency = {};
     QueryPerformanceFrequency(&clockFrequency);
     LARGE_INTEGER tickStart = {};
+    unsigned long long lastCameraSwitches = drivingoverhaul::hoodCamSwitches();
     float windowSumMs = 0.0f;
     float windowWorstMs = 0.0f;
     int windowFrames = 0;
@@ -1676,7 +1677,12 @@ void scriptMain() {
         {
             LARGE_INTEGER tickEnd = {};
             QueryPerformanceCounter(&tickEnd);
-            if (clockFrequency.QuadPart > 0) {
+            // A frame that started or stopped a camera spent its time in the
+            // game's 400 ms render check, not on this plugin's work.
+            const unsigned long long switches = drivingoverhaul::hoodCamSwitches();
+            const bool cameraFrame = switches != lastCameraSwitches;
+            lastCameraSwitches = switches;
+            if (clockFrequency.QuadPart > 0 && !cameraFrame) {
                 const float ms = static_cast<float>(
                                      (tickEnd.QuadPart - tickStart.QuadPart) *
                                      1000) /
