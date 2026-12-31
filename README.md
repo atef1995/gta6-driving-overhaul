@@ -14,6 +14,17 @@ target = 0.32 + (0.85 - 0.32) * throttle
 At 80% throttle that is about 74% of the tachometer. Coasting, reverse,
 downshifts and full throttle keep stock behaviour.
 
+## Screenshots
+
+The seat camera at the driver's eye line, with the dial drawing because the
+cabin is really being rendered:
+
+![The seat camera in a car](screenshots/driving-overhaul-listing-1920x1080.png)
+
+`screenshots/` also holds the uncropped frame with the HUD - the shot to use when
+the dial is the point - and 4:3 and 1:1 crops of the same car for a store
+listing or a square tile.
+
 ## Requirements
 
 - GTA VI Xbox Series build `1.0.2.1` (`game_scarlett_master.exe`, PE timestamp
