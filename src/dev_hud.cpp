@@ -27,7 +27,7 @@ void drawDevHud() {
         g_menuOpen.load(std::memory_order_relaxed))
         return;
 
-    drawRect(0.02f, 0.02f, 0.56f, 0.150f, 0x07080AFF);
+    drawRect(0.02f, 0.02f, 0.56f, 0.168f, 0x07080AFF);
     drawRect(0.02f, 0.02f, 0.56f, 0.003f, 0xE8C56AFF);
     drawText("DEV CAM + LAMPS", 0.032f, 0.030f, 0.014f, 0xE8C56AFF, 0);
 
@@ -47,7 +47,7 @@ void drawDevHud() {
     std::snprintf(line, sizeof(line), "plugin %.2f ms  worst %.2f",
                   g_pluginMsAvg.load(std::memory_order_relaxed),
                   g_pluginMsWorst.load(std::memory_order_relaxed));
-    drawText(line, 0.032f, 0.086f, 0.011f,
+    drawText(line, 0.032f, 0.148f, 0.011f,
              g_pluginMsWorst.load(std::memory_order_relaxed) > 5.0f ? 0xFF6B6BFF
                                                                     : 0x9BE8B0FF,
              0);
