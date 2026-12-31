@@ -44,9 +44,10 @@ void drawDevHud() {
     // The plugin's own cost, averaged over the last two seconds, with the worst
     // single frame in that window beside it: the same two numbers the console's
     // perf prints, without typing anything while driving.
-    std::snprintf(line, sizeof(line), "plugin %.2f ms  worst %.2f",
+    std::snprintf(line, sizeof(line), "plugin %.2f ms  worst %.2f  hud %.2f",
                   g_pluginMsAvg.load(std::memory_order_relaxed),
-                  g_pluginMsWorst.load(std::memory_order_relaxed));
+                  g_pluginMsWorst.load(std::memory_order_relaxed),
+                  g_pluginMsHud.load(std::memory_order_relaxed));
     drawText(line, 0.032f, 0.148f, 0.011f,
              g_pluginMsWorst.load(std::memory_order_relaxed) > 5.0f ? 0xFF6B6BFF
                                                                     : 0x9BE8B0FF,

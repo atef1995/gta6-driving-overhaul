@@ -110,6 +110,9 @@ extern std::atomic<float> g_hoodOffsetUp;
 // be typed into the console while driving.
 extern std::atomic<float> g_pluginMsAvg;
 extern std::atomic<float> g_pluginMsWorst;
+// The share of that which went on drawing the overlay, so "the HUD costs half of
+// it" is measurable instead of argued.
+extern std::atomic<float> g_pluginMsHud;
 // Saved camera placements, one entry per vehicle model, kept in the ini as
 // cam_hood_<model> and cam_seat_<model>. The global hood_offset_* settings are
 // what a model nobody has tuned uses.

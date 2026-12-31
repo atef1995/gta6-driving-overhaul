@@ -604,6 +604,7 @@ void scriptMain() {
     unsigned long long lastCameraSwitches = drivingoverhaul::hoodCamSwitches();
     float windowSumMs = 0.0f;
     float windowWorstMs = 0.0f;
+    float windowHudMs = 0.0f;
     int windowFrames = 0;
     uint64_t windowSince = 0;
 
@@ -1670,9 +1671,20 @@ void scriptMain() {
             blockGameKey(VK_OEM_PERIOD);
         }
 
+        LARGE_INTEGER hudStart = {};
+        QueryPerformanceCounter(&hudStart);
         if (!hideHud)
             drawHud();
         drawDevHud();
+        {
+            LARGE_INTEGER hudEnd = {};
+            QueryPerformanceCounter(&hudEnd);
+            if (clockFrequency.QuadPart > 0) {
+                windowHudMs += static_cast<float>(
+                                   (hudEnd.QuadPart - hudStart.QuadPart) * 1000) /
+                               static_cast<float>(clockFrequency.QuadPart);
+            }
+        }
 
         {
             LARGE_INTEGER tickEnd = {};
@@ -1699,8 +1711,11 @@ void scriptMain() {
                                         std::memory_order_relaxed);
                     g_pluginMsWorst.store(windowWorstMs,
                                           std::memory_order_relaxed);
+                    g_pluginMsHud.store(windowHudMs / static_cast<float>(windowFrames),
+                                        std::memory_order_relaxed);
                     windowSumMs = 0.0f;
                     windowWorstMs = 0.0f;
+                    windowHudMs = 0.0f;
                     windowFrames = 0;
                     windowSince = now;
                 }
