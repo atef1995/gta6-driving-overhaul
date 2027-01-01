@@ -646,10 +646,19 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         CAM::SET_CAM_ACTIVE(cam, TRUE);
         CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
 
-        // A bad camera hash returns a handle that never renders. Wait for a
-        // frame window, then reject it rather than leaving a black screen.
-        WAIT(400);
-        if (CAM::IS_CAM_RENDERING(cam)) {
+        // A bad camera hash returns a handle that never renders, so the camera is
+        // given a window and then rejected rather than left as a black screen.
+        // The window is walked in short steps, re-placing the camera each one:
+        // a single long wait leaves the view behind the car and then snaps it
+        // forward when the fibre resumes, which reads as a broken switch.
+        BOOL rendering = FALSE;
+        for (int step = 0; step < 8 && !rendering; ++step) {
+            CAM::SET_CAM_COORD(cam, hoodCamPosition(vehicle, false), FALSE);
+            CAM::SET_CAM_ROT(cam, ENTITY::GET_ENTITY_ROTATION(vehicle, 2), 2, FALSE);
+            WAIT(50);
+            rendering = CAM::IS_CAM_RENDERING(cam);
+        }
+        if (rendering) {
             g_hoodCam = cam;
             g_hoodCamActive = true;
             g_hoodCamVehicle = vehicle;

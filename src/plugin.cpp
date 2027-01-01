@@ -1707,6 +1707,10 @@ void scriptMain() {
                 if (windowSince == 0)
                     windowSince = now;
                 if (now - windowSince >= 2000 && windowFrames > 0) {
+                    g_frameMsAvg.store(
+                        static_cast<float>(now - windowSince) /
+                            static_cast<float>(windowFrames),
+                        std::memory_order_relaxed);
                     g_pluginMsAvg.store(windowSumMs / static_cast<float>(windowFrames),
                                         std::memory_order_relaxed);
                     g_pluginMsWorst.store(windowWorstMs,

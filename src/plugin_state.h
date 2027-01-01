@@ -113,6 +113,9 @@ extern std::atomic<float> g_pluginMsWorst;
 // The share of that which went on drawing the overlay, so "the HUD costs half of
 // it" is measurable instead of argued.
 extern std::atomic<float> g_pluginMsHud;
+// The game's own frame time over the same two seconds, so the mod's cost can be
+// turned into the frame rate it takes away.
+extern std::atomic<float> g_frameMsAvg;
 // Saved camera placements, one entry per vehicle model, kept in the ini as
 // cam_hood_<model> and cam_seat_<model>. The global hood_offset_* settings are
 // what a model nobody has tuned uses.

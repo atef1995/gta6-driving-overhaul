@@ -67,6 +67,10 @@ add_executable(hold_repeat_tests tests/hold_repeat_test.cpp)
 target_include_directories(hold_repeat_tests PRIVATE src SDK/inc)
 add_test(NAME hold_repeat_tests COMMAND hold_repeat_tests)
 
+add_executable(fps_cost_tests tests/fps_cost_test.cpp)
+target_include_directories(fps_cost_tests PRIVATE src SDK/inc)
+add_test(NAME fps_cost_tests COMMAND fps_cost_tests)
+
 add_executable(update_tests tests/update_test.cpp src/update.cpp)
 target_include_directories(update_tests PRIVATE src)
 add_test(NAME update_tests COMMAND update_tests)
