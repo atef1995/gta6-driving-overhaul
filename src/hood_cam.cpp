@@ -347,10 +347,11 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // otherwise: a model nobody has tuned behaves as it always did.
     const drivingoverhaul::CameraOffsets fallback =
         drivingoverhaul::defaultPlacement(
-            g_hoodCamKind, drivingoverhaul::CameraOffsets{
-                               g_hoodOffsetForward.load(),
-                               g_hoodOffsetSide.load(),
-                               g_hoodOffsetUp.load()});
+            g_hoodCamKind,
+            drivingoverhaul::CameraOffsets{g_hoodOffsetForward.load(),
+                                           g_hoodOffsetSide.load(),
+                                           g_hoodOffsetUp.load()},
+            g_followDistance.load(std::memory_order_relaxed));
     const drivingoverhaul::CameraOffsets placement =
         drivingoverhaul::cameraOffsetsFor(g_cameraBook, g_hoodCamModel,
                                           g_hoodCamKind, fallback);

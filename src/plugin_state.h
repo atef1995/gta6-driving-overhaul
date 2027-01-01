@@ -103,6 +103,8 @@ extern std::atomic<int> g_interiorCamKey;
 extern std::atomic<int> g_viewModeKey;
 // The chase-camera key; F3 by default.
 extern std::atomic<int> g_followCamKey;
+// The chase view's distance step, kFollowClose..kFollowLong.
+extern std::atomic<int> g_followDistance;
 extern std::atomic<int> g_hudKey;
 extern std::atomic<float> g_hoodOffsetForward;
 extern std::atomic<float> g_hoodOffsetSide;

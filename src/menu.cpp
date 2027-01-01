@@ -544,6 +544,15 @@ void drawMenu() {
                               keyLabel(g_interiorCamKey.load(std::memory_order_relaxed),
                                        labelBuffer, sizeof(labelBuffer)));
             break;
+        case 53: {
+            static const char* const kNames[] = {"Close", "Normal", "Far", "Long"};
+            const int mode = g_followDistance.load(std::memory_order_relaxed);
+            std::snprintf(value, sizeof(value), "%s",
+                          mode >= 0 && mode < kFollowDistanceCount ? kNames[mode]
+                                                                   : "Normal");
+            label = "Follow distance";
+            break;
+        }
         case 52: {
             // Nothing to show beside the row but what it will do.
             const std::uint32_t model =
@@ -679,6 +688,17 @@ int stepPadButton(int current, int direction) {
 
 void adjustMenuItem(int item, int direction) {
     switch (item) {
+    case 53: {
+        const int mode = g_followDistance.load(std::memory_order_relaxed);
+        int next = mode + (direction > 0 ? 1 : -1);
+        if (next < 0)
+            next = kFollowDistanceCount - 1;
+        if (next >= kFollowDistanceCount)
+            next = 0;
+        g_followDistance.store(next, std::memory_order_relaxed);
+        g_configDirty.store(true, std::memory_order_relaxed);
+        return;
+    }
     case 0:
         cycleMode(direction);
         break;

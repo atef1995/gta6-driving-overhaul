@@ -201,6 +201,10 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
                                     0xFF),
     drivingoverhaul::integerSetting("follow_cam_key", &g_followCamKey, VK_F3, 0,
                                     0xFF),
+    drivingoverhaul::integerSetting(
+        "follow_distance", &g_followDistance,
+        drivingoverhaul::kFollowNormal, 0,
+        drivingoverhaul::kFollowDistanceCount - 1),
     drivingoverhaul::integerSetting("mode_button", &g_modeButton,
                                     drivingoverhaul::kPadButtonDefaultMode, 0,
                                     drivingoverhaul::kPadButtonCount - 1),

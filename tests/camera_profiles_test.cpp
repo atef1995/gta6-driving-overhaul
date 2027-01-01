@@ -147,6 +147,25 @@ int main() {
     // offsets, the others from their built-in ones. Sharing the globals is what
     // dropped the chase camera onto the car when it was first nudged.
     CHECK(defaultPlacement(kCameraFollow, kHoodDefaults).forward < -2.49f);
+    // Four distance steps, each further back and higher than the last, and every
+    // one of them behind the car rather than inside it.
+    CHECK(kFollowDistanceCount == 4);
+    for (int mode = 0; mode < kFollowDistanceCount; ++mode) {
+        const CameraOffsets step = followDistancePlacement(mode);
+        CHECK(step.forward < 0.0f);
+        CHECK(std::fabs(step.side) < 0.001f);
+        if (mode > 0) {
+            CHECK(step.forward < followDistancePlacement(mode - 1).forward);
+            CHECK(step.up > followDistancePlacement(mode - 1).up);
+        }
+        CHECK(cameraOffsetsFor(CameraBook{}, 0x500u, kCameraFollow,
+                               defaultPlacement(kCameraFollow, kHoodDefaults, mode))
+                  .forward == step.forward);
+    }
+    // A bad step falls back to Normal instead of reading past the table.
+    CHECK(followDistancePlacement(-1).forward == kFollowDefaults.forward);
+    CHECK(followDistancePlacement(kFollowDistanceCount).forward ==
+          kFollowDefaults.forward);
     CHECK(defaultPlacement(kCameraSeat, kHoodDefaults).side < -0.3f);
     CHECK(defaultPlacement(kCameraInterior, kHoodDefaults).forward == 0.0f);
     CHECK(defaultPlacement(kCameraHood, kHoodDefaults).forward == kHoodDefaults.forward);
@@ -160,8 +179,9 @@ int main() {
         CHECK(!setCameraOffsets(chase, 0x400u, kCameraFollow, kFollowDefaults));
         const CameraOffsets stored = cameraOffsetsFor(chase, 0x400u, kCameraFollow,
                                                       kFollowDefaults);
-        // Distances are now from the car's tail, not its middle: 2.5 m back.
-        CHECK(stored.forward < -2.49f && stored.forward > -2.51f);
+        // Distances are from the car's tail, not its middle, and the default step
+        // is Normal: 4.5 m back.
+        CHECK(stored.forward < -4.49f && stored.forward > -4.51f);
         CHECK(stored.up > 1.9f);
     }
 

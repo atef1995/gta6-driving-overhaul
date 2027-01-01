@@ -200,6 +200,7 @@ std::atomic<int> g_seatCamKey{VK_F8};
 std::atomic<int> g_interiorCamKey{VK_F5};
 std::atomic<int> g_viewModeKey{VK_F6};
 std::atomic<int> g_followCamKey{VK_F3};
+std::atomic<int> g_followDistance{drivingoverhaul::kFollowNormal};
 std::atomic<float> g_pluginMsAvg{0.0f};
 std::atomic<float> g_pluginMsWorst{0.0f};
 std::atomic<float> g_pluginMsHud{0.0f};

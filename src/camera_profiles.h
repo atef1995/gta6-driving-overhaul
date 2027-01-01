@@ -43,11 +43,29 @@ inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
 // shoulder's width across and a little further back. Lower placements put most of
 // the frame on the dashboard.
 inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.95f};
-// Measured from the car's own tail (its boot or bumper bone), not from the middle:
-// so a long saloon and a short hatchback both get a camera the same distance
-// behind their rear end instead of one of them sitting inside the boot. 2.5 m
-// behind the tail, 2 m up.
-inline constexpr CameraOffsets kFollowDefaults{-2.5f, 0.0f, 2.0f};
+// The chase view's distances, measured from the car's own tail (its boot or bumper
+// bone), not from the middle: a long saloon and a short hatchback both get a
+// camera the same way behind their rear end instead of one of them sitting inside
+// the boot. Four steps, because one distance never suits both a tight lane and an
+// open motorway, and nudging by hand from a bad starting point was the complaint.
+enum FollowDistance { kFollowClose = 0, kFollowNormal = 1, kFollowFar = 2, kFollowLong = 3 };
+inline constexpr int kFollowDistanceCount = 4;
+
+inline constexpr CameraOffsets kFollowDistances[kFollowDistanceCount] = {
+    {-2.5f, 0.0f, 1.5f},   // Close: the boot fills the bottom of the frame
+    {-4.5f, 0.0f, 2.2f},   // Normal: the car and the road ahead
+    {-7.5f, 0.0f, 3.2f},   // Far: a wider look at the car's attitude
+    {-11.0f, 0.0f, 4.5f},  // Long: watching from above and behind
+};
+
+// What Normal is: the placement used when nothing else is asked for.
+inline constexpr CameraOffsets kFollowDefaults = kFollowDistances[kFollowNormal];
+
+inline CameraOffsets followDistancePlacement(int mode) {
+    if (mode < 0 || mode >= kFollowDistanceCount)
+        mode = kFollowNormal;
+    return kFollowDistances[mode];
+}
 
 // A placement beyond this is not inside any car, so the value is a typo rather
 // than an intent; the seat anchor in particular must never leave the bodywork.
@@ -65,14 +83,15 @@ inline constexpr float kSeatForwardMin = 0.0f;
 // global hood_offset_* settings the player can edit; the others have their own
 // built-in starting point, and every caller must use this rather than the globals,
 // or the first nudge on a chase view reads 0.05 m and lands the camera on the car.
-inline CameraOffsets defaultPlacement(CameraKind kind, CameraOffsets hoodGlobals) {
+inline CameraOffsets defaultPlacement(CameraKind kind, CameraOffsets hoodGlobals,
+                                      int followMode = kFollowNormal) {
     switch (kind) {
     case kCameraSeat:
         return kSeatDefaults;
     case kCameraInterior:
         return kInteriorDefaults;
     case kCameraFollow:
-        return kFollowDefaults;
+        return followDistancePlacement(followMode);
     case kCameraHood:
     default:
         return hoodGlobals;
