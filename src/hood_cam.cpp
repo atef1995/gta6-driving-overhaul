@@ -882,7 +882,7 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(follow, lookBack), FALSE);
     // The chase view copies the heading and nothing else: inheriting the body's
     // roll would tilt the horizon with the suspension.
-    const Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
+    Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
     if (g_hoodCamKind == drivingoverhaul::kCameraFollow)
         rotationSource = Vector3{0.0f, 0.0f, rotationSource.z};
     const drivingoverhaul::HoodCamRotation rotation =
