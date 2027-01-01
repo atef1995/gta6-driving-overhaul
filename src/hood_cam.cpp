@@ -149,13 +149,11 @@ static VehicleFrame readVehicleFrame(Entity vehicle) {
                 std::fabs(readCentre.z) <
             0.001f ||
         (readForward.x == 0.0f && readForward.y == 0.0f);
-    bool jumped = false;
-    if (!empty && g_haveFrame && g_frameVehicle == vehicle) {
-        const float dx = readCentre.x - g_lastCentre.x;
-        const float dy = readCentre.y - g_lastCentre.y;
-        jumped = dx * dx + dy * dy > 60.0f * 60.0f;
-    }
-    if ((empty || jumped) && g_haveFrame) {
+    // Only an empty read is filtered. A distance or angle test was tried and
+    // thrown out: a crash is an event that really does move and turn a car a long
+    // way between two ticks, and the guard then kept the position from before the
+    // accident, leaving the camera in the old place.
+    if (empty && g_haveFrame && g_frameVehicle == vehicle) {
         ++g_filteredFrames;
         return VehicleFrame{g_lastCentre, g_lastForward};
     }
@@ -884,29 +882,7 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(follow, lookBack), FALSE);
     // The chase view copies the heading and nothing else: inheriting the body's
     // roll would tilt the horizon with the suspension.
-    static Vector3 lastRotation{};
-    static bool haveRotation = false;
-    static Entity rotationVehicle{};
-    Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
-    if (!(rotationVehicle == follow)) {
-        rotationVehicle = follow;
-        haveRotation = false;
-    }
-    {
-        // A heading that turns further in one frame than a car can is a bad read,
-        // not a corner: keeping the last one stops a one-frame spin.
-        const float jump =
-            std::fmax(std::fmax(std::fabs(rotationSource.x - lastRotation.x),
-                                std::fabs(rotationSource.y - lastRotation.y)),
-                      std::fabs(rotationSource.z - lastRotation.z));
-        if (haveRotation && jump > 45.0f) {
-            ++g_filteredFrames;
-            rotationSource = lastRotation;
-        } else {
-            lastRotation = rotationSource;
-            haveRotation = true;
-        }
-    }
+    const Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
     if (g_hoodCamKind == drivingoverhaul::kCameraFollow)
         rotationSource = Vector3{0.0f, 0.0f, rotationSource.z};
     const drivingoverhaul::HoodCamRotation rotation =
