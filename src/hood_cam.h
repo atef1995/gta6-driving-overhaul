@@ -24,9 +24,6 @@ CameraKind hoodCamKind();
 unsigned long long hoodCamSwitches();
 // Frames in which the game had taken the view back before we re-asserted it.
 unsigned hoodCamHandBacks();
-// Frames whose position or heading read was empty or impossible, so the last
-// good one was reused.
-unsigned hoodCamFilteredFrames();
 
 // The game's own first-person switch, exposed so F6 can give the player back a
 // normal view when something left it on. Script thread only.

@@ -122,61 +122,12 @@ void hideHead(Entity ped, bool hide) {
 static drivingoverhaul::CameraKind g_hoodCamKind =
     drivingoverhaul::kCameraHood;
 
-// The car's position and heading, with the last good ones kept. A frame where the
-// game hands back an empty vector, or a position kilometres from the previous one,
-// would fling every view across the map for that frame: the "breaks for a split
-// second" that no hand-back counter explains. FILTERED counts those frames, so the
-// dev panel can say whether it happens at all.
-static Vector3 g_lastCentre{};
-static Vector3 g_lastForward{};
-static bool g_haveFrame = false;
-// Which vehicle the kept frame belongs to. Without this, switching to a car across
-// the map looks like an impossible jump and the guard keeps the old car's place,
-// which leaves the new camera somewhere else entirely.
-static Entity g_frameVehicle{};
-static unsigned g_filteredFrames = 0;
-
-struct VehicleFrame {
-    Vector3 centre;
-    Vector3 forward;
-};
-
-static VehicleFrame readVehicleFrame(Entity vehicle) {
-    const Vector3 readCentre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
-    const Vector3 readForward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
-    const bool empty =
-        std::fabs(readCentre.x) + std::fabs(readCentre.y) +
-                std::fabs(readCentre.z) <
-            0.001f ||
-        (readForward.x == 0.0f && readForward.y == 0.0f);
-    // Only an empty read is filtered. A distance or angle test was tried and
-    // thrown out: a crash is an event that really does move and turn a car a long
-    // way between two ticks, and the guard then kept the position from before the
-    // accident, leaving the camera in the old place.
-    if (empty && g_haveFrame && g_frameVehicle == vehicle) {
-        ++g_filteredFrames;
-        return VehicleFrame{g_lastCentre, g_lastForward};
-    }
-    g_lastCentre = readCentre;
-    g_lastForward = readForward;
-    g_haveFrame = true;
-    g_frameVehicle = vehicle;
-    return VehicleFrame{readCentre, readForward};
-}
-
 // Where the car's tail is, in the car's own frame, measured once when the chase
 // view starts. Reading the bone every frame and falling back to the car's middle
 // when a read came back empty is what made the view jump for a frame.
 static float g_followTailAlong = 0.0f;
 static float g_followTailSide = 0.0f;
 static bool g_followTailKnown = false;
-// The chase view is eased toward its target instead of snapped to it. The script
-// runs on about 25 ticks a second while the game draws 30, so one frame in ten
-// carries no plugin code at all: the camera cannot be moved in that frame and the
-// car drives on. Snapping makes that a visible jump backwards into the car; easing
-// turns the same gap into a slightly soft follow.
-static Vector3 g_followSmoothed{};
-static bool g_followSmoothedValid = false;
 
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
@@ -397,9 +348,7 @@ static float measureBodyLength(Entity vehicle) {
 // (forward vector and the bone's world position) instead of a whole table's worth
 // of name lookups, which is what the plugin's frame budget affords at 20 fps.
 Vector3 hoodCamPosition(Entity vehicle, bool rear) {
-    const VehicleFrame frame = readVehicleFrame(vehicle);
-    const Vector3 forward = frame.forward;
-    const Vector3 centre = frame.centre;
+    const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
     const Vector3 right{forward.y, -forward.x, 0.0f};
     // This car's saved placement when it has one, the built-in or global one
     // otherwise: a model nobody has tuned behaves as it always did.
@@ -425,6 +374,7 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // body's pitch and roll, or every bump would move the whole picture and the
     // car would swim inside the frame.
     if (g_hoodCamKind == drivingoverhaul::kCameraFollow) {
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         // Looking back turns the view, it does not move the camera to the other
         // side of the car: the chase view keeps its place behind the boot.
         //
@@ -438,21 +388,9 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         // bone (a bike, a plane) measures zero and the view hangs off the middle.
         const float along = g_followTailAlong + placement.forward;
         const float side = g_followTailSide + placement.side;
-        const Vector3 target{centre.x + forward.x * along + right.x * side,
-                             centre.y + forward.y * along + right.y * side,
-                             centre.z + placement.up};
-        if (!g_followSmoothedValid) {
-            g_followSmoothed = target;
-            g_followSmoothedValid = true;
-            return target;
-        }
-        // Half the distance each tick: stiff enough to sit behind the car, soft
-        // enough that a missing tick is a nudge instead of a jump.
-        const Vector3 eased{g_followSmoothed.x + (target.x - g_followSmoothed.x) * 0.5f,
-                            g_followSmoothed.y + (target.y - g_followSmoothed.y) * 0.5f,
-                            g_followSmoothed.z + (target.z - g_followSmoothed.z) * 0.5f};
-        g_followSmoothed = eased;
-        return eased;
+        return Vector3{centre.x + forward.x * along + right.x * side,
+                       centre.y + forward.y * along + right.y * side,
+                       centre.z + placement.up};
     }
 
     // The seat and interior views sit at their offset from the vehicle centre, and
@@ -470,6 +408,7 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
         const drivingoverhaul::CameraOffsets riding =
             drivingoverhaul::followBody(view, rotation.x, rotation.y);
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         return Vector3{
             centre.x + forward.x * riding.forward + right.x * riding.side,
             centre.y + forward.y * riding.forward + right.y * riding.side,
@@ -494,6 +433,7 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         const Vector3 rotation = ENTITY::GET_ENTITY_ROTATION(vehicle, 2);
         const drivingoverhaul::CameraOffsets riding =
             drivingoverhaul::followBody(mount, rotation.x, rotation.y);
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         return Vector3{
             centre.x + forward.x * riding.forward + right.x * riding.side,
             centre.y + forward.y * riding.forward + right.y * riding.side,
@@ -519,6 +459,7 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     ++g_hoodCamFallbacks;
     // Fixed offset for models without a usable bone. The configured offsets are
     // applied to this base too, so dev mode still has an effect.
+    const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
     const auto setup = drivingoverhaul::hoodCamSetup();
     const float along = setup.offset.y + alongCentre;
     return Vector3{centre.x + forward.x * along + right.x * sideOffset,
@@ -536,10 +477,6 @@ unsigned long long hoodCamSwitches() {
 
 unsigned hoodCamHandBacks() {
     return g_hoodCamReasserts;
-}
-
-unsigned hoodCamFilteredFrames() {
-    return g_filteredFrames;
 }
 
 void setGameFirstPersonMode(bool on) {
@@ -741,7 +678,6 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         kind == kCameraHood || kind == kCameraFollow ? resolveMount(vehicle, true)
                                                      : -1;
     g_followTailKnown = false;
-    g_followSmoothedValid = false;
     g_followTailAlong = 0.0f;
     g_followTailSide = 0.0f;
     if (kind == kCameraFollow && g_hoodCamRearBone >= 0) {

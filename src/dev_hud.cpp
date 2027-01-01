@@ -53,11 +53,11 @@ void drawDevHud() {
     const float costMs = g_pluginMsAvg.load(std::memory_order_relaxed);
     std::snprintf(line, sizeof(line),
                   "plugin %.2f ms  worst %.2f  hud %.2f  fps %.1f (mod costs "
-                  "%.2f)  hand-backs %u  filtered %u",
+                  "%.2f)  cam hand-backs %u",
                   costMs, g_pluginMsWorst.load(std::memory_order_relaxed),
                   g_pluginMsHud.load(std::memory_order_relaxed),
                   fpsFromFrameMs(frameMs), fpsLostTo(frameMs, costMs),
-                  hoodCamHandBacks(), hoodCamFilteredFrames());
+                  hoodCamHandBacks());
     drawText(line, 0.032f, 0.148f, 0.011f,
              g_pluginMsWorst.load(std::memory_order_relaxed) > 5.0f ? 0xFF6B6BFF
                                                                     : 0x9BE8B0FF,
