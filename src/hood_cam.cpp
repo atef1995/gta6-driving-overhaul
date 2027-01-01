@@ -369,9 +369,26 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
         // Looking back turns the view, it does not move the camera to the other
         // side of the car: the chase view keeps its place behind the boot.
-        return Vector3{centre.x + forward.x * placement.forward +
+        //
+        // The distance is measured from the car's tail, so a long saloon and a
+        // short hatchback both get a camera the same way behind their rear end.
+        // The height is measured from the car's centre line, because the tail
+        // bone sits low on most models and a height off that would ride the
+        // bumper.
+        Vector3 tail = centre;
+        if (g_hoodCamRearBone >= 0) {
+            const Vector3 bone =
+                ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, g_hoodCamRearBone);
+            if (std::fabs(bone.x) + std::fabs(bone.y) + std::fabs(bone.z) > 0.001f)
+                tail = bone;
+        } else {
+            // No tail bone (a bike, a plane): fall back to the middle of the car
+            // and accept the shorter camera.
+            tail = Vector3{centre.x, centre.y, centre.z};
+        }
+        return Vector3{tail.x + forward.x * placement.forward +
                            right.x * placement.side,
-                       centre.y + forward.y * placement.forward +
+                       tail.y + forward.y * placement.forward +
                            right.y * placement.side,
                        centre.z + placement.up};
     }
@@ -641,7 +658,12 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     }
 
     g_hoodCamFrontBone = kind == kCameraHood ? resolveMount(vehicle, false) : -1;
-    g_hoodCamRearBone = kind == kCameraHood ? resolveMount(vehicle, true) : -1;
+    // The chase view hangs off the car's tail, and the rear bone is exactly that:
+    // the same lookup the look-back view uses, so a model whose tail bone has a
+    // surprising name is already covered by the log line it writes.
+    g_hoodCamRearBone =
+        kind == kCameraHood || kind == kCameraFollow ? resolveMount(vehicle, true)
+                                                     : -1;
 
     const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
                                 "DEFAULT_SCRIPTED_FLY_CAMERA"};

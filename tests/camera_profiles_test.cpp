@@ -146,7 +146,7 @@ int main() {
     // Each view starts from its own point: the bonnet from the player's global
     // offsets, the others from their built-in ones. Sharing the globals is what
     // dropped the chase camera onto the car when it was first nudged.
-    CHECK(defaultPlacement(kCameraFollow, kHoodDefaults).forward < -5.9f);
+    CHECK(defaultPlacement(kCameraFollow, kHoodDefaults).forward < -2.49f);
     CHECK(defaultPlacement(kCameraSeat, kHoodDefaults).side < -0.3f);
     CHECK(defaultPlacement(kCameraInterior, kHoodDefaults).forward == 0.0f);
     CHECK(defaultPlacement(kCameraHood, kHoodDefaults).forward == kHoodDefaults.forward);
@@ -160,7 +160,8 @@ int main() {
         CHECK(!setCameraOffsets(chase, 0x400u, kCameraFollow, kFollowDefaults));
         const CameraOffsets stored = cameraOffsetsFor(chase, 0x400u, kCameraFollow,
                                                       kFollowDefaults);
-        CHECK(stored.forward < -5.9f);
+        // Distances are now from the car's tail, not its middle: 2.5 m back.
+        CHECK(stored.forward < -2.49f && stored.forward > -2.51f);
         CHECK(stored.up > 1.9f);
     }
 

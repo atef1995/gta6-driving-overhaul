@@ -43,9 +43,11 @@ inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
 // shoulder's width across and a little further back. Lower placements put most of
 // the frame on the dashboard.
 inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.95f};
-// Six metres back, two up: far enough to see the car and the road ahead, close
-// enough that the handling still reads.
-inline constexpr CameraOffsets kFollowDefaults{-6.0f, 0.0f, 2.0f};
+// Measured from the car's own tail (its boot or bumper bone), not from the middle:
+// so a long saloon and a short hatchback both get a camera the same distance
+// behind their rear end instead of one of them sitting inside the boot. 2.5 m
+// behind the tail, 2 m up.
+inline constexpr CameraOffsets kFollowDefaults{-2.5f, 0.0f, 2.0f};
 
 // A placement beyond this is not inside any car, so the value is a typo rather
 // than an intent; the seat anchor in particular must never leave the bodywork.
