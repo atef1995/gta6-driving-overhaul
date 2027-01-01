@@ -1,6 +1,7 @@
 #include "menu.h"
 
 #include "assists.h"
+#include "camera_profiles.h"
 #include "config.h"
 #include "hud_layout.h"
 #include "hud_text.h"
@@ -543,6 +544,14 @@ void drawMenu() {
                               keyLabel(g_interiorCamKey.load(std::memory_order_relaxed),
                                        labelBuffer, sizeof(labelBuffer)));
             break;
+        case 52: {
+            // Nothing to show beside the row but what it will do.
+            const std::uint32_t model =
+                g_telemetryModel.load(std::memory_order_relaxed);
+            std::snprintf(value, sizeof(value), model != 0 ? "clear" : "-");
+            label = "Reset this car's cameras";
+            break;
+        }
         case 51:
             label = "Follow camera key";
             if (binding == 51)
@@ -863,6 +872,34 @@ void activateMenuItem(int item, bool fromPad) {
     case 19:
         resetConfig();
         return;
+    case 52: {
+        // A placement that went wrong must be recoverable without quitting the
+        // game and editing the ini by hand: this drops the current car's four
+        // placements and nothing else.
+        const std::uint32_t model =
+            g_telemetryModel.load(std::memory_order_relaxed);
+        if (model == 0) {
+            notify("Driving Overhaul: no car to reset");
+            return;
+        }
+        bool cleared = false;
+        for (int kind = 0; kind < kCameraKindCount; ++kind) {
+            cleared |= clearCameraOffsets(g_cameraBook, model,
+                                          static_cast<CameraKind>(kind));
+        }
+        if (cleared) {
+            g_configDirty.store(true, std::memory_order_relaxed);
+            char message[128];
+            std::snprintf(message, sizeof(message),
+                          "Driving Overhaul: cameras reset for model 0x%08X",
+                          model);
+            logLine(message);
+            notify("Driving Overhaul: cameras reset for this car");
+        } else {
+            notify("Driving Overhaul: this car had no placements saved");
+        }
+        return;
+    }
     case 41:
         drivingoverhaul::clearRunLog(g_runLog);
         notify("Driving Overhaul: run log cleared");

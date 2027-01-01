@@ -69,7 +69,8 @@ enum MenuItem {
     kItemInteriorCamKey = 49,
     kItemViewModeKey = 50,
     kItemFollowCamKey = 51,
-    kItemCount = 52
+    kItemForgetCameras = 52,
+    kItemCount = 53
 };
 
 // Tabs, in the order the header draws them: what the car does, what the assists
@@ -215,6 +216,7 @@ inline constexpr int kSystemLines[] = {sectionHeader(kSectionLogging),
                                        sectionHeader(kSectionDeveloper),
                                        kItemDevMode,
                                        sectionHeader(kSectionReset),
+                                       kItemForgetCameras,
                                        kItemResetDefaults};
 
 // Log: this session's timed runs, read-only apart from Clear runs.
