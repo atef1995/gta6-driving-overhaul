@@ -36,7 +36,7 @@ git clone --depth 1 --branch v1.3.4 https://github.com/TsudaKageyu/minhook.git v
 Then:
 
 ```bash
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```

@@ -70,6 +70,15 @@ Press **F11** for the settings menu:
 Press the configured HUD key (default **F9**) to hide or show the driving HUD. Press the configured hood-camera key (default **F10**) while seated to switch to the hood view; press it again, leave the car, or unload the plugin to return to the normal camera. While the hood view is on, hold **RS** (right stick click) to switch to a rear view mounted on the car's trunk, and release it to return to the hood. In the hood or rear view, push the right stick **left or right** to pan the view either side of centre.
 On a motorbike the camera mounts on the bike's own screen, handlebars or fork tops instead of a car's lid, because a two-wheeler has none of those bones.
 
+Three more views sit beside it, each with its own key and its own saved placement for every car you use it in:
+
+- **Seat view** (default **F8**) — the eye in the driver's seat. The game is put into its own first-person mode, which draws the dashboard and puts your hands on the wheel, and the head bone is shrunk so braking cannot lean his face into the lens. The view cannot be pushed behind the seat's back, where the player's chest is.
+- **Interior view** (default **F5**) — the same cabin, anywhere you place it: a camera on the console or the mirror. Same first-person mode, no head shrinking.
+- **Chase view** (default **F3**) — behind the car, turning with its heading and ignoring the body's roll. The distance is measured from the car's own tail, in four steps on the Controls page (Close, Normal, Far, Long).
+- **First-person view** (default **F6**) — flips the game's own first-person mode with no camera of ours, the way out of a first-person car.
+
+Pressing one camera key while another view is on switches straight to it. All of them take the same right-stick pan and the RS look-back, and every placement is saved per car: tune it once with the dev keys and that car remembers it. One thing players will notice: when the game is busy the views can stutter for a single frame a few times a second, because the loader runs plugin code about 25 times a second while the game draws 30, and the camera cannot be moved in a frame that runs no code.
+
 Two more cameras sit inside the car, each on its own key (default **F8** for the seat view, **F5**
 for the interior view). Neither hangs off a vehicle bone: they are the car's centre plus a placement
 in the car's own frame, riding the suspension. The first time you use one in a car that has no saved
@@ -283,11 +292,11 @@ It is written next to `DrivingOverhaul.ini` as
 compare TC Normal/Sport/Off and to check whether an assist is actually changing
 the car instead of relying on feel.
 
-### Dev mode: hood-camera offsets and TC/SC lamp positions
+### Dev mode: camera placement and TC/SC lamp positions
 
 Enable **Dev mode** in the F11 menu, then sit in a car. The top-left overlay shows
-the model hash and the current offsets (the hood-camera keys act with the hood
-camera on):
+the model hash and the current offsets (the dev keys act on whichever camera is
+on, and each car keeps what you set for it):
 
 - `U` / `J` — forward / back
 - `H` / `K` — left / right
@@ -360,7 +369,7 @@ load at the next start. This includes the drive mode (Normal/Sport/Manual),
 traction and stability modes, key bindings, HUD visibility, hood-camera offsets
 and dev mode. The file is written through a temporary file so a crash during a
 save cannot leave it truncated. On startup the plugin asks GitHub for the latest
-release once; if it is newer than `0.7.0`, a notification names the available
+release once; if it is newer than `0.8.0`, a notification names the available
 version. It never downloads or installs anything.
 
 ## Build
@@ -372,7 +381,7 @@ git clone --depth 1 --branch v0.38.0 https://github.com/0x000NULL/vicehook.git "
 cp -r "$TMPDIR/vicehook-src/template/SDK/inc" "$TMPDIR/vicehook-src/template/SDK/lib" ./SDK
 git clone --depth 1 --branch v1.3.4 https://github.com/TsudaKageyu/minhook.git vendor/minhook
 
-cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake -S . -B build -G "Visual Studio 18 2026" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
