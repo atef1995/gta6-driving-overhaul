@@ -167,6 +167,13 @@ static VehicleFrame readVehicleFrame(Entity vehicle) {
 static float g_followTailAlong = 0.0f;
 static float g_followTailSide = 0.0f;
 static bool g_followTailKnown = false;
+// The chase view is eased toward its target instead of snapped to it. The script
+// runs on about 25 ticks a second while the game draws 30, so one frame in ten
+// carries no plugin code at all: the camera cannot be moved in that frame and the
+// car drives on. Snapping makes that a visible jump backwards into the car; easing
+// turns the same gap into a slightly soft follow.
+static Vector3 g_followSmoothed{};
+static bool g_followSmoothedValid = false;
 
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
@@ -428,9 +435,21 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         // bone (a bike, a plane) measures zero and the view hangs off the middle.
         const float along = g_followTailAlong + placement.forward;
         const float side = g_followTailSide + placement.side;
-        return Vector3{centre.x + forward.x * along + right.x * side,
-                       centre.y + forward.y * along + right.y * side,
-                       centre.z + placement.up};
+        const Vector3 target{centre.x + forward.x * along + right.x * side,
+                             centre.y + forward.y * along + right.y * side,
+                             centre.z + placement.up};
+        if (!g_followSmoothedValid) {
+            g_followSmoothed = target;
+            g_followSmoothedValid = true;
+            return target;
+        }
+        // Half the distance each tick: stiff enough to sit behind the car, soft
+        // enough that a missing tick is a nudge instead of a jump.
+        const Vector3 eased{g_followSmoothed.x + (target.x - g_followSmoothed.x) * 0.5f,
+                            g_followSmoothed.y + (target.y - g_followSmoothed.y) * 0.5f,
+                            g_followSmoothed.z + (target.z - g_followSmoothed.z) * 0.5f};
+        g_followSmoothed = eased;
+        return eased;
     }
 
     // The seat and interior views sit at their offset from the vehicle centre, and
@@ -719,6 +738,7 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         kind == kCameraHood || kind == kCameraFollow ? resolveMount(vehicle, true)
                                                      : -1;
     g_followTailKnown = false;
+    g_followSmoothedValid = false;
     g_followTailAlong = 0.0f;
     g_followTailSide = 0.0f;
     if (kind == kCameraFollow && g_hoodCamRearBone >= 0) {
