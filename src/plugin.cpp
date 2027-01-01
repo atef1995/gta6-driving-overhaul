@@ -812,7 +812,9 @@ void scriptMain() {
             std::snprintf(offText, sizeof(offText),
                           "Driving Overhaul: %s camera off", which);
             if (!seated || !vehicle.valid()) {
-                notify("Driving Overhaul: the camera needs a vehicle");
+                // On foot the camera keys do nothing, and say nothing: the press
+                // arrives whenever the player is nowhere near a car, and a toast
+                // for a key that is simply not applicable is noise.
             } else if (g_hoodCamActive &&
                        drivingoverhaul::hoodCamKind() == wanted) {
                 stopHoodCam();
