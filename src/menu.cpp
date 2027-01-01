@@ -543,6 +543,15 @@ void drawMenu() {
                               keyLabel(g_interiorCamKey.load(std::memory_order_relaxed),
                                        labelBuffer, sizeof(labelBuffer)));
             break;
+        case 51:
+            label = "Follow camera key";
+            if (binding == 51)
+                std::snprintf(value, sizeof(value), "Press...");
+            else
+                std::snprintf(value, sizeof(value), "%s",
+                              keyLabel(g_followCamKey.load(std::memory_order_relaxed),
+                                       labelBuffer, sizeof(labelBuffer)));
+            break;
         case 50:
             label = "First-person view key";
             if (binding == 50)
@@ -839,6 +848,7 @@ void activateMenuItem(int item, bool fromPad) {
     case 47:
     case 48:
     case 49:
+    case 51:
     case 50:
         g_bindingItem.store(item, std::memory_order_relaxed);
         if (fromPad)

@@ -16,6 +16,7 @@
 std::atomic<bool> g_hoodCamRequest{false};
 std::atomic<bool> g_seatCamRequest{false};
 std::atomic<bool> g_interiorCamRequest{false};
+std::atomic<bool> g_followCamRequest{false};
 static unsigned long long g_hoodCamSwitches = 0;
 int g_hoodCam = -1;
 Entity g_hoodCamVehicle{};
@@ -351,6 +352,8 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         fallback = drivingoverhaul::kSeatDefaults;
     else if (g_hoodCamKind == drivingoverhaul::kCameraInterior)
         fallback = drivingoverhaul::kInteriorDefaults;
+    else if (g_hoodCamKind == drivingoverhaul::kCameraFollow)
+        fallback = drivingoverhaul::kFollowDefaults;
     const drivingoverhaul::CameraOffsets placement =
         drivingoverhaul::cameraOffsetsFor(g_cameraBook, g_hoodCamModel,
                                           g_hoodCamKind, fallback);
@@ -361,6 +364,20 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     // The offsets push the mount away from the centre, so the forward key moves
     // the hood camera onwards and the rear camera further back.
     const float alongCentre = rear ? -forwardOffset : forwardOffset;
+
+    // The chase view hangs off the heading in the world: it must not inherit the
+    // body's pitch and roll, or every bump would move the whole picture and the
+    // car would swim inside the frame.
+    if (g_hoodCamKind == drivingoverhaul::kCameraFollow) {
+        const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+        // Looking back turns the view, it does not move the camera to the other
+        // side of the car: the chase view keeps its place behind the boot.
+        return Vector3{centre.x + forward.x * placement.forward +
+                           right.x * placement.side,
+                       centre.y + forward.y * placement.forward +
+                           right.y * placement.side,
+                       centre.z + placement.up};
+    }
 
     // The seat and interior views sit at their offset from the vehicle centre, and
     // that offset rides the body: the suspension's pitch and the car's roll move
@@ -573,13 +590,12 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
         bool autoPlaced = false;
         drivingoverhaul::CameraOffsets anchored{};
         if (kind != kCameraHood)
-            autoPlaced = autoPlaceCamera(vehicle, kind, &anchored);
+            autoPlaced = kind != kCameraFollow &&
+                         autoPlaceCamera(vehicle, kind, &anchored);
 
         const drivingoverhaul::CameraProfile* profile =
             drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
-        const char* which = kind == kCameraSeat       ? "seat"
-                            : kind == kCameraInterior ? "interior"
-                                                      : "hood";
+        const char* which = drivingoverhaul::cameraKindName(kind);
         char message[192];
         if (autoPlaced) {
             std::snprintf(message, sizeof(message),
@@ -751,9 +767,13 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     panYaw = drivingoverhaul::hoodCamPanStep(panYaw, yawTarget, dt);
 
     CAM::SET_CAM_COORD(g_hoodCam, hoodCamPosition(follow, lookBack), FALSE);
+    // The chase view copies the heading and nothing else: inheriting the body's
+    // roll would tilt the horizon with the suspension.
+    Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
+    if (g_hoodCamKind == drivingoverhaul::kCameraFollow)
+        rotationSource = Vector3{0.0f, 0.0f, rotationSource.z};
     const drivingoverhaul::HoodCamRotation rotation =
-        drivingoverhaul::hoodCamRotation(
-            ENTITY::GET_ENTITY_ROTATION(follow, 2), lookBack, panYaw);
+        drivingoverhaul::hoodCamRotation(rotationSource, lookBack, panYaw);
     CAM::SET_CAM_ROT(g_hoodCam,
                      Vector3{rotation.pitch, rotation.roll, rotation.yaw}, 2,
                      FALSE);

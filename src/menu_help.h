@@ -9,7 +9,7 @@
 
 namespace drivingoverhaul {
 
-inline constexpr int kMenuHelpCount = 51;
+inline constexpr int kMenuHelpCount = 52;
 inline constexpr int kMenuHelpMaxChars = 56;
 
 inline const char* menuItemHelp(int item) {
@@ -156,6 +156,9 @@ inline const char* menuItemHelp(int item) {
     case 49:
         return "Key that shows the interior view, the camera you place by hand "
                "anywhere in the cabin.";
+    case 51:
+        return "Key that shows the chase view: behind the car, turning with its "
+               "heading.";
     case 50:
         return "Key that flips the game's own first-person mode, the way out of a "
                "first-person car.";

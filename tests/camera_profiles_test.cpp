@@ -142,7 +142,20 @@ int main() {
     CHECK(parseCameraKey("cam_interior_0x1A2B3C4D", kind, model));
     CHECK(kind == kCameraInterior);
     CHECK(model == 0x1A2B3C4Du);
-    CHECK(kCameraKindCount == 3);
+    CHECK(kCameraKindCount == 4);
+    // The chase view has its own key name, and its placement lives behind the
+    // car, so it must not be pulled forward to the seat's back limit.
+    CHECK(std::strcmp(cameraKindName(kCameraFollow), "follow") == 0);
+    CHECK(parseCameraKey("cam_follow_0x1A2B3C4D", kind, model));
+    CHECK(kind == kCameraFollow);
+    {
+        CameraBook chase{};
+        CHECK(!setCameraOffsets(chase, 0x400u, kCameraFollow, kFollowDefaults));
+        const CameraOffsets stored = cameraOffsetsFor(chase, 0x400u, kCameraFollow,
+                                                      kFollowDefaults);
+        CHECK(stored.forward < -5.9f);
+        CHECK(stored.up > 1.9f);
+    }
 
     // The seat view stops at the seat's back: a placement that would sit inside
     // the player's chest is pulled forward to the floor instead, on the way in
@@ -218,7 +231,8 @@ int main() {
         CHECK(!lookBackMovesEye(kVehicleKindHeli));
     }
 
-    // ---- The first-person look-back -----------------------------------------
+    // ---- The first-person look-back -----------------------------------------
+
     // Behind the rear window, not over the driver's shoulder: a share of the body's
     // length back, on the centreline, just above the eye. The seat clamp must not
     // apply here - it floors forward at 0, which would put the eye back in the seat.
@@ -238,7 +252,8 @@ int main() {
         CHECK(rearWindowPlacement(eye, 4.4f).side >= -kCameraSideLimit);
     }
 
-    // ---- Saving a kind's name ------------------------------------------------
+    // ---- Saving a kind's name ------------------------------------------------
+
     // The writer used to name only two kinds, so the interior view was saved as
     // "seat" and overwrote the seat placement on every unload. Name and parser
     // must agree for all three, or the file cannot be read back as it was written.
@@ -266,7 +281,8 @@ int main() {
                           cameraKindName(kCameraInterior)) != 0);
     }
 
-    // ---- Anchoring on the driver ---------------------------------------------
+    // ---- Anchoring on the driver ---------------------------------------------
+
     // The seat view is the driver's head plus a nudge, not a fixed placement: a
     // right-hand-drive car or a truck's high cab then starts at its own seat.
     {

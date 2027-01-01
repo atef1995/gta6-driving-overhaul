@@ -68,7 +68,8 @@ enum MenuItem {
     kItemSeatCamKey = 48,
     kItemInteriorCamKey = 49,
     kItemViewModeKey = 50,
-    kItemCount = 51
+    kItemFollowCamKey = 51,
+    kItemCount = 52
 };
 
 // Tabs, in the order the header draws them: what the car does, what the assists
@@ -197,6 +198,7 @@ inline constexpr int kControlLines[] = {sectionHeader(kSectionKeyboard),
                                         kItemBonnetCamKey,
                                         kItemSeatCamKey,
                                         kItemInteriorCamKey,
+                                        kItemFollowCamKey,
                                         kItemViewModeKey,
                                         sectionHeader(kSectionGamepad),
                                         kItemModePad,

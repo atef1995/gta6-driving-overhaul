@@ -18,9 +18,12 @@ namespace drivingoverhaul {
 enum CameraKind {
     kCameraHood = 0,
     kCameraSeat = 1,
-    kCameraInterior = 2
+    kCameraInterior = 2,
+    // Behind and above the car: a chase view that turns with the heading and
+    // ignores the body's roll, so a bump does not throw the picture with it.
+    kCameraFollow = 3
 };
-inline constexpr int kCameraKindCount = 3;
+inline constexpr int kCameraKindCount = 4;
 
 // A placement in the vehicle's own frame: forward along the nose, side to its
 // right, up in the world. Metres.
@@ -40,6 +43,9 @@ inline constexpr CameraOffsets kSeatDefaults{0.25f, -0.35f, 0.95f};
 // shoulder's width across and a little further back. Lower placements put most of
 // the frame on the dashboard.
 inline constexpr CameraOffsets kInteriorDefaults{0.0f, 0.0f, 0.95f};
+// Six metres back, two up: far enough to see the car and the road ahead, close
+// enough that the handling still reads.
+inline constexpr CameraOffsets kFollowDefaults{-6.0f, 0.0f, 2.0f};
 
 // A placement beyond this is not inside any car, so the value is a typo rather
 // than an intent; the seat anchor in particular must never leave the bodywork.
@@ -52,6 +58,12 @@ inline constexpr float kCameraUpHigh = 3.0f;
 // the lens would sit inside it, which no bone scaling fixes without also shrinking
 // the arms. So a seat placement has a forward floor, and moving back stops at it.
 inline constexpr float kSeatForwardMin = 0.0f;
+
+// The chase view lives outside the car, so the inside limits do not fit it: it
+// may sit up to twelve metres back and six up, and never in front of the car it
+// is following.
+inline constexpr float kFollowBackLimit = -12.0f;
+inline constexpr float kFollowUpHigh = 6.0f;
 
 inline CameraOffsets clampCameraOffsets(CameraOffsets value) {
     if (!(value.forward > -kCameraForwardLimit))
@@ -111,6 +123,8 @@ inline const char* cameraKindName(CameraKind kind) {
         return "seat";
     case kCameraInterior:
         return "interior";
+    case kCameraFollow:
+        return "follow";
     case kCameraHood:
     default:
         return "hood";
@@ -134,6 +148,9 @@ inline bool parseCameraKey(const char* key, CameraKind& kind,
     } else if (std::strncmp(rest, "interior_", 9) == 0) {
         kind = kCameraInterior;
         rest += 9;
+    } else if (std::strncmp(rest, "follow_", 7) == 0) {
+        kind = kCameraFollow;
+        rest += 7;
     } else {
         return false;
     }
@@ -179,6 +196,22 @@ inline CameraOffsets followBody(CameraOffsets value, float pitchDegrees,
 // The same clamp, with the one rule that belongs to a single view: the seat camera
 // stops where the seat's back is.
 inline CameraOffsets clampCameraOffsets(CameraKind kind, CameraOffsets value) {
+    if (kind == kCameraFollow) {
+        if (!(value.forward > kFollowBackLimit))
+            value.forward = kFollowBackLimit;
+        if (value.forward > 0.0f)
+            value.forward = 0.0f;
+        if (!(value.side > -kCameraSideLimit))
+            value.side = -kCameraSideLimit;
+        if (value.side > kCameraSideLimit)
+            value.side = kCameraSideLimit;
+        if (!(value.up > kCameraUpLow))
+            value.up = kCameraUpLow;
+        if (value.up > kFollowUpHigh)
+            value.up = kFollowUpHigh;
+        return value;
+    }
+
     value = clampCameraOffsets(value);
     if (kind == kCameraSeat && value.forward < kSeatForwardMin)
         value.forward = kSeatForwardMin;

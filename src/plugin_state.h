@@ -101,6 +101,8 @@ extern std::atomic<int> g_seatCamKey;
 // The interior view key (F5) and the game's own view mode key (F6).
 extern std::atomic<int> g_interiorCamKey;
 extern std::atomic<int> g_viewModeKey;
+// The chase-camera key; F3 by default.
+extern std::atomic<int> g_followCamKey;
 extern std::atomic<int> g_hudKey;
 extern std::atomic<float> g_hoodOffsetForward;
 extern std::atomic<float> g_hoodOffsetSide;

@@ -52,5 +52,7 @@ extern std::atomic<bool> g_hoodCamRequest;
 extern std::atomic<bool> g_seatCamRequest;
 // The GoPro-inside-the-car view has its own key too.
 extern std::atomic<bool> g_interiorCamRequest;
+// The chase view, behind the car.
+extern std::atomic<bool> g_followCamRequest;
 // Set while the script camera is rendering; the log records it per row.
 extern int g_hoodCam;

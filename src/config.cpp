@@ -199,6 +199,8 @@ const drivingoverhaul::SettingDescriptor kSettingsTable[] = {
                                     VK_F5, 0, 0xFF),
     drivingoverhaul::integerSetting("view_mode_key", &g_viewModeKey, VK_F6, 0,
                                     0xFF),
+    drivingoverhaul::integerSetting("follow_cam_key", &g_followCamKey, VK_F3, 0,
+                                    0xFF),
     drivingoverhaul::integerSetting("mode_button", &g_modeButton,
                                     drivingoverhaul::kPadButtonDefaultMode, 0,
                                     drivingoverhaul::kPadButtonCount - 1),
@@ -382,6 +384,7 @@ void validateLoadedSettings() {
     int seatCamKey = g_seatCamKey.load();
     int interiorCamKey = g_interiorCamKey.load();
     int viewModeKey = g_viewModeKey.load();
+    int followCamKey = g_followCamKey.load();
     if (reservedActionKey(hoodCamKey) || hoodCamKey == hudKey ||
         hoodCamKey == seatCamKey)
         hoodCamKey = VK_F10;
@@ -407,6 +410,11 @@ void validateLoadedSettings() {
         viewModeKey = VK_F6;
     g_interiorCamKey.store(interiorCamKey);
     g_viewModeKey.store(viewModeKey);
+    if (reservedActionKey(followCamKey) || followCamKey == hudKey ||
+        followCamKey == hoodCamKey || followCamKey == seatCamKey ||
+        followCamKey == interiorCamKey || followCamKey == viewModeKey)
+        followCamKey = VK_F3;
+    g_followCamKey.store(followCamKey);
 
     if (!hudStyleExists(g_hudStyle.load()))
         g_hudStyle.store(0);
