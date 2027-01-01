@@ -23,10 +23,10 @@ int needleCountForStyle(int style);
 bool styleDrawsAssistLamps(int style);
 
 void drawDevHud() {
-    // The dev panel is part of the overlay, so Show HUD off hides it too: leaving
-    // it up contradicts the switch the player just turned off.
-    if (!g_showHud.load(std::memory_order_relaxed) ||
-        !g_devMode.load(std::memory_order_relaxed) ||
+    // Dev mode owns this panel, not Show HUD: it is the instrument you use while
+    // tuning, including the cost readout, so turning the driving overlay off must
+    // leave it on screen.
+    if (!g_devMode.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed) ||
         g_menuOpen.load(std::memory_order_relaxed))
         return;
