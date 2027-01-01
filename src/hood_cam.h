@@ -22,6 +22,8 @@ CameraKind hoodCamKind();
 // prove the camera renders, so the frame that carries the switch is not a
 // frame's worth of work and must not land in the cost readout.
 unsigned long long hoodCamSwitches();
+// Frames in which the game had taken the view back before we re-asserted it.
+unsigned hoodCamHandBacks();
 
 // The game's own first-person switch, exposed so F6 can give the player back a
 // normal view when something left it on. Script thread only.

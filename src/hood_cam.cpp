@@ -475,6 +475,10 @@ unsigned long long hoodCamSwitches() {
     return g_hoodCamSwitches;
 }
 
+unsigned hoodCamHandBacks() {
+    return g_hoodCamReasserts;
+}
+
 void setGameFirstPersonMode(bool on) {
     setGameFirstPerson(on);
 }
@@ -796,13 +800,14 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     }
 
     // A script camera does not survive a frame where the game hands the view back
-    // (it happens under load and on some vehicle transitions): asking for it again
-    // is one native call and stops the hood view dropping to the gameplay camera.
-    if (!CAM::IS_CAM_RENDERING(g_hoodCam)) {
-        CAM::SET_CAM_ACTIVE(g_hoodCam, TRUE);
-        CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
+    // (it happens under load and on some vehicle transitions), and re-asking only
+    // after it has lapsed leaves one frame of the game's own camera showing. So the
+    // camera is asserted every frame, which costs two calls, and the hand-backs are
+    // counted so a flicker can still be pinned on the game rather than on us.
+    if (!CAM::IS_CAM_RENDERING(g_hoodCam))
         ++g_hoodCamReasserts;
-    }
+    CAM::SET_CAM_ACTIVE(g_hoodCam, TRUE);
+    CAM::RENDER_SCRIPT_CAMS(TRUE, FALSE, 0, TRUE, FALSE, 0);
 
     const unsigned long long now = GetTickCount64();
     const float dt =
