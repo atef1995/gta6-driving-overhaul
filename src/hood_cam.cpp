@@ -122,6 +122,13 @@ void hideHead(Entity ped, bool hide) {
 static drivingoverhaul::CameraKind g_hoodCamKind =
     drivingoverhaul::kCameraHood;
 
+// Where the car's tail is, in the car's own frame, measured once when the chase
+// view starts. Reading the bone every frame and falling back to the car's middle
+// when a read came back empty is what made the view jump for a frame.
+static float g_followTailAlong = 0.0f;
+static float g_followTailSide = 0.0f;
+static bool g_followTailKnown = false;
+
 static int g_hoodCamFrontBone = -1;
 static int g_hoodCamRearBone = -1;
 // How often the game handed the view back while the camera was on.
@@ -376,21 +383,13 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
         // The height is measured from the car's centre line, because the tail
         // bone sits low on most models and a height off that would ride the
         // bumper.
-        Vector3 tail = centre;
-        if (g_hoodCamRearBone >= 0) {
-            const Vector3 bone =
-                ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, g_hoodCamRearBone);
-            if (std::fabs(bone.x) + std::fabs(bone.y) + std::fabs(bone.z) > 0.001f)
-                tail = bone;
-        } else {
-            // No tail bone (a bike, a plane): fall back to the middle of the car
-            // and accept the shorter camera.
-            tail = Vector3{centre.x, centre.y, centre.z};
-        }
-        return Vector3{tail.x + forward.x * placement.forward +
-                           right.x * placement.side,
-                       tail.y + forward.y * placement.forward +
-                           right.y * placement.side,
+        // The tail was measured once at activation, in the car's own frame, so no
+        // reading of it happens per frame and none can fail. A model with no tail
+        // bone (a bike, a plane) measures zero and the view hangs off the middle.
+        const float along = g_followTailAlong + placement.forward;
+        const float side = g_followTailSide + placement.side;
+        return Vector3{centre.x + forward.x * along + right.x * side,
+                       centre.y + forward.y * along + right.y * side,
                        centre.z + placement.up};
     }
 
@@ -612,7 +611,16 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
             drivingoverhaul::cameraProfile(g_cameraBook, g_hoodCamModel);
         const char* which = drivingoverhaul::cameraKindName(kind);
         char message[192];
-        if (autoPlaced) {
+        if (kind == kCameraFollow) {
+        char tail[128];
+        std::snprintf(tail, sizeof(tail),
+                      "Driving Overhaul: follow camera: tail %s (%.2f m back of "
+                      "centre)",
+                      g_followTailKnown ? "measured" : "not found, using the centre",
+                      -g_followTailAlong);
+        logLine(tail);
+    }
+    if (autoPlaced) {
             std::snprintf(message, sizeof(message),
                           "Driving Overhaul: %s camera: auto placement for "
                           "model 0x%08X, anchored on the driver (%.2f, %.2f, "
@@ -665,6 +673,22 @@ bool startHoodCam(Entity vehicle, CameraKind kind) {
     g_hoodCamRearBone =
         kind == kCameraHood || kind == kCameraFollow ? resolveMount(vehicle, true)
                                                      : -1;
+    g_followTailKnown = false;
+    g_followTailAlong = 0.0f;
+    g_followTailSide = 0.0f;
+    if (kind == kCameraFollow && g_hoodCamRearBone >= 0) {
+        const Vector3 bone =
+            ENTITY::GET_WORLD_POSITION_OF_ENTITY_BONE(vehicle, g_hoodCamRearBone);
+        if (std::fabs(bone.x) + std::fabs(bone.y) + std::fabs(bone.z) > 0.001f) {
+            const Vector3 centre = ENTITY::GET_ENTITY_COORDS(vehicle, TRUE);
+            const Vector3 forward = ENTITY::GET_ENTITY_FORWARD_VECTOR(vehicle);
+            const Vector3 right{forward.y, -forward.x, 0.0f};
+            const Vector3 fromCentre{bone.x - centre.x, bone.y - centre.y, 0.0f};
+            g_followTailAlong = fromCentre.x * forward.x + fromCentre.y * forward.y;
+            g_followTailSide = fromCentre.x * right.x + fromCentre.y * right.y;
+            g_followTailKnown = true;
+        }
+    }
 
     const char* candidates[] = {"DEFAULT_SCRIPTED_CAMERA",
                                 "DEFAULT_SCRIPTED_FLY_CAMERA"};
