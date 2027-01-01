@@ -23,7 +23,10 @@ int needleCountForStyle(int style);
 bool styleDrawsAssistLamps(int style);
 
 void drawDevHud() {
-    if (!g_devMode.load(std::memory_order_relaxed) ||
+    // The dev panel is part of the overlay, so Show HUD off hides it too: leaving
+    // it up contradicts the switch the player just turned off.
+    if (!g_showHud.load(std::memory_order_relaxed) ||
+        !g_devMode.load(std::memory_order_relaxed) ||
         !g_inVehicle.load(std::memory_order_relaxed) ||
         g_menuOpen.load(std::memory_order_relaxed))
         return;
