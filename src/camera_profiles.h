@@ -59,6 +59,24 @@ inline constexpr float kCameraUpHigh = 3.0f;
 // the arms. So a seat placement has a forward floor, and moving back stops at it.
 inline constexpr float kSeatForwardMin = 0.0f;
 
+// Where a view starts on a car nobody has tuned. The bonnet view uses the two
+// global hood_offset_* settings the player can edit; the others have their own
+// built-in starting point, and every caller must use this rather than the globals,
+// or the first nudge on a chase view reads 0.05 m and lands the camera on the car.
+inline CameraOffsets defaultPlacement(CameraKind kind, CameraOffsets hoodGlobals) {
+    switch (kind) {
+    case kCameraSeat:
+        return kSeatDefaults;
+    case kCameraInterior:
+        return kInteriorDefaults;
+    case kCameraFollow:
+        return kFollowDefaults;
+    case kCameraHood:
+    default:
+        return hoodGlobals;
+    }
+}
+
 // The chase view lives outside the car, so the inside limits do not fit it: it
 // may sit up to twelve metres back and six up, and never in front of the car it
 // is following.

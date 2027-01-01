@@ -143,6 +143,13 @@ int main() {
     CHECK(kind == kCameraInterior);
     CHECK(model == 0x1A2B3C4Du);
     CHECK(kCameraKindCount == 4);
+    // Each view starts from its own point: the bonnet from the player's global
+    // offsets, the others from their built-in ones. Sharing the globals is what
+    // dropped the chase camera onto the car when it was first nudged.
+    CHECK(defaultPlacement(kCameraFollow, kHoodDefaults).forward < -5.9f);
+    CHECK(defaultPlacement(kCameraSeat, kHoodDefaults).side < -0.3f);
+    CHECK(defaultPlacement(kCameraInterior, kHoodDefaults).forward == 0.0f);
+    CHECK(defaultPlacement(kCameraHood, kHoodDefaults).forward == kHoodDefaults.forward);
     // The chase view has its own key name, and its placement lives behind the
     // car, so it must not be pulled forward to the seat's back limit.
     CHECK(std::strcmp(cameraKindName(kCameraFollow), "follow") == 0);

@@ -117,7 +117,10 @@ void adjustHoodOffset(int axis, float delta) {
     const std::uint32_t model = hoodCamModel();
     if (g_hoodCamActive && model != 0) {
         const CameraKind kind = hoodCamKind();
-        offsets = cameraOffsetsFor(g_cameraBook, model, kind, offsets);
+        // The view's own starting point, not the bonnet's global offsets: a chase
+        // camera nudged from 0.05 m forward sits on the roof of the car.
+        offsets = cameraOffsetsFor(g_cameraBook, model, kind,
+                                   defaultPlacement(kind, offsets));
         if (axis == 0)
             offsets.forward += delta;
         else if (axis == 1)

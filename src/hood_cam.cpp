@@ -345,15 +345,12 @@ Vector3 hoodCamPosition(Entity vehicle, bool rear) {
     const Vector3 right{forward.y, -forward.x, 0.0f};
     // This car's saved placement when it has one, the built-in or global one
     // otherwise: a model nobody has tuned behaves as it always did.
-    drivingoverhaul::CameraOffsets fallback{
-        g_hoodOffsetForward.load(), g_hoodOffsetSide.load(),
-        g_hoodOffsetUp.load()};
-    if (g_hoodCamKind == drivingoverhaul::kCameraSeat)
-        fallback = drivingoverhaul::kSeatDefaults;
-    else if (g_hoodCamKind == drivingoverhaul::kCameraInterior)
-        fallback = drivingoverhaul::kInteriorDefaults;
-    else if (g_hoodCamKind == drivingoverhaul::kCameraFollow)
-        fallback = drivingoverhaul::kFollowDefaults;
+    const drivingoverhaul::CameraOffsets fallback =
+        drivingoverhaul::defaultPlacement(
+            g_hoodCamKind, drivingoverhaul::CameraOffsets{
+                               g_hoodOffsetForward.load(),
+                               g_hoodOffsetSide.load(),
+                               g_hoodOffsetUp.load()});
     const drivingoverhaul::CameraOffsets placement =
         drivingoverhaul::cameraOffsetsFor(g_cameraBook, g_hoodCamModel,
                                           g_hoodCamKind, fallback);
