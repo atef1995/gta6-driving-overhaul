@@ -130,6 +130,10 @@ static drivingoverhaul::CameraKind g_hoodCamKind =
 static Vector3 g_lastCentre{};
 static Vector3 g_lastForward{};
 static bool g_haveFrame = false;
+// Which vehicle the kept frame belongs to. Without this, switching to a car across
+// the map looks like an impossible jump and the guard keeps the old car's place,
+// which leaves the new camera somewhere else entirely.
+static Entity g_frameVehicle{};
 static unsigned g_filteredFrames = 0;
 
 struct VehicleFrame {
@@ -146,7 +150,7 @@ static VehicleFrame readVehicleFrame(Entity vehicle) {
             0.001f ||
         (readForward.x == 0.0f && readForward.y == 0.0f);
     bool jumped = false;
-    if (!empty && g_haveFrame) {
+    if (!empty && g_haveFrame && g_frameVehicle == vehicle) {
         const float dx = readCentre.x - g_lastCentre.x;
         const float dy = readCentre.y - g_lastCentre.y;
         jumped = dx * dx + dy * dy > 60.0f * 60.0f;
@@ -158,6 +162,7 @@ static VehicleFrame readVehicleFrame(Entity vehicle) {
     g_lastCentre = readCentre;
     g_lastForward = readForward;
     g_haveFrame = true;
+    g_frameVehicle = vehicle;
     return VehicleFrame{readCentre, readForward};
 }
 
@@ -881,7 +886,12 @@ void updateHoodCam(Entity vehicle, bool lookBack, float yawTarget) {
     // roll would tilt the horizon with the suspension.
     static Vector3 lastRotation{};
     static bool haveRotation = false;
+    static Entity rotationVehicle{};
     Vector3 rotationSource = ENTITY::GET_ENTITY_ROTATION(follow, 2);
+    if (!(rotationVehicle == follow)) {
+        rotationVehicle = follow;
+        haveRotation = false;
+    }
     {
         // A heading that turns further in one frame than a car can is a bad read,
         // not a corner: keeping the last one stops a one-frame spin.
